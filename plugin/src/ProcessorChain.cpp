@@ -1195,6 +1195,7 @@ juce::var TONE3000Processor::getChainState(int knownRevision) const {
   BranchSplit split = BranchSplit::Full;
   bool canPaste = false, atDefault = false, stereoIr = false;
   int compareSlot = 0;
+  bool preparingCompare = false;
   std::string auditionBlockId;
   juce::String presetId, presetName, activeSide;
   std::array<juce::String, 4> sceneNames;
@@ -1325,6 +1326,7 @@ juce::var TONE3000Processor::getChainState(int knownRevision) const {
       mergeMono = !stereo || !stereoOut || mergeTailHasNam() || branchSplitsBands();
     activeSide = chainSideName(activeEditSide());
     compareSlot = compareSlotShown();
+    preparingCompare = comparePending >= 0;
   }
 
   // Lock released; build the payload.
@@ -1482,6 +1484,8 @@ juce::var TONE3000Processor::getChainState(int knownRevision) const {
   // A/B compare: the slot the rig is, or is switching to ("a" / "b"; see
   // toggleCompareSlot).
   state->setProperty("compareSlot", compareSlot == 0 ? "a" : "b");
+  if (preparingCompare)
+    state->setProperty("comparePending", true);
   // Machine-wide settings ride this payload because they change together
   // with a revision bump, like everything else Settings displays.
   state->setProperty("namSlimSizeDefault", namSlimSizeDefault.load());

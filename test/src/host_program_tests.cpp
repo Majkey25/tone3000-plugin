@@ -289,6 +289,9 @@ TEST(HostProgramTest, RejectedStatePreservesTheCurrentRigAndUndoHistory) {
   TONE3000Processor proc;
   proc.setPresetStoreForTesting(tmp.dir);
   setToneBass(proc, 2.0f);
+  // Empty banks intentionally write v1. Exercise the latest supported
+  // schema before constructing the first unsupported one below.
+  ASSERT_TRUE(proc.storeScene(0, "Intro"));
   juce::MemoryBlock saved;
   proc.getStateInformation(saved);
   ASSERT_GT(saved.getSize(), 4u);

@@ -26,6 +26,7 @@
 #include "core/Pitch.h"
 #include "core/RichText.h"
 #include "core/TextFlow.h"
+#include "core/Theme.h"
 #include "core/WindowFit.h"
 #include "model/AudioSearch.h"
 #include "model/ChainState.h"
@@ -3739,6 +3740,28 @@ struct SceneAccessibilityTests : juce::UnitTest {
     expectEquals(chain.state().activeScene, 0);
     expect(drive::buttonNamed(root, "Recall scene A, Verse, active") != nullptr);
 
+    beginTest("scene actions have distinct pointer targets, spoken names and keyboard stops");
+    auto* slot = drive::buttonNamed(root, "Recall scene A, Verse, active");
+    auto* empty = drive::buttonNamed(root, "Store scene D");
+    if (slot == nullptr || empty == nullptr) {
+      expect(false, "Missing scene row");
+      return;
+    }
+    LiveScenario::focus(*slot);
+    for (const auto* title : {"Update scene A", "Clear scene A"}) {
+      auto* action = drive::buttonNamed(root, title);
+      expect(action != nullptr, title);
+      if (action == nullptr) return;
+      auto* handler = action->getAccessibilityHandler();
+      expect(handler != nullptr && handler->getTitle() == title && handler->getHelp().isNotEmpty());
+      const auto centre = root.getLocalPoint(action, action->getLocalBounds().getCentre());
+      expect(root.getComponentAt(centre) == action);
+      live.key(juce::KeyPress::tabKey);
+      expect(LiveScenario::until([&] { return action->hasKeyboardFocus(false); }));
+      const auto emptyCentre = root.getLocalPoint(empty, empty->getLocalBounds().getCentre());
+      expect(root.getComponentAt(centre.withY(emptyCentre.y)) == empty, "Empty scene accepts the whole row");
+    }
+
     beginTest("Enter stores a named scene, replacing and clearing require confirmation");
     press("Store scene D");
     auto* field = drive::inputTitled(root, "Scene name");
@@ -3761,6 +3784,7 @@ struct SceneAccessibilityTests : juce::UnitTest {
     expectEquals(chain.state().sceneNames[3], juce::String("Encore"));
     press("Clear scene D");
     expectEquals(chain.state().sceneNames[3], juce::String("Encore"));
+    expect(LiveScenario::focused() == drive::buttonNamed(root, "Cancel scene edit"));
     press("Clear scene D");
     expectEquals(chain.state().activeScene, -1);
     expect(chain.state().sceneNames[3].isEmpty());
@@ -4352,16 +4376,35 @@ struct InputProfileTests : juce::UnitTest {
     const auto done = [&] { return live.until([&] { return backend.inputProbe.isVoid(); }); };
     const auto baseline = value("inputLevel");
     const auto dbu = value("inputCalibrationLevel");
-    beginTest("clipped audio has no Apply and cancelling a preview never changes gain");
+    beginTest("cancelling a measurement keeps keyboard focus on the same control for a retry");
     click("Input profiles");
+    auto* measure = drive::buttonNamed(root, "Measure for 3 seconds");
+    expect(measure != nullptr);
+    if (measure == nullptr) return;
+    live.focus(*measure);
+    expect(live.key(KP::returnKey));
+    expect(live.until([&] { return drive::buttonNamed(root, "Cancel measurement") == measure; }));
+    expect(live.focused() == measure && !applyVisible());
+    expect(live.key(KP::returnKey));
+    expect(live.until([&] { return drive::buttonNamed(root, "Measure for 3 seconds") == measure; }));
+    expect(live.focused() == measure && !applyVisible());
+    expectEquals(value("inputLevel"), baseline);
+
+    beginTest("clipped audio has no Apply and cancelling a preview never changes gain");
     click("Measure for 3 seconds");
     backend.inputProbe = juce::JSON::parse(R"({"clipped":true,"peakDb":0})");
     expect(done());
     expect(!applyVisible());
+    auto* clipping = drive::find(root, [](juce::Component& c) {
+      return c.isShowing() && c.getTitle().startsWith("Possible clipping.");
+    });
+    expect(clipping != nullptr && clipping->getTitle().contains("measure again"));
     click("Measure for 3 seconds");
     backend.inputProbe = juce::JSON::parse(R"({"peakDb":-18})");
     expect(done() && applyVisible());
-    click("Cancel setup");
+    if (clipping != nullptr) expect(!clipping->isShowing());
+    mouseClick("Cancel setup");
+    expect(live.focused() == nullptr);
     expectEquals(value("inputLevel"), baseline);
     expect(backend.machineDefaults().empty());
 
@@ -6817,10 +6860,12 @@ struct LoudnessMatchUiTests : juce::UnitTest {
       const auto bare = ChainState::parse(juce::JSON::parse(R"({"revision":1,"chain":[]})"));
       expect(!bare.matchReference.has_value());
       expectEquals(bare.compareSlot, 0);
-      const auto set = ChainState::parse(
-          juce::JSON::parse(R"({"revision":2,"chain":[],"matchReference":-18.4,"compareSlot":"b"})"));
+      expect(!bare.comparePending);
+      const auto set = ChainState::parse(juce::JSON::parse(
+          R"({"revision":2,"chain":[],"matchReference":-18.4,"compareSlot":"b","comparePending":true})"));
       expect(set.matchReference.has_value() && std::abs(*set.matchReference + 18.4) < 1e-9);
       expectEquals(set.compareSlot, 1);
+      expect(set.comparePending);
     }
 
     beginTest("a poll says when the rig moved, and when the result still clips");
@@ -6979,6 +7024,8 @@ struct LoudnessMatchUiTests : juce::UnitTest {
     expect(ref != nullptr && a != nullptr && b != nullptr);
     if (ref == nullptr || a == nullptr || b == nullptr) return;
     expect(!ref->isArmed());
+    for (auto* target : std::initializer_list<Clickable*>{ref, a, b})
+      expect(target->getHeight() >= theme::kKnobSizeSecondary && target->getWidth() >= target->getHeight());
     expectEquals(readingOf(*panel), juce::String("-18.4 LUFS"));
     expect(checked(a) && !checked(b), "rig A is the one playing");
 
@@ -6988,6 +7035,13 @@ struct LoudnessMatchUiTests : juce::UnitTest {
     drive::click(root, *ref);
     expect(services.matchReference.listening() && !services.matchLevel.listening(),
            "arming one stands the other down");
+    expect(ref->isArmed() && checked(ref));
+    expectEquals(readingOf(*panel), juce::String("Listening"));
+    expectEquals(speech::describe(*ref).name, juce::String("Cancel reference measurement"));
+    drive::click(root, *ref);
+    expect(!ref->isArmed() && !services.matchReference.listening());
+    expectEquals(readingOf(*panel), juce::String("-18.4 LUFS"), "cancel keeps the previous reference");
+    drive::click(root, *ref);
     expect(ref->isArmed() && checked(ref));
     backend.finishMatchMeasure(-12.0);
     toastReads(root, text("Reference set \xc2\xb7 -12.0 LUFS"));
@@ -7004,6 +7058,22 @@ struct LoudnessMatchUiTests : juce::UnitTest {
     drive::click(root, *a);
     expectEquals(backend.compareToggles(), 2);
     expect(LiveScenario::until([&] { return checked(a) && !checked(b); }));
+
+    beginTest("a staged switch says what is loading and how to cancel until the rig lands");
+    const auto& notices = announcementLog();
+    const int firstNotice = notices.size();
+    auto incoming = backend.getChainState(-1).clone();
+    incoming.getDynamicObject()->setProperty("compareSlot", "b");
+    incoming.getDynamicObject()->setProperty("comparePending", true);
+    backend.setChain(incoming);
+    services.chain.refresh();
+    expect(checked(b) && a->getHelpText().containsIgnoreCase("cancel"));
+    expectEquals(notices[firstNotice], juce::String("Loading rig B. Select A to cancel."));
+    incoming.getDynamicObject()->removeProperty("comparePending");
+    backend.setChain(incoming);
+    services.chain.refresh();
+    expect(checked(b) && !a->getHelpText().containsIgnoreCase("cancel"));
+    expectEquals(notices[firstNotice + 1], juce::String("Rig B selected"));
 
     beginTest("every control reads clearly to a screen reader");
     for (juce::Component* c : std::initializer_list<juce::Component*>{autoButton, match, power, ref, a, b}) {

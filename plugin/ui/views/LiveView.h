@@ -34,6 +34,11 @@ private:
   void createList();
   void sync();
   void updateEditor();
+  void paintEditor(juce::Graphics&, const juce::String& title) const;
+  void paintCue(juce::Graphics&, juce::Rectangle<int>) const;
+  void paintMonitors(juce::Graphics&) const;
+  juce::String cueAction() const;
+  juce::String cueStatus() const;
   juce::String cueLabel() const;
   juce::String checkLabel() const;
   void message(const juce::String&);
@@ -45,8 +50,10 @@ private:
   PillButton edit_{"Edit setlists", Style::outline}, exit_{"Exit Live", Style::outline};
   PillButton previous_{"Previous", Style::outline}, next_{"Next", Style::filled}, tuner_{"Tuner", Style::outline};
   PillButton clear_{"Clear clips", Style::outline};
-  std::array<PillButton, 4> sceneButtons_{{{"A", Style::outline}, {"B", Style::outline},
-                                          {"C", Style::outline}, {"D", Style::outline}}};
+  struct SceneButton : Clickable {
+    void paintButton(juce::Graphics&, bool hover, bool down) override;
+  };
+  std::array<SceneButton, 4> sceneButtons_;
   bool showScenes_ = false;
 
   a11y::AccessibleGroup editor_{"Edit setlists"};

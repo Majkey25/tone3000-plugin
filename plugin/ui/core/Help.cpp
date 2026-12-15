@@ -130,12 +130,12 @@ std::map<Key, String> buildTable() {
 
   // Faceplate: loudness match. The trim is a plain output gain; the copy
   // says what it is for, since "Match" alone could be anything.
-  t[Key::matchTrim] = knobDesktop(
-      "Match", "output trim that levels this tone to your reference, ±24 dB. Right-click: advanced.");
+  t[Key::matchTrim] = knobDesktop("Match", kTouch ? "output trim, ±24 dB. Hold to set REF or compare A/B."
+                                                : "output trim, ±24 dB. Right-click or Shift+F10 for REF and A/B.");
   // Same touch caveat as the gate power: the deck answers a hold on the knob only.
   t[Key::matchPower] = kTouch ? U("Match Power: loudness match on/off. Off: the tone’s own level.")
                               : U("Match Power: loudness match on/off. Off: the tone’s own level. "
-                                  "Right-click: advanced.");
+                                  "Right-click or Shift+F10 for REF and A/B.");
   t[Key::matchAuto] =
       U("Auto Match: click, play ~3 s to level this tone to your reference. No reference yet: "
         "this take sets it. Click again: cancel.");
@@ -173,7 +173,9 @@ std::map<Key, String> buildTable() {
   t[Key::scenes] = U("Scenes: store and recall four variations of this preset.");
   t[Key::sceneRecall] = U("Recall scene: restore the saved controls and routing.");
   t[Key::sceneStore] = U("Store scene: capture the current sound. Save the preset to keep your scenes.");
+  t[Key::sceneUpdate] = U("Update scene: replace the saved sound and routing with the current settings.");
   t[Key::sceneClear] = U("Clear scene: remove this slot without changing the sound.");
+  t[Key::sceneCancel] = U("Cancel: return to the scene list without saving changes.");
   t[Key::presetRename] = U("Rename: edit name. Enter: commit · Esc: cancel.");
   t[Key::presetDelete] = U("Delete: remove this preset.");
   t[Key::presetReorder] = U("Reorder: drag presets into a custom order. Prev/Next and MIDI follow it.");
