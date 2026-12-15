@@ -4564,12 +4564,24 @@ struct InputProfileTests : juce::UnitTest {
       expect(button != nullptr && button->isEnabled(), name);
       if (button != nullptr) drive::click(root, *button);
     };
+    auto mouse = live.mouse();
     const auto mouseClick = [&](const char* name) {
       auto* button = drive::buttonNamed(root, name);
       expect(button != nullptr && button->isEnabled(), name);
       if (button == nullptr) return;
       drive::scrollIntoView(*button);
-      live.mouse().click(live.centre(*button));
+      const bool ready = live.until([&] {
+        return button->isShowing() &&
+               live.peer->getComponent().getComponentAt(live.centre(*button).roundToInt()) == button;
+      });
+      expect(ready, juce::String("Cannot reach ") + name);
+      if (!ready) return;
+      // Wait for layout before pressing. A queued native mouse move
+      // between the injected press and release would cancel the click.
+      const auto point = live.centre(*button);
+      mouse.send(point, false);
+      mouse.send(point, true);
+      mouse.send(point, false);
     };
     const auto applyVisible = [&] { return drive::buttonNamed(root, "Apply") != nullptr; };
     const auto done = [&] { return live.until([&] { return backend.inputProbe.isVoid(); }); };
@@ -4619,6 +4631,7 @@ struct InputProfileTests : juce::UnitTest {
     mouseClick("Input profiles");
     expect(live.focused() == nullptr && !live.key(KP::spaceKey));
     mouseClick("Measure for 3 seconds");
+    expect(live.until([&] { return drive::buttonNamed(root, "Cancel measurement") != nullptr; }));
     backend.inputProbe = juce::JSON::parse(R"({"peakDb":-18})");
     expect(done());
     mouseClick("Apply");
