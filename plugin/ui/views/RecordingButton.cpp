@@ -219,7 +219,7 @@ RecordingButton::RecordingButton(Services& services)
   setHelpText(help::text(help::Key::recording));
   onClick = [this] {
     if (panel_.isOpen()) {
-      panel_.close();
+      panel_.dismiss();
     } else {
       refresh();
       // The device may have restarted or MIDI opened the full-screen
@@ -381,6 +381,7 @@ void RecordingButton::tick() {
   }
   if (elapsed_ < 0 || frozen_ || panel_.timed) return;
   const auto ms = services_.backend.recordingMilliseconds();
+  if (elapsed_ == 0 && ms > 0) panel_.notice.clear();
   if (ms < 0) report("Audio restarted. Recording history cleared.");
   if (ms < 0 || (elapsed_ == 0 && ms > 0) || ms / 1000 != elapsed_ / 1000) refresh();
 }
@@ -390,6 +391,7 @@ void RecordingButton::tick() {
 void RecordingButton::timerCallback() {
   const auto pos = services_.backend.barPosition();
   const auto ms = services_.backend.recordingMilliseconds();
+  if (elapsed_ == 0 && ms > 0) panel_.notice.clear();
   if (ms >= 0 && pos.interrupted && !position_.interrupted)
     report("Audio paused. Check the timing of this take.");
   if (ms < 0) {
@@ -528,6 +530,7 @@ bool RecordingButton::start() {
 
 bool RecordingButton::freeze() {
   stopTimer();
+  panel_.notice.clear();
   confirmClear_ = false;
   // The last UI tick can be a whole beat behind the finished take.
   elapsed_ = services_.backend.recordingMilliseconds();
