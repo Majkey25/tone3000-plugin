@@ -2696,6 +2696,17 @@ struct RecordingButtonTests : juce::UnitTest {
     expect(root.services().toast.message().contains("No audio to save"));
     root.services().toast.clear();
     live.backend->clearRecording();
+    beginTest("The Live tuner leaves both recorder pedals connected");
+    live.backend->fireTunerToggle();
+    expect(root.tunerShown() && !button->isShowing());
+    live.backend->onRecorderStart();
+    expectEquals(live.backend->recordingWindow, 15);
+    live.backend->recordedMs = 500;
+    live.backend->onRecorderSave();
+    expectEquals(live.backend->recordingWindow, 0);
+    expect(root.tunerShown() && root.services().toast.message().contains("No audio to save"));
+    root.services().toast.clear();
+    live.backend->fireTunerToggle();
     click(*edit);
     expect(!live.key('R', mods));
     root.closeLive();

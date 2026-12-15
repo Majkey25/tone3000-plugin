@@ -287,13 +287,18 @@ RecordingButton::RecordingButton(Services& services)
   };
   panel_.save.onClick = [this] { save(); };
   juce::Component::SafePointer<RecordingButton> self(this);
-  services_.backend.onRecorderStart = [self] {
-    if (self != nullptr && self->isShowing()) self->start();
+  // The Live tuner hides the stage, including its toolbar. Pedals follow
+  // the recorder preference and the editor window, not the current screen.
+  const auto acceptsPedals = [self] {
+    return self != nullptr && self->isVisible() && self->getTopLevelComponent()->isShowing();
+  };
+  services_.backend.onRecorderStart = [self, acceptsPedals] {
+    if (acceptsPedals()) self->start();
   };
   // A pedal can fire over Settings, a dialog or a DAW that owns focus.
   // Protect the audio immediately without opening a chooser or moving focus.
-  services_.backend.onRecorderSave = [self] {
-    if (self == nullptr || !self->isShowing()) return;
+  services_.backend.onRecorderSave = [self, acceptsPedals] {
+    if (!acceptsPedals()) return;
     if (self->takePending()) return;
     if (self->services_.backend.recordingMilliseconds() <= 0) {
       self->report("No audio to keep yet.");
@@ -490,6 +495,8 @@ void RecordingButton::refresh() {
                                : "Bar " + juce::String(position_.bar) + "/" + juce::String(plan_.bars) +
                                      "  Beat " + juce::String(position_.beat);
     setTitle(panel_.status + " " + panel_.duration);
+  } else if (panel_.timed && frozen_ && position_.interrupted && !busy_) {
+    panel_.status = "Check timing. Save before closing.";
   } else if (panel_.timed && !hasTake) {
     panel_.status = destination_ == juce::File{} ? "Stops after the last bar. Save manually."
                                                 : "Saves automatically after the last bar.";
@@ -534,6 +541,7 @@ bool RecordingButton::freeze() {
   confirmClear_ = false;
   // The last UI tick can be a whole beat behind the finished take.
   elapsed_ = services_.backend.recordingMilliseconds();
+  if (panel_.timed) position_ = services_.backend.barPosition();
   frozen_ = services_.backend.freezeRecording();
   if (!frozen_) {
     finish("No audio to save. Start recording again.", false);
