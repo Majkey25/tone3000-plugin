@@ -1,0 +1,165 @@
+name: Contribution checks
+on:
+  push:
+    branches: ['ci/platform-checks/15-12-2026']
+    paths: ['.github/workflows/contributions.yml']
+
+permissions:
+  contents: read
+
+# Test immutable revisions on the fork. Never use release credentials or publish builds.
+jobs:
+  verify:
+    name: ${{ matrix.target.name }} / ${{ matrix.platform }}
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-24.04, macos-15]
+        target:
+          - { name: main, sha: '39e00606870ef0532c8020a029fde9e1d922106f' }
+          - { name: combined, sha: '71c0500197c278684cf6201dd182b04dc781362e' }
+          - { name: PR-389, sha: 'c434722ebb760555dce1b0113752f63857c73b52' }
+          - { name: PR-390, sha: '4b8b8ef5e96fdfab98262d9a310c22a5bad2a024' }
+          - { name: PR-391, sha: '63f0e2167e55100b90e031b0796b2f2c85b1cc4f' }
+          - { name: PR-392, sha: '37a3da5094d5bfff100ee5466f87160bf5c6b516' }
+          - { name: PR-393, sha: '751de917f6a1155f1f3afb7190c99f396b76df0d' }
+          - { name: PR-394, sha: '029f343269198bb6d2d80616bdf0801d5c4844fd' }
+        include:
+          - platform: ubuntu-24.04-arm
+            target: { name: combined, sha: '71c0500197c278684cf6201dd182b04dc781362e' }
+          - platform: macos-15-intel
+            target: { name: combined, sha: '71c0500197c278684cf6201dd182b04dc781362e' }
+          - platform: ios
+            target: { name: combined, sha: '71c0500197c278684cf6201dd182b04dc781362e' }
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
+    timeout-minutes: 100
+    env:
+      T3K_UPDATE_NOTICE: '0'
+      T3K_API_DOMAIN: http://127.0.0.1:1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.target.sha }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Confirm source
+        run: |
+          git log -1 --oneline
+          test "$(git rev-parse HEAD)" = "${{ matrix.target.sha }}"
+          git submodule status --recursive
+          uname -sm
+          cmake --version
+      - name: Linux build and test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev \
+            libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev \
+            libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev \
+            xvfb xauth lilv-utils
+          if apt-cache show lv2lint > /dev/null 2>&1; then
+            sudo apt-get install -y --no-install-recommends lv2lint
+          fi
+      - name: Compile iPad app with embedded AUv3
+        if: matrix.platform == 'ios'
+        run: |
+          cmake --preset ios-simulator
+          cmake --build build-ios --config Release --target TONE3000_Standalone -- \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+          find build-ios -path '*.app/PlugIns/*.appex/Info.plist' -print | grep TONE3000
+      - name: Release build
+        id: build
+        if: matrix.platform != 'ios'
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            options=(-DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake -DBUILD_AAX=OFF)
+            jobs=2
+          else
+            options=(-DCMAKE_OSX_ARCHITECTURES="$(uname -m)" -DBUILD_AAX=ON)
+            jobs=$(sysctl -n hw.ncpu)
+          fi
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DT3K_BUILD_UI_TESTBED=ON "${options[@]}"
+          cmake --build build --config Release --parallel "$jobs"
+      - name: DSP and gesture tests
+        if: steps.build.outcome == 'success'
+        run: ctest --test-dir build/test --no-tests=error --output-on-failure
+      - name: Native UI tests
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        run: |
+          cmd=()
+          if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); fi
+          "${cmd[@]}" ctest --test-dir build/plugin/ui/testbed --no-tests=error --output-on-failure
+      - name: Capture the affected areas
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        run: |
+          ui=build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed
+          cmd=()
+          if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); else ui="$ui.app/Contents/MacOS/UiTestbed"; fi
+          "${cmd[@]}" "$ui" --capture shots main-empty main-stereo-branch-merge main-stereo-split \
+            settings-plugin chrome-scenes live-performance live-setlists chrome-match-deck
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        with:
+          name: ui-${{ matrix.target.name }}-${{ matrix.platform }}
+          path: shots/*.png
+          retention-days: 3
+          if-no-files-found: error
+      - name: LV2 discovery and validation
+        if: "!cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux'"
+        run: |
+          export LV2_PATH="$PWD/build/plugin/TONE3000_artefacts/Release/LV2"
+          lv2info https://www.tone3000.com/plugin
+          bash script/validate-plugin.sh LV2
+      - name: Fetch and verify portable validators
+        id: tools
+        if: "!cancelled() && steps.build.outcome == 'success' && matrix.platform != 'ubuntu-24.04-arm'"
+        run: |
+          target="$RUNNER_TEMP/validators"
+          mkdir "$target"
+          cd "$target"
+          if [ "$RUNNER_OS" = Linux ]; then
+            pv=Linux
+            cv=ubuntu-22.04
+            pv_hash=c01c49d8063965c4c2dea8324468336768f5c9139e0b1caebde14c2400b55352
+            cv_hash=49edadcfb407ea0dd946ce418300e853fbd2660fa4b0d00e4f19ff8eef24ad90
+          else
+            pv=macOS
+            cv=macos-universal
+            pv_hash=3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f
+            cv_hash=bbec8cd7d18274e549d5d8c12ece3cec54be966129388dd2e742b9957f2ba9f1
+          fi
+          curl -fsSL --retry 3 "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_$pv.zip" -o pv.zip
+          curl -fsSL --retry 3 "https://github.com/free-audio/clap-validator/releases/download/0.4.1/clap-validator-0.4.1-127-g152b982-$cv.zip" -o cv.zip
+          printf '%s  pv.zip\n%s  cv.zip\n' "$pv_hash" "$cv_hash" | shasum -a 256 -c -
+          unzip -q pv.zip
+          unzip -q cv.zip
+          for bin in pluginval clap-validator; do
+            file=$(find "$PWD" -type f -name "$bin" -print -quit)
+            chmod +x "$file"
+            dirname "$file" >> "$GITHUB_PATH"
+          done
+      - name: CLAP state and audio
+        if: "!cancelled() && steps.tools.outcome == 'success'"
+        run: |
+          cmd=()
+          if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); fi
+          "${cmd[@]}" clap-validator validate build/plugin/TONE3000_artefacts/Release/CLAP/TONE3000.clap
+      - name: VST3 strictness 10
+        if: "!cancelled() && steps.tools.outcome == 'success'"
+        run: |
+          cmd=()
+          if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); fi
+          "${cmd[@]}" bash script/validate-plugin.sh VST3
+      - name: Audio Unit strictness 10
+        if: "!cancelled() && steps.tools.outcome == 'success' && runner.os == 'macOS'"
+        run: |
+          components="$HOME/Library/Audio/Plug-Ins/Components"
+          mkdir -p "$components"
+          test ! -e "$components/TONE3000.component"
+          cp -R build/plugin/TONE3000_artefacts/Release/AU/TONE3000.component "$components/"
+          pluginval --strictness-level 10 --timeout-ms 600000 --validate "$components/TONE3000.component"
