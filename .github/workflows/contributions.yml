@@ -17,12 +17,24 @@ jobs:
       matrix:
         platform: [ubuntu-24.04]
         target:
-          - { name: PR-392, sha: 'efc219d209ccef75abfa514762766196db5530c0' }
+          - { name: combined, sha: '1cafe0dd07993379c7d1150cfdff5fe887d7ac66' }
+          - { name: PR-390, sha: 'cc46407a0f21abb110e56cd9321d043f48f627c5' }
+          - { name: PR-392, sha: '932e300c6eaad32f684f92034e7e2847b595cfb9' }
         include:
           - platform: windows-2025
-            target: { name: PR-392, sha: 'efc219d209ccef75abfa514762766196db5530c0' }
+            target: { name: PR-390, sha: 'cc46407a0f21abb110e56cd9321d043f48f627c5' }
+          - platform: windows-2025
+            target: { name: PR-392, sha: '932e300c6eaad32f684f92034e7e2847b595cfb9' }
+          - platform: windows-2025
+            target: { name: combined, sha: '1cafe0dd07993379c7d1150cfdff5fe887d7ac66' }
+          - platform: ios
+            target: { name: combined, sha: '1cafe0dd07993379c7d1150cfdff5fe887d7ac66' }
+          - platform: ubuntu-24.04-arm
+            target: { name: combined, sha: '1cafe0dd07993379c7d1150cfdff5fe887d7ac66' }
           - platform: macos-26
-            target: { name: combined, sha: 'b5304d10038da5df11100793706e6142e053485a' }
+            target: { name: combined, sha: '1cafe0dd07993379c7d1150cfdff5fe887d7ac66' }
+          - platform: macos-15-intel
+            target: { name: combined, sha: '1cafe0dd07993379c7d1150cfdff5fe887d7ac66' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
