@@ -1,0 +1,44 @@
+name: Linux validator baseline
+on:
+  push:
+    branches: ['ci/platform-checks/15-12-2026']
+    paths: ['.github/workflows/validator-baseline.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Build the same validator and verify the upstream x64 release
+        run: |
+          ubuntu=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${ubuntu[@]}" update
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends libasound2t64 libgtk-3-0t64 libjack-jackd2-0 \
+            xvfb xauth lilv-utils liblilv-dev lv2-dev meson
+          d="$RUNNER_TEMP/lv2lint"
+          git init "$d"
+          git -C "$d" fetch --depth 1 https://github.com/amsynth/lv2lint.git ec29cfed3193a89a8091a4c18e22bb36e6b43b24
+          git -C "$d" checkout --detach FETCH_HEAD
+          meson setup "$d/out" "$d" --prefix "$d/tools" -Donline-tests=disabled
+          meson install -C "$d/out"
+          echo "$d/tools/bin" >> "$GITHUB_PATH"
+          curl -fsSL --retry 3 https://github.com/tone-3000/tone3000-plugin/releases/download/v0.0.14/TONE3000-v0.0.14-linux-x64.tar.gz -o plugin.tar.gz
+          echo 'a498c699f5ad49574c9edd3654f91543d3735cdee40ffb05b201b00abb0adfae  plugin.tar.gz' | sha256sum -c -
+          mkdir upstream
+          tar -xzf plugin.tar.gz -C upstream
+          bundle=$(find "$PWD/upstream" -type d -name TONE3000.lv2 -print -quit)
+          test -d "$bundle"
+          echo "LV2_PATH=$(dirname "$bundle")" >> "$GITHUB_ENV"
+      - name: Discover and validate with the shipped metadata
+        run: |
+          lv2info https://www.tone3000.com/plugin > /dev/null
+          timeout -k 5s 45s xvfb-run -a lv2lint -d https://www.tone3000.com/plugin
+      - name: Include system LV2 specifications
+        if: "!cancelled() && env.LV2_PATH != ''"
+        run: |
+          export LV2_PATH="$LV2_PATH:/usr/lib/lv2:/usr/share/lv2"
+          timeout -k 5s 45s xvfb-run -a lv2lint -d https://www.tone3000.com/plugin
