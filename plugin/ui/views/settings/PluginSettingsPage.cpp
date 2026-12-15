@@ -95,6 +95,8 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
       showMatch_("Show Loudness Match",
                  "Levels any tone, IR or preset to a reference loudness measured from your playing, and "
                  "compares two rigs at equal level. Only the output level changes."),
+      showScenes_("Show Scenes",
+                  "Store up to four sounds per preset. Presets with scenes always show the Scenes button."),
       namSize_("NAM A2 Size",
                "Default size for new NAM blocks. Existing blocks keep their own, so presets load as saved."),
       lite_("A2-Lite", "Sounds great and uses less CPU"),
@@ -159,14 +161,15 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   infoBar_.onChange = [this](bool on) { services_.hints.setEnabled(on); };
   add(display_, infoBar_);
 
-  // Gate / pitch / loudness match: view settings the faceplate reads from
-  // the same keys.
+  // View settings shared with the faceplate and preset bar.
   showGate_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowGateControl, on); };
   showPitch_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowPitchControl, on); };
   showMatch_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowMatchControl, on); };
+  showScenes_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowScenes, on); };
   add(display_, showGate_);
   add(display_, showPitch_);
   add(display_, showMatch_);
+  add(display_, showScenes_);
 
   // NAM A2 Size.
   namSize_.setInlineLabel();
@@ -282,7 +285,7 @@ PluginSettingsPage::~PluginSettingsPage() {
 
 void PluginSettingsPage::prefChanged(const juce::String& key) {
   if (key == UiPrefs::kShowHints || key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl ||
-      key == UiPrefs::kShowMatchControl || key == UiPrefs::kShowBlockSizeControl ||
+      key == UiPrefs::kShowMatchControl || key == UiPrefs::kShowScenes || key == UiPrefs::kShowBlockSizeControl ||
       key == UiPrefs::kShowBlockNormalizeControl)
     syncPrefs();
 }
@@ -292,6 +295,7 @@ void PluginSettingsPage::syncPrefs() {
   showGate_.setValue(services_.prefs.getBool(UiPrefs::kShowGateControl, true));
   showPitch_.setValue(services_.prefs.getBool(UiPrefs::kShowPitchControl, false));
   showMatch_.setValue(services_.prefs.getBool(UiPrefs::kShowMatchControl, false));
+  showScenes_.setValue(services_.prefs.getBool(UiPrefs::kShowScenes, false));
   const bool size = services_.prefs.getBool(UiPrefs::kShowBlockSizeControl, false);
   blockSize_.setValue(size);
   blockSize_.setExpanded(size);

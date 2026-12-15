@@ -66,6 +66,7 @@ public:
   static constexpr const char* kShowPitchControl = "t3k.showPitchControl";
   // The loudness match group, the same way (hidden until asked for).
   static constexpr const char* kShowMatchControl = "t3k.showMatchControl";
+  static constexpr const char* kShowScenes = "t3k.showScenes";
   static constexpr const char* kShowPresetPcNumbers = "t3k.showPresetPcNumbers";
   static constexpr const char* kTunerMuted = "t3k.tunerMuted";
   static constexpr const char* kTokens = "t3k_tokens";

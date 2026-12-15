@@ -405,6 +405,11 @@ LEDs), and after output gain (output meters).
 
 ### Preset scenes
 
+Turn on **Plugin Settings → Show Scenes** to create your first scene.
+The button stays visible on presets with scenes, even with the setting
+off. With it off, clearing the last scene closes the panel and hides the
+button. This display preference leaves MIDI mappings and saved scenes intact.
+
 Build the rig for a song, open **Scenes** in the top bar and select the empty
 row A. Give the sound a name such as *Verse* and choose **Store**. Change
 the amp drive, bring in a reverb or move the branch point and store B as
@@ -638,7 +643,7 @@ app-data root: `~/Library/Application Support/TONE3000` on macOS,
   moving the same parameter does not).
 - **Machine-wide UI preferences** (`ui-preferences.settings`,
   `plugin/ui/services/UiPrefs.h`). View toggles (Info Bar, which effects the
-  faceplate shows, the per-block size and normalization controls, preset PC
+  faceplate shows, Show Scenes, the per-block size and normalization controls, preset PC
   numbers), named input profiles, Live setlists and the last selected list,
   the TONE3000 sign-in, dismissed banners and update notices. Up to 64 named
   lists of 128 positions each refer to presets by id and remember missing names.
