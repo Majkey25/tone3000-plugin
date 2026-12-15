@@ -31,6 +31,7 @@ LiveView::LiveView(Services& services, RecordingButton& recorder)
   setMouseClickGrabsKeyboardFocus(false);
   a11y::makeGroup(*this, "Live mode");
   addChildComponent(recorder_);
+  recorder_.onPanelChange([this] { repaint(0, 0, getWidth(), design::kHeaderHeight); });
   recorder_.onVisibilityChanged = [this](bool returnFocus) {
     repaint(0, 0, getWidth(), design::kHeaderHeight);
     if (returnFocus && edit_.isShowing()) edit_.grabKeyboardFocus();
@@ -158,6 +159,7 @@ LiveView::LiveView(Services& services, RecordingButton& recorder)
 }
 
 LiveView::~LiveView() {
+  recorder_.onPanelChange(nullptr);
   recorder_.onVisibilityChanged = nullptr;
   services_.chain.removeListener(this);
   services_.meters.removeListener(this);
@@ -526,18 +528,21 @@ void LiveView::paint(juce::Graphics& g) {
   Brand::drawLogo(g, header.removeFromLeft(160).toFloat().withSizeKeepingCentre(160, 24));
   header.removeFromLeft(24);
   paint::text(g, "LIVE", header.removeFromLeft(72), Fonts::mono(18, true), theme::kBrandYellow);
-  const int controlsStart = recorder_.isVisible() ? recorder_.getX() : edit_.getX();
-  paint::text(g, set_.lists()[set_.selected()].name, header.withRight(controlsStart - 20),
-              Fonts::sans(20, true), theme::kWhite);
-  paint::hairlineH(g, 0, static_cast<float>(getWidth()), design::kHeaderHeight - 1, theme::kBorder);
-
   const auto& current = services_.chain.state().preset;
   const auto title = current ? current->name : juce::String("Current rig");
+  const auto index = set_.current();
+  // The recorder covers the large readout. Keep the playing position and
+  // preset visible here, including when a footswitch advances the set.
+  const auto caption = recorder_.panelOpen() ? (index >= 0 ? position(index) + "   " + title : title)
+                                             : set_.lists()[set_.selected()].name;
+  const int controlsStart = recorder_.isVisible() ? recorder_.getX() : edit_.getX();
+  paint::text(g, caption, header.withRight(controlsStart - 20), Fonts::sans(20, true), theme::kWhite);
+  paint::hairlineH(g, 0, static_cast<float>(getWidth()), design::kHeaderHeight - 1, theme::kBorder);
+
   if (editing_) return paintEditor(g, title);
   auto body = readout_;
   paintCue(g, body.removeFromBottom(68));
   body = body.withSizeKeepingCentre(body.getWidth(), juce::jmin(176, body.getHeight()));
-  const auto index = set_.current();
   const auto playing = index >= 0 ? "Playing   " + position(index) + " / " + position(set_.size() - 1)
                                   : juce::String("Playing");
   paint::text(g, playing, body.removeFromTop(32), Fonts::mono(18, true), theme::kMuted, juce::Justification::centred);

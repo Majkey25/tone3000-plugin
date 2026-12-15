@@ -17,6 +17,8 @@ public:
 
   // The panel lives on the root overlay, outside its anchor's parent.
   void closePanel() { panel_.close(); }
+  bool panelOpen() const { return panel_.isOpen(); }
+  void onPanelChange(std::function<void()> notify) { panel_.onChange = std::move(notify); }
 
   // The header reflows and, for keyboard use, picks the nearest visible
   // control when the recorder leaves the toolbar.
@@ -26,6 +28,8 @@ private:
   class Panel : public Popover {
   public:
     Panel();
+    void parentHierarchyChanged() override { if (onChange) onChange(); }
+    std::function<void()> onChange;
     void paint(juce::Graphics&) override;
     void resized() override;
 
