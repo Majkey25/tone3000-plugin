@@ -15,23 +15,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-24.04, macos-15]
+        platform: [ubuntu-24.04, macos-15, windows-2025]
         target:
-          - { name: main, sha: '39e00606870ef0532c8020a029fde9e1d922106f' }
-          - { name: combined, sha: '71c0500197c278684cf6201dd182b04dc781362e' }
-          - { name: PR-389, sha: 'c434722ebb760555dce1b0113752f63857c73b52' }
-          - { name: PR-390, sha: '4b8b8ef5e96fdfab98262d9a310c22a5bad2a024' }
-          - { name: PR-391, sha: '63f0e2167e55100b90e031b0796b2f2c85b1cc4f' }
-          - { name: PR-392, sha: '37a3da5094d5bfff100ee5466f87160bf5c6b516' }
-          - { name: PR-393, sha: '751de917f6a1155f1f3afb7190c99f396b76df0d' }
-          - { name: PR-394, sha: '029f343269198bb6d2d80616bdf0801d5c4844fd' }
+          - { name: combined, sha: 'eb7acb0b757f6eb7477b5f4c28d36575a93faa7a' }
+          - { name: host, sha: '2e6f0c6b66dad5252bda5a88a9725bd275541ae1' }
+          - { name: PR-389, sha: 'e63e0e032b26a9ea9629c1a89b15c21e06382cf3' }
+          - { name: PR-390, sha: '1353b5573c42c846aa95917a1b78ba596ffb616d' }
+          - { name: PR-391, sha: '3174e4047ded6a9c3ca03cba678b9c311e568e1b' }
+          - { name: PR-392, sha: 'f808827f34c11eae92c5c704ae829e2cd7778ae3' }
+          - { name: PR-393, sha: '6457804bc7a2d466910b13cd1b7d626b248dbb37' }
+          - { name: PR-394, sha: '149bdc44df9612d04873f538f86ee133962ae576' }
         include:
-          - platform: ubuntu-24.04-arm
-            target: { name: combined, sha: '71c0500197c278684cf6201dd182b04dc781362e' }
-          - platform: macos-15-intel
-            target: { name: combined, sha: '71c0500197c278684cf6201dd182b04dc781362e' }
           - platform: ios
-            target: { name: combined, sha: '71c0500197c278684cf6201dd182b04dc781362e' }
+            target: { name: combined, sha: 'eb7acb0b757f6eb7477b5f4c28d36575a93faa7a' }
+          - platform: ubuntu-24.04-arm
+            target: { name: combined, sha: 'eb7acb0b757f6eb7477b5f4c28d36575a93faa7a' }
+          - platform: macos-15-intel
+            target: { name: combined, sha: 'eb7acb0b757f6eb7477b5f4c28d36575a93faa7a' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
@@ -72,9 +72,26 @@ jobs:
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
           find build-ios -path '*.app/PlugIns/*.appex/Info.plist' -print | grep TONE3000
+      - name: Windows release build
+        id: windows
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_AAX=ON -DT3K_BUILD_UI_TESTBED=ON
+          if errorlevel 1 exit /b 1
+          cmake --build build --parallel 3
+      - name: Windows DSP, gestures and native editor
+        if: steps.windows.outcome == 'success'
+        run: |
+          build/test/EqPinchTests.exe
+          build/test/DspTests_artefacts/Release/DspTests.exe
+          build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed.exe --selftest
       - name: Release build
         id: build
-        if: matrix.platform != 'ios'
+        if: matrix.platform != 'ios' && runner.os != 'Windows'
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             options=(-DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake -DBUILD_AAX=OFF)
@@ -87,7 +104,9 @@ jobs:
           cmake --build build --config Release --parallel "$jobs"
       - name: DSP and gesture tests
         if: steps.build.outcome == 'success'
-        run: ctest --test-dir build/test --no-tests=error --output-on-failure
+        run: |
+          build/test/EqPinchTests
+          build/test/DspTests_artefacts/Release/DspTests
       - name: Native UI tests
         if: "!cancelled() && steps.build.outcome == 'success'"
         run: |
@@ -101,7 +120,7 @@ jobs:
           cmd=()
           if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); else ui="$ui.app/Contents/MacOS/UiTestbed"; fi
           "${cmd[@]}" "$ui" --capture shots main-empty main-stereo-branch-merge main-stereo-split \
-            settings-plugin chrome-scenes live-performance live-setlists chrome-match-deck
+            settings-plugin settings-input-profiles chrome-scenes live-performance live-setlists chrome-match-deck
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled() && steps.build.outcome == 'success'"
         with:
@@ -115,6 +134,31 @@ jobs:
           export LV2_PATH="$PWD/build/plugin/TONE3000_artefacts/Release/LV2"
           lv2info https://www.tone3000.com/plugin
           bash script/validate-plugin.sh LV2
+      - name: Ardour 9 session smoke and reload
+        if: "!cancelled() && steps.build.outcome == 'success' && matrix.platform == 'ubuntu-24.04'"
+        run: |
+          set -euo pipefail
+          docker build --tag t3k-ardour:ci - <<'DOCKERFILE'
+          FROM ubuntu:26.04@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+                ardour ardour-data python3 xvfb xauth libgtk-3-0t64 libasound2t64 libcurl4t64 fonts-dejavu-core \
+              && dpkg-query -W ardour ardour-data \
+              && test -x /usr/lib/ardour9/luasession \
+              && test -x /usr/lib/ardour9/ardour-vst3-scanner \
+              && test -r /usr/lib/ardour9/backends/libdummy_audiobackend.so
+          USER nobody
+          ENV HOME=/tmp LANG=C.UTF-8
+          DOCKERFILE
+          docker run --rm --init --network none --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=512m,mode=1777 \
+            -e T3K_API_DOMAIN -e T3K_UPDATE_NOTICE \
+            --mount "type=bind,src=$PWD/test/e2e,dst=/e2e,readonly" \
+            --mount "type=bind,src=$PWD/build/plugin/TONE3000_artefacts/Release,dst=/plugins,readonly" \
+            t3k-ardour:ci xvfb-run -a python3 -u /e2e/run.py --plugin-dir /plugins \
+            | tee "$RUNNER_TEMP/ardour.log"
+          for scenario in 'smoke LV2' 'smoke VST3' 'state_roundtrip VST3'; do
+            grep -Fq "  PASS  $scenario " "$RUNNER_TEMP/ardour.log"
+          done
       - name: Fetch and verify portable validators
         id: tools
         if: "!cancelled() && steps.build.outcome == 'success' && matrix.platform != 'ubuntu-24.04-arm'"
