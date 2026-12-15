@@ -72,6 +72,7 @@ private:
   void tick() override;
   void timerCallback() override;
   void completeTake();
+  void showKeptTake();
   bool takePending();
   void refresh();
   void syncVisibility();
