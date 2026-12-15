@@ -132,6 +132,7 @@ public:
   struct BarPosition {
     int countInBeats, bar, beat;
     bool complete;
+    bool interrupted = false;
     bool operator==(const BarPosition&) const = default;
   };
   virtual juce::Result startRecording(int seconds) = 0;
