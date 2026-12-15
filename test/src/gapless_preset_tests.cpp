@@ -308,16 +308,20 @@ TEST(SceneTest, ProgramAndSceneOnOnePedalRecallTheDestinationAndCancelStaleReque
   }));
   EXPECT_NEAR(output->getValue(), 0.35f, 1e-5f);
 
-  // Live has no relative switch pending. Queue a separate scene press
-  // during the absolute PC callback, before the next message dispatch.
+  // An absolute PC supersedes a pending relative Live step. Queue a
+  // separate scene press during the PC, before the next dispatch.
   ASSERT_TRUE(proc.loadPreset(a));
   ASSERT_TRUE(pumpUntilActive(proc, a));
   pumpMessages();
   const auto change = proc.midiMapper.onProgramChange;
-  bool offered = false;
+  bool offered = false, relativePending = true;
   proc.midiMapper.onLiveStep = [&](int delta, int index) {
+    if (delta == 0 && index < 0) {
+      relativePending = false;
+      return true;
+    }
     offered = delta == 0 && index == 0;
-    return false;
+    return relativePending;
   };
   proc.midiMapper.onProgramChange = [&](int program) {
     juce::MidiBuffer late;

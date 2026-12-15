@@ -4134,6 +4134,11 @@ struct LivePerformanceTests : juce::UnitTest {
     expect(!live.backend->liveStep(0, 0));  // direct or pending host program
     live.backend->liveStep(1, -1);
     expect(LiveScenario::until([&] { return playing("user-1"); }));
+    live.backend->liveStep(-1, -1);
+    expect(live.backend->liveStep(0, -1));  // PC cancels the pending relative switch
+    expect(!live.backend->liveStep(0, 3));  // next scene goes to the absolute PC
+    expect(LiveScenario::until([&] { return root.live()->getDescription().contains("Offline ready"); }));
+    expect(playing("user-1"));
     // An external reload of the same program invalidates its staged cue
     // without changing the preset id observed by the setlist.
     expect(LiveScenario::until([&] { return root.live()->getDescription().contains("Offline ready"); }));

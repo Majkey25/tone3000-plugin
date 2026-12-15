@@ -24,7 +24,14 @@ LiveSet::LiveSet(Backend& backend, ChainStore& chain, PresetStore& presets, UiPr
   load();
   chain_.addListener(this);
   backend_.setLiveStep([this](int delta, int scene) {
-    if (delta == 0) return switching_ && scene >= 0 && recallScene(scene);
+    if (delta == 0) {
+      if (!switching_) return false;
+      if (scene >= 0) return recallScene(scene);
+      // An absolute PC took ownership before this cue finished. Stop
+      // collecting scene presses even if the preset id won't change.
+      cueNext();
+      return true;
+    }
     step(delta, scene);
     return true;
   });

@@ -265,6 +265,7 @@ void MidiMapper::handleAsyncUpdate() {
     steps = pendingPresetSteps.exchange(0);
   }
   const bool programAccepted = program < 0 || (onProgramChange && onProgramChange(program));
+  if (program >= 0 && programAccepted && onLiveStep) onLiveStep(0, -1);
 
   auto toggles = pendingBlockToggles.exchange(0);
   for (int index = 0; toggles != 0; ++index, toggles >>= 1)

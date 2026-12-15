@@ -116,6 +116,7 @@ public:
   // While the performance view is open, relative steps walk its setlist.
   // Only consume a separate scene press (zero delta) during a setlist
   // switch. Otherwise the processor owns it, including a pending host PC.
+  // Zero delta with no scene cancels the previous relative switch on PC.
   std::function<bool(int delta, int scene)> onLiveStep;
   /** A mapped tuner control fired (net of parity coalescing). Set by the
       editor, which owns the tuner screen. */
