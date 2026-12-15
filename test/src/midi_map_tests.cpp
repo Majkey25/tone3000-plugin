@@ -224,6 +224,7 @@ TEST(MidiMapperTest, PresetStepTargetsDeliverCoalescedDeltas) {
   proc.midiMapper.onLiveStep = [&](int delta, int scene) {
     liveSteps += delta;
     liveScene = scene;
+    return true;
   };
   proc.midiMapper.onSceneRecall = [](int) { ADD_FAILURE() << "Scene went to the outgoing preset"; };
   proc.midiMapper.processMidi(ccEvent(27, 127));

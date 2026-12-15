@@ -24,8 +24,9 @@ LiveSet::LiveSet(Backend& backend, ChainStore& chain, PresetStore& presets, UiPr
   load();
   chain_.addListener(this);
   backend_.setLiveStep([this](int delta, int scene) {
-    if (delta != 0) step(delta, scene);
-    else if (scene >= 0) recallScene(scene);
+    if (delta == 0) return switching_ && scene >= 0 && recallScene(scene);
+    step(delta, scene);
+    return true;
   });
   reset();
 }

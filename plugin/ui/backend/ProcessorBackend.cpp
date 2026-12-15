@@ -180,7 +180,7 @@ void ProcessorBackend::prepareLivePreset(const juce::String& id, std::function<v
 bool ProcessorBackend::playLivePreset(const juce::String& id, int scene) {
   return processor_.playLivePreset(id, scene);
 }
-void ProcessorBackend::setLiveStep(std::function<void(int, int)> step) {
+void ProcessorBackend::setLiveStep(std::function<bool(int, int)> step) {
   processor_.midiMapper.onLiveStep = std::move(step);
 }
 bool ProcessorBackend::renamePreset(const juce::String& presetId, const juce::String& newName) {

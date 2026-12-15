@@ -114,9 +114,9 @@ public:
   /** Scene A..D in the current preset, coalesced to the last press. */
   std::function<void(int index)> onSceneRecall;
   // While the performance view is open, relative steps walk its setlist.
-  // A zero delta delivers a separate scene press to the pending or current rig.
-  // Absolute program numbers continue to address the host's preset list.
-  std::function<void(int delta, int scene)> onLiveStep;
+  // Only consume a separate scene press (zero delta) during a setlist
+  // switch. Otherwise the processor owns it, including a pending host PC.
+  std::function<bool(int delta, int scene)> onLiveStep;
   /** A mapped tuner control fired (net of parity coalescing). Set by the
       editor, which owns the tuner screen. */
   std::function<void()> onTunerToggle;

@@ -283,10 +283,9 @@ void MidiMapper::handleAsyncUpdate() {
     onTunerToggle();
 
   const int destinationScene = programAccepted && pendingProgram.load() < 0 ? scene : -1;
-  if (onLiveStep && (steps != 0 || (program < 0 && destinationScene >= 0))) {
-    // A scene pedal can arrive a buffer later, while the rig is still staging.
-    onLiveStep(steps, destinationScene);
-  } else {
+  const bool handled = onLiveStep && (steps != 0 || (program < 0 && destinationScene >= 0)) &&
+                       onLiveStep(steps, destinationScene);
+  if (!handled) {
     if (steps != 0 && onPresetStep) onPresetStep(steps);
     if (destinationScene >= 0 && onSceneRecall) onSceneRecall(destinationScene);
   }

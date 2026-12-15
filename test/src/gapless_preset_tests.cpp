@@ -308,6 +308,35 @@ TEST(SceneTest, ProgramAndSceneOnOnePedalRecallTheDestinationAndCancelStaleReque
   }));
   EXPECT_NEAR(output->getValue(), 0.35f, 1e-5f);
 
+  // Live has no relative switch pending. Queue a separate scene press
+  // during the absolute PC callback, before the next message dispatch.
+  ASSERT_TRUE(proc.loadPreset(a));
+  ASSERT_TRUE(pumpUntilActive(proc, a));
+  pumpMessages();
+  const auto change = proc.midiMapper.onProgramChange;
+  bool offered = false;
+  proc.midiMapper.onLiveStep = [&](int delta, int index) {
+    offered = delta == 0 && index == 0;
+    return false;
+  };
+  proc.midiMapper.onProgramChange = [&](int program) {
+    juce::MidiBuffer late;
+    late.addEvent(juce::MidiMessage::controllerEvent(1, 31, 0), 0);
+    late.addEvent(juce::MidiMessage::controllerEvent(1, 31, 127), 1);
+    proc.midiMapper.processMidi(late);
+    return change(program);
+  };
+  pedal.clear();
+  pedal.addEvent(juce::MidiMessage::programChange(1, programB), 0);
+  proc.midiMapper.processMidi(pedal);
+  ASSERT_TRUE(pumpUntilSceneReady([&] {
+    return offered && activePresetId(proc) == b && !proc.isChainEditFadeHeld() &&
+           static_cast<int>(proc.getChainState(-1)["activeScene"]) == 0;
+  }));
+  EXPECT_NEAR(output->getValue(), 0.35f, 1e-5f);
+  proc.midiMapper.onProgramChange = change;
+  proc.midiMapper.onLiveStep = {};
+
   // Supersede the request before the stage thread can hand A back to
   // the message loop. A queued scene must never land on the next rig.
   ASSERT_TRUE(proc.loadPreset(a));
