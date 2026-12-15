@@ -15,18 +15,31 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-24.04, windows-2025]
+        platform: [ubuntu-24.04]
         target:
-          - { name: combined, sha: 'd61293e0f7adc17be913ed5cfa90c8f3c3586086' }
-          - { name: PR-390, sha: '54fc014e3d8b61438f53bd8ef3835fcf50b4ab7a' }
+          - { name: combined, sha: '4b04a13ae08755faf14cf433e122de973fb2bac6' }
+          - { name: host, sha: '160be19c882fc51f9beb7c3171227190b1f40fe8' }
+          - { name: PR-389, sha: '2f2e4ea1d024894c00a992a214bf5122b478439a' }
+          - { name: PR-390, sha: '5fdd6db981d80fc3ffa87c2a48f8e56fee1c72de' }
+          - { name: PR-391, sha: '4e577a8c79046af114f4f78b69967fc9b4b6836c' }
           - { name: PR-392, sha: '8d07e901a052f29bb55c6aca0ced21bbc0cd11ba' }
+          - { name: PR-393, sha: '5502519f980fdd2ab958e463930317ee1b2b35f6' }
+          - { name: PR-394, sha: '828cffd579446b7d46d09de662cc080c5ed6fc61' }
         include:
-          - platform: ios
-            target: { name: combined, sha: 'd61293e0f7adc17be913ed5cfa90c8f3c3586086' }
-          - platform: macos-26
-            target: { name: combined, sha: 'd61293e0f7adc17be913ed5cfa90c8f3c3586086' }
+          - platform: windows-2025
+            target: { name: PR-390, sha: '5fdd6db981d80fc3ffa87c2a48f8e56fee1c72de' }
+          - platform: windows-2025
+            target: { name: PR-393, sha: '5502519f980fdd2ab958e463930317ee1b2b35f6' }
+          - platform: windows-2025
+            target: { name: combined, sha: '4b04a13ae08755faf14cf433e122de973fb2bac6' }
           - platform: ubuntu-24.04-arm
-            target: { name: combined, sha: 'd61293e0f7adc17be913ed5cfa90c8f3c3586086' }
+            target: { name: combined, sha: '4b04a13ae08755faf14cf433e122de973fb2bac6' }
+          - platform: ios
+            target: { name: combined, sha: '4b04a13ae08755faf14cf433e122de973fb2bac6' }
+          - platform: macos-26
+            target: { name: combined, sha: '4b04a13ae08755faf14cf433e122de973fb2bac6' }
+          - platform: macos-15-intel
+            target: { name: combined, sha: '4b04a13ae08755faf14cf433e122de973fb2bac6' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
@@ -134,22 +147,6 @@ jobs:
           path: shots/*.png
           retention-days: 3
           if-no-files-found: error
-      - name: LV2 discovery and validation
-        if: "!cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux'"
-        run: |
-          export LV2_PATH="$PWD/build/plugin/TONE3000_artefacts/Release/LV2"
-          lv2info https://www.tone3000.com/plugin
-          if [ "$RUNNER_ARCH" = X64 ]; then
-            d="$RUNNER_TEMP/lv2lint"
-            git init "$d"
-            git -C "$d" fetch --depth 1 https://github.com/amsynth/lv2lint.git ec29cfed3193a89a8091a4c18e22bb36e6b43b24
-            git -C "$d" checkout --detach FETCH_HEAD
-            meson setup "$d/out" "$d" --prefix "$d/tools" -Donline-tests=disabled
-            meson install -C "$d/out"
-            export PATH="$d/tools/bin:$PATH"
-            command -v lv2lint
-            xvfb-run -a bash script/validate-plugin.sh LV2
-          fi
       - name: Ardour 9 session smoke and reload
         if: "!cancelled() && steps.build.outcome == 'success' && matrix.platform == 'ubuntu-24.04'"
         run: |
@@ -209,7 +206,11 @@ jobs:
         run: |
           cmd=()
           if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); fi
-          "${cmd[@]}" bash script/validate-plugin.sh CLAP
+          if [ "${{ matrix.target.name }}" = host ] || [ "${{ matrix.target.name }}" = combined ]; then
+            "${cmd[@]}" bash script/validate-plugin.sh CLAP
+          else
+            "${cmd[@]}" clap-validator validate build/plugin/TONE3000_artefacts/Release/CLAP/TONE3000.clap
+          fi
       - name: VST3 strictness 10
         if: "!cancelled() && steps.tools.outcome == 'success'"
         run: |
@@ -222,3 +223,23 @@ jobs:
           auval -a > "$RUNNER_TEMP/final-au.txt"
           grep 'T3K0.*TFTF' "$RUNNER_TEMP/final-au.txt"
           pluginval --strictness-level 10 --timeout-ms 600000 --validate "$HOME/Library/Audio/Plug-Ins/Components/TONE3000.component"
+      - name: LV2 discovery and validation
+        if: "!cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux'"
+        run: |
+          export LV2_PATH="$PWD/build/plugin/TONE3000_artefacts/Release/LV2"
+          lv2info https://www.tone3000.com/plugin
+          if [ "$RUNNER_ARCH" = X64 ]; then
+            d="$RUNNER_TEMP/lv2lint"
+            git init "$d"
+            git -C "$d" fetch --depth 1 https://github.com/amsynth/lv2lint.git ec29cfed3193a89a8091a4c18e22bb36e6b43b24
+            git -C "$d" checkout --detach FETCH_HEAD
+            meson setup "$d/out" "$d" --prefix "$d/tools" -Donline-tests=disabled
+            meson install -C "$d/out"
+            export PATH="$d/tools/bin:$PATH"
+            command -v lv2lint
+            if [ "${{ matrix.target.name }}" = host ] || [ "${{ matrix.target.name }}" = combined ]; then
+              timeout -k 10s 120s xvfb-run -a bash script/validate-plugin.sh LV2
+            else
+              timeout -k 10s 120s xvfb-run -a lv2lint https://www.tone3000.com/plugin
+            fi
+          fi
