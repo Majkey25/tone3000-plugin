@@ -78,6 +78,7 @@ public:
   void prepareLivePreset(const juce::String& id, std::function<void(juce::Result)> done) override;
   bool playLivePreset(const juce::String& id, int scene) override;
   void setLiveStep(std::function<bool(int, int)> step) override;
+  void setLiveProgram(std::function<bool(int, int)> program) override;
   bool renamePreset(const juce::String& presetId, const juce::String& newName) override;
   bool deletePreset(const juce::String& presetId) override;
   bool movePreset(const juce::String& presetId, int delta) override;

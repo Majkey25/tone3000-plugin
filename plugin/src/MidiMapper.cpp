@@ -300,8 +300,10 @@ void MidiMapper::handleAsyncUpdate() {
     scene = pendingScene.exchange(-1);
     steps = pendingPresetSteps.exchange(0);
   }
-  const bool programAccepted = program < 0 || (onProgramChange && onProgramChange(program));
+  const bool inSet = program >= 0 && onLiveProgram && onLiveProgram(program, scene);
+  const bool programAccepted = program < 0 || (!inSet && onProgramChange && onProgramChange(program));
   if (program >= 0 && programAccepted && onLiveStep) onLiveStep(0, -1);
+  if (inSet) steps = 0;
 
   auto toggles = pendingBlockToggles.exchange(0);
   for (int index = 0; toggles != 0; ++index, toggles >>= 1)

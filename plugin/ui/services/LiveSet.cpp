@@ -35,6 +35,12 @@ LiveSet::LiveSet(Backend& backend, ChainStore& chain, PresetStore& presets, UiPr
     step(delta, scene);
     return true;
   });
+  backend_.setLiveProgram([this](int program, int scene) {
+    if (!lists_[selected_].programByPosition) return false;
+    // Never let an unused position load an unrelated library preset.
+    play(program, scene);
+    return true;
+  });
   reset();
 }
 
@@ -60,6 +66,11 @@ void LiveSet::load() {
       }
       if (slots->size() > kMaxSlots) writable_ = false;
       List list{name, {}};
+      if (set.hasProperty("programByPosition")) {
+        const auto mode = set["programByPosition"];
+        if (mode.isBool()) list.programByPosition = static_cast<bool>(mode);
+        else writable_ = false;
+      }
       for (const auto& slot : *slots) {
         if (list.slots.size() >= kMaxSlots) break;
         const auto id = slot["id"].toString();
@@ -80,6 +91,7 @@ void LiveSet::load() {
 LiveSet::~LiveSet() {
   chain_.removeListener(this);
   backend_.setLiveStep({});
+  backend_.setLiveProgram({});
   backend_.prepareLivePreset({}, {});
 }
 
@@ -97,6 +109,7 @@ juce::Result LiveSet::save(int occurrence) {
     auto* set = new juce::DynamicObject();
     set->setProperty("name", list.name);
     set->setProperty("slots", slots);
+    if (list.programByPosition) set->setProperty("programByPosition", true);
     sets.add(juce::var(set));
   }
   const auto next = juce::JSON::toString(juce::var(sets), true);
@@ -119,6 +132,12 @@ void LiveSet::select(int list) {
   selected_ = list;
   prefs_.set(kSelected, lists_[list].name);
   reset();
+}
+
+juce::Result LiveSet::setProgramByPosition(bool enabled) {
+  if (selected_ == 0 || lists_[selected_].programByPosition == enabled) return juce::Result::ok();
+  lists_[selected_].programByPosition = enabled;
+  return save(current_);
 }
 
 juce::Result LiveSet::create(const juce::String& name) {

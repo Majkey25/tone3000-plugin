@@ -501,6 +501,33 @@ TEST(MidiMapperTest, ProgramChangeDeliversProgramNumber) {
 
   ASSERT_EQ(programs.size(), 1u);
   EXPECT_EQ(programs[0], 5);
+
+  std::vector<int> positions;
+  int requested = -1;
+  proc.midiMapper.onLiveProgram = [&](int pc, int scene) {
+    requested = scene;
+    positions.push_back(pc);
+    return true;
+  };
+  int steps = 0;
+  proc.midiMapper.onLiveStep = [&](int delta, int) { steps += delta; return true; };
+  ASSERT_TRUE(proc.midiMapper.setCcMapping("sceneC", 27));
+  ASSERT_TRUE(proc.midiMapper.setCcMapping("presetNext", 26));
+  auto burst = ccEvent(26, 127);
+  burst.addEvent(juce::MidiMessage::programChange(1, 0), 1);
+  burst.addEvent(juce::MidiMessage::programChange(1, 127), 2);
+  burst.addEvent(juce::MidiMessage::controllerEvent(1, 27, 127), 3);
+  proc.midiMapper.processMidi(burst);
+  pumpMessages();
+  EXPECT_EQ(positions, std::vector<int>{127});
+  EXPECT_EQ(requested, 2);
+  EXPECT_EQ(programs.size(), 1u);
+  EXPECT_EQ(steps, 0);
+
+  proc.midiMapper.onLiveProgram = [](int, int) { return false; };
+  proc.midiMapper.processMidi(midi);
+  pumpMessages();
+  EXPECT_EQ(programs.size(), 2u);
 }
 
 }  // namespace

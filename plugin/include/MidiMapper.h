@@ -122,6 +122,9 @@ public:
   // switch. Otherwise the processor owns it, including a pending host PC.
   // Zero delta with no scene cancels the previous relative switch on PC.
   std::function<bool(int delta, int scene)> onLiveStep;
+  /** A custom setlist can claim incoming MIDI programs. Host program
+      indices and the ordinary library default remain unchanged. */
+  std::function<bool(int program, int scene)> onLiveProgram;
   /** A mapped tuner control fired (net of parity coalescing). Set by the
       editor, which owns the tuner screen. */
   std::function<void()> onTunerToggle;

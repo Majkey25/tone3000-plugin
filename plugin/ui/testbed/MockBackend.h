@@ -101,6 +101,8 @@ public:
   void setLiveStep(std::function<bool(int, int)> step) override { liveStep = std::move(step); }
   std::function<bool(int, int)> liveStep;
   int lastLiveScene = -1;
+  void setLiveProgram(std::function<bool(int, int)> program) override { liveProgram = std::move(program); }
+  std::function<bool(int, int)> liveProgram;
   bool renamePreset(const juce::String&, const juce::String&) override { return true; }
   bool deletePreset(const juce::String&) override { return true; }
   // Reorders presets_ within the preset's section like the real store, and
