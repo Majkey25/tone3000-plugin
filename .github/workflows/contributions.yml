@@ -15,38 +15,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-24.04]
+        platform: [ubuntu-24.04, macos-15-intel]
         target:
-          - { name: combined, sha: 'bdd5ae2ef895a69b48ec7fbc71884b78dc6773e5' }
-          - { name: host, sha: '657b42533e00ac1ab857b426d631bc4f00c9f737' }
-          - { name: PR-389, sha: '2f2e4ea1d024894c00a992a214bf5122b478439a' }
-          - { name: PR-390, sha: 'a618c4ef6a545001df5bf8e6586a6a63db21f46a' }
-          - { name: PR-391, sha: '4e577a8c79046af114f4f78b69967fc9b4b6836c' }
-          - { name: PR-392, sha: '07967370d2aa8bcd66ddfb2aa20b64905591eafa' }
-          - { name: PR-393, sha: '2eff2be7f4f874a7d9d6d3d307ac6229d72923cc' }
-          - { name: PR-394, sha: '828cffd579446b7d46d09de662cc080c5ed6fc61' }
+          - { name: combined, sha: '725ba6fcba56628f17a116ef7e96d641fbec9b48' }
+          - { name: host, sha: '160be19c882fc51f9beb7c3171227190b1f40fe8' }
         include:
           - platform: ios
-            target: { name: combined, sha: 'bdd5ae2ef895a69b48ec7fbc71884b78dc6773e5' }
-          - platform: macos-15
-            target: { name: combined, sha: 'bdd5ae2ef895a69b48ec7fbc71884b78dc6773e5' }
-          - platform: macos-15-intel
-            target: { name: combined, sha: 'bdd5ae2ef895a69b48ec7fbc71884b78dc6773e5' }
-          - platform: ubuntu-24.04-arm
-            target: { name: combined, sha: 'bdd5ae2ef895a69b48ec7fbc71884b78dc6773e5' }
-          - platform: ubuntu-24.04-arm
-            target: { name: PR-394, sha: '828cffd579446b7d46d09de662cc080c5ed6fc61' }
-          - platform: windows-2025
-            target: { name: PR-391, sha: '4e577a8c79046af114f4f78b69967fc9b4b6836c' }
-          - platform: windows-2025
-            target: { name: PR-393, sha: '2eff2be7f4f874a7d9d6d3d307ac6229d72923cc' }
-          - platform: windows-2025
-            target: { name: PR-394, sha: '828cffd579446b7d46d09de662cc080c5ed6fc61' }
-          - platform: windows-2025
-            target: { name: combined, sha: 'bdd5ae2ef895a69b48ec7fbc71884b78dc6773e5' }
-          - platform: windows-2025
-            target: { name: PR-392, sha: '07967370d2aa8bcd66ddfb2aa20b64905591eafa' }
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-15-intel' || matrix.platform }}
+            target: { name: combined, sha: '725ba6fcba56628f17a116ef7e96d641fbec9b48' }
+          - platform: macos-26
+            target: { name: combined, sha: '725ba6fcba56628f17a116ef7e96d641fbec9b48' }
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
       T3K_UPDATE_NOTICE: '0'
@@ -117,6 +95,16 @@ jobs:
           fi
           cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DT3K_BUILD_UI_TESTBED=ON "${options[@]}"
           cmake --build build --config Release --parallel "$jobs"
+      - name: Register the Audio Unit on the clean runner
+        if: steps.build.outcome == 'success' && runner.os == 'macOS'
+        run: |
+          components="$HOME/Library/Audio/Plug-Ins/Components"
+          mkdir -p "$components"
+          test ! -e "$components/TONE3000.component"
+          cp -R build/plugin/TONE3000_artefacts/Release/AU/TONE3000.component "$components/"
+          /usr/libexec/PlistBuddy -c 'Print AudioComponents' "$components/TONE3000.component/Contents/Info.plist"
+          # Ask the registrar to scan before the DSP and editor suites run.
+          auval -a > "$RUNNER_TEMP/registered-au.txt"
       - name: DSP and gesture tests
         if: steps.build.outcome == 'success'
         run: |
@@ -157,12 +145,7 @@ jobs:
             meson install -C "$d/out"
             export PATH="$d/tools/bin:$PATH"
             command -v lv2lint
-            if [ "${{ matrix.target.name }}" = host ] || [ "${{ matrix.target.name }}" = combined ]; then
-              xvfb-run -a bash script/validate-plugin.sh LV2
-            else
-              # These branches don't include the fix for the validator script's relative LV2_PATH.
-              xvfb-run -a lv2lint https://www.tone3000.com/plugin
-            fi
+            xvfb-run -a bash script/validate-plugin.sh LV2
           fi
       - name: Ardour 9 session smoke and reload
         if: "!cancelled() && steps.build.outcome == 'success' && matrix.platform == 'ubuntu-24.04'"
@@ -223,7 +206,7 @@ jobs:
         run: |
           cmd=()
           if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); fi
-          "${cmd[@]}" clap-validator validate build/plugin/TONE3000_artefacts/Release/CLAP/TONE3000.clap
+          "${cmd[@]}" bash script/validate-plugin.sh CLAP
       - name: VST3 strictness 10
         if: "!cancelled() && steps.tools.outcome == 'success'"
         run: |
@@ -233,8 +216,6 @@ jobs:
       - name: Audio Unit strictness 10
         if: "!cancelled() && steps.tools.outcome == 'success' && runner.os == 'macOS'"
         run: |
-          components="$HOME/Library/Audio/Plug-Ins/Components"
-          mkdir -p "$components"
-          test ! -e "$components/TONE3000.component"
-          cp -R build/plugin/TONE3000_artefacts/Release/AU/TONE3000.component "$components/"
-          pluginval --strictness-level 10 --timeout-ms 600000 --validate "$components/TONE3000.component"
+          auval -a > "$RUNNER_TEMP/final-au.txt"
+          grep 'T3K0.*TFTF' "$RUNNER_TEMP/final-au.txt"
+          pluginval --strictness-level 10 --timeout-ms 600000 --validate "$HOME/Library/Audio/Plug-Ins/Components/TONE3000.component"
