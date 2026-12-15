@@ -14,7 +14,7 @@
 // few property writes, while undoing a structural edit only reloads the
 // blocks that actually changed.
 
-juce::ValueTree TONE3000Processor::captureChainSnapshot(bool includeModelData) const {
+juce::ValueTree TONE3000Processor::captureChainSnapshot(PendingArtwork* artwork) const {
   juce::ValueTree snapshot("ChainSnapshot");
   snapshot.setProperty("stereoEnabled", stereoEnabled.load(), nullptr);
   // The routing travels with the chains (undo, presets, DAW state all share
@@ -41,7 +41,7 @@ juce::ValueTree TONE3000Processor::captureChainSnapshot(bool includeModelData) c
         (side == ChainSide::Tail && !chainMerge.active))
       continue;
     juce::ValueTree tree(chainSideTreeName(side));
-    serializeChainToTree(lane(side), tree, includeModelData);
+    serializeChainToTree(lane(side), tree, artwork);
     snapshot.appendChild(tree, nullptr);
   }
 
@@ -177,7 +177,9 @@ void TONE3000Processor::reconcileChainFromTree(const juce::ValueTree& chainState
     // Engines survive only when the loaded model is still the right one.
     // Everything else (fresh block, model switch, load still in flight)
     // goes through the background loader: cache-first, network fallback.
-    if (modelChanged || !block->loaded) {
+    const bool missingVoice = block->namEngine && block->namEngine->getVoiceCapacity() < 2 &&
+                              scenes.hasMonoPre();
+    if (modelChanged || !block->loaded || missingVoice) {
       block->loaded = false;
       block->loadFailed = false;  // fresh load queued below, back to loading UI
       block->modelLoading = true;
@@ -235,7 +237,8 @@ void TONE3000Processor::reconcileChainFromTree(const juce::ValueTree& chainState
   // single insert get padded there.
 }
 
-TONE3000Processor::Lane TONE3000Processor::restoreChainSnapshot(const juce::ValueTree& stored) {
+TONE3000Processor::Lane TONE3000Processor::restoreChainSnapshot(const juce::ValueTree& stored,
+                                                              const SceneBank* savedScenes) {
   Lane retired;
   sceneTransitionPending = false;
   if (!stored.isValid()) {
@@ -243,7 +246,8 @@ TONE3000Processor::Lane TONE3000Processor::restoreChainSnapshot(const juce::Valu
     return retired;
   }
   const juce::ValueTree snapshot = chain_snapshot::migrated(stored);
-  restoreScenes(snapshot);
+  // The destination bank determines the NAM capacity before any load starts.
+  scenes = savedScenes ? *savedScenes : readScenes(snapshot);
   // The restored chain is the whole truth: an audition ends here, its block
   // reconciled like any other the snapshot does not hold.
   audition.reset();
@@ -339,8 +343,7 @@ bool TONE3000Processor::undoChain() {
       return false;
     auto state = chainHistory.undo({captureChainSnapshot(), scenes, std::move(params)});
     params = std::move(state.params);
-    retired = restoreChainSnapshot(state.chain);
-    scenes = std::move(state.scenes);
+    retired = restoreChainSnapshot(state.chain, &state.scenes);
   }
   if (params.isValid())
     applySceneParameters(params);
@@ -374,8 +377,7 @@ bool TONE3000Processor::redoChain() {
       return false;
     auto state = chainHistory.redo({captureChainSnapshot(), scenes, std::move(params)});
     params = std::move(state.params);
-    retired = restoreChainSnapshot(state.chain);
-    scenes = std::move(state.scenes);
+    retired = restoreChainSnapshot(state.chain, &state.scenes);
   }
   if (params.isValid())
     applySceneParameters(params);

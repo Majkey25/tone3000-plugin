@@ -10,6 +10,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <future>
 #include <string>
 #include <vector>
 
@@ -41,9 +42,9 @@ public:
   virtual bool undoChain() = 0;
   virtual bool redoChain() = 0;
   virtual bool resetToDefault() = 0;
-  virtual bool storeScene(int index, const juce::String& name) = 0;
+  virtual bool storeScene(int index, const juce::String& name, int revision) = 0;
   virtual bool recallScene(int index) = 0;
-  virtual bool clearScene(int index) = 0;
+  virtual bool clearScene(int index, int revision) = 0;
 
   // Chain mutations
   // Returns the new block id, "" on failure.
@@ -114,9 +115,10 @@ public:
   virtual bool movePreset(const juce::String& presetId, int delta) = 0;
 
   // Session-only capture. A negative duration means capture is off.
-  // Freeze returns a detached writer that can run off the message thread
-  // and be retried after cancellation, without retaining the processor.
-  using TakeWriter = std::function<juce::Result(const juce::File&)>;
+  // Freeze stops capture and returns a retryable command. It launches a
+  // processor-owned export to a folder or (for Files) a temporary ZIP.
+  using TakeExport = std::future<std::pair<juce::File, juce::Result>>;
+  using TakeWriter = std::function<TakeExport(const juce::File&, std::shared_ptr<juce::TemporaryFile>)>;
   virtual juce::Result startRecording(int seconds) = 0;
   virtual int recordingMilliseconds() const = 0;
   virtual void clearRecording() = 0;

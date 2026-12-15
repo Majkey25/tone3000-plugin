@@ -101,12 +101,14 @@ juce::ValueTree TONE3000Processor::capturePresetTree() const {
   juce::ValueTree preset(PresetManager::kPresetTag);
   preset.setProperty("schemaVersion", 1, nullptr);
 
+  PendingArtwork artwork;
   {
     juce::ScopedLock lock(chainMutex);
-    preset.appendChild(captureChainSnapshot(true), nullptr);
+    preset.appendChild(captureChainSnapshot(&artwork), nullptr);
   }
 
   preset.appendChild(capturePresetParameters(), nullptr);
+  embedArtwork(artwork);
   return preset;
 }
 
@@ -226,8 +228,11 @@ bool TONE3000Processor::switchToPreset(const juce::String& presetId, const juce:
   const bool rigIsPlaying = isAudioActive() && !isNonRealtime() &&
                             juce::MessageManager::getInstanceWithoutCreating() != nullptr;
   if (rigIsPlaying) {
+    // Validate the destination once, before taking the render lock. A
+    // preset may open in Post even though a footswitch needs Pre next.
+    staged->scenes = readScenes(snapshot);
     juce::ScopedLock lock(chainMutex);
-    staged->engines = planStagedEngines(snapshot);
+    staged->engines = planStagedEngines(snapshot, staged->scenes.hasMonoPre());
     if (!staged->engines.empty()) {
       pendingPresetId = presetId;
       comparePending = compareSlot;
@@ -246,7 +251,7 @@ bool TONE3000Processor::switchToPreset(const juce::String& presetId, const juce:
 }
 
 std::map<std::string, TONE3000Processor::StagedEngine> TONE3000Processor::planStagedEngines(
-    const juce::ValueTree& stored, juce::Result* offlineCheck) const {
+    const juce::ValueTree& stored, bool reserveSceneVoice, juce::Result* offlineCheck) const {
   std::map<std::string, StagedEngine> engines;
   std::set<std::string> seen;
   const juce::ValueTree snapshot = chain_snapshot::migrated(stored);
@@ -287,7 +292,8 @@ std::map<std::string, TONE3000Processor::StagedEngine> TONE3000Processor::planSt
       const ChainBlock* kept = offlineCheck == nullptr ? liveBlock(blockId) : nullptr;
       if (kept != nullptr && !kept->holdsTone(engine.type, engine.toneId))
         kept = nullptr;
-      if (kept != nullptr && kept->loaded && kept->activeModelId == engine.modelId)
+      if (kept != nullptr && kept->loaded && kept->activeModelId == engine.modelId &&
+          !(reserveSceneVoice && kept->namEngine && kept->namEngine->getVoiceCapacity() < 2))
         continue;
 
       // Bytes in hand: embedded in the preset, else cached on the kept block.
@@ -323,8 +329,8 @@ bool TONE3000Processor::prepareStagedEngines(StagedPreset& staged, const std::at
     if (staged.liveOwner && *staged.liveOwner != presetStageGeneration.load()) break;
     const juce::String filename = "model " + juce::String(engine.modelId) +
                                   (engine.type == ChainBlockType::NAM ? ".nam" : ".wav");
-    engine.prepared =
-        prepareBlockModelOffThread(engine.type, engine.bytes, filename, engine.slimSize);
+    engine.prepared = prepareBlockModelOffThread(engine.type, engine.bytes, filename, engine.slimSize,
+                                                 staged.scenes.hasMonoPre());
     std::vector<uint8_t>().swap(engine.bytes);
   }
   staged.buildMs = static_cast<int>(juce::Time::getMillisecondCounter() - staged.requestedAtMs);
@@ -379,7 +385,8 @@ void TONE3000Processor::buildLivePreset() {
   if (!snapshot.getChildWithName("ChainBlocks").isValid()) {
     result = juce::Result::fail("Preset unavailable. Check your presets folder.");
   } else {
-    staged->engines = planStagedEngines(snapshot, &result);
+    staged->scenes = readScenes(snapshot);
+    staged->engines = planStagedEngines(snapshot, staged->scenes.hasMonoPre(), &result);
     if (!prepareStagedEngines(*staged, liveGeneration)) return;
     for (const auto& entry : staged->engines)
       if (!entry.second.prepared.success) {
@@ -498,7 +505,8 @@ void TONE3000Processor::applyPreset(const juce::String& presetId, const juce::Va
       std::swap(compareSlots[static_cast<size_t>(compareLive)], outgoing);
     pushChainHistory();
     stagedEngines = staged != nullptr ? &staged->engines : nullptr;
-    retired = restoreChainSnapshot(preset.getChildWithName("ChainSnapshot"));
+    retired = restoreChainSnapshot(preset.getChildWithName("ChainSnapshot"),
+                                   staged ? &staged->scenes : nullptr);
     stagedEngines = nullptr;
     activePresetId = presetId;
     activePresetName = preset.getProperty("name").toString();

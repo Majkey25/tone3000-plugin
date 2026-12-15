@@ -75,6 +75,9 @@ public:
 
   void getStateInformation(juce::MemoryBlock& destData) override;
   void setStateInformation(const void* data, int sizeInBytes) override;
+  // JUCE's setter has no result. CLAP needs to tell the host whether the
+  // state was accepted, without decoding the embedded models a second time.
+  bool trySetStateInformation(const void* data, size_t sizeInBytes);
 
   juce::AudioProcessorValueTreeState parameters;
 
@@ -576,9 +579,12 @@ public:
   juce::var savePreset(const juce::String& name);  // { id, name } or void var on failure
   bool loadPreset(const juce::String& presetId);   // undoable (chain part)
   // Four settings snapshots of this preset's blocks. Message thread.
-  bool storeScene(int index, const juce::String& name);
+  // Pass the revision shown in a confirmation dialog so a concurrent host
+  // restore cannot redirect that edit to another rig, even with identical names.
+  bool storeScene(int index, const juce::String& name,
+                  std::optional<juce::uint32> expectedRevision = std::nullopt);
   bool recallScene(int index);
-  bool clearScene(int index);
+  bool clearScene(int index, std::optional<juce::uint32> expectedRevision = std::nullopt);
   // Live mode: prepare a single self-contained rig without touching the
   // playing chain. A new request replaces the last, an empty id cancels.
   // Both calls and the completion are on the message thread.
@@ -812,7 +818,8 @@ private:
       tier selection and prewarm run out here instead of under the apply
       lock). */
   PreparedBlockModel prepareBlockModelOffThread(ChainBlockType type, const std::vector<uint8_t>& modelData,
-                                                const juce::String& filename, double namSlimSize);
+                                                const juce::String& filename, double namSlimSize,
+                                                bool reserveSceneVoice);
   /** Short path under `chainMutex` only: swaps the new engines onto `block`
       and stamps `newType` (a tone swap may change the block's type; the old
       engine kept processing under the old type until this moment). The
@@ -1020,7 +1027,7 @@ private:
   // serializeBlockSettings/applyBlockSettings cover everything user-editable
   // on a block (identity, tone refs, gains, mix, EQ): the single source of
   // truth shared by plugin state persistence and undo/redo snapshots. Model
-  // bytes are only included when `includeModelData` is set (project files).
+  // bytes are only included for portable snapshots (projects and presets).
   static juce::ValueTree serializeBlockSettings(const ChainBlock& block);
   void applyBlockSettings(ChainBlock& block, const juce::ValueTree& blockState);
   // Set a block's tone identity in one place: raw JSON, parsed var, and the
@@ -1032,8 +1039,12 @@ private:
   // the full API payload (model URLs, tags, counts...) per block per sync is
   // waste.
   static juce::var makeToneSummary(const juce::var& toneVar);
+  // A portable snapshot collects references into its detached tree so that
+  // reading local covers never holds the audio chain lock.
+  using PendingArtwork = std::vector<std::pair<juce::ValueTree, juce::String>>;
+  static void embedArtwork(PendingArtwork& pending);
   void serializeChainToTree(const std::vector<std::unique_ptr<ChainBlock>>& blocks,
-                            juce::ValueTree& chainState, bool includeModelData) const;
+                            juce::ValueTree& chainState, PendingArtwork* artwork) const;
 
   // The audition in progress, if any (see beginAudition). `committed` is
   // what the chain holds at the auditioning block's position as far as
@@ -1069,8 +1080,9 @@ private:
   // Undo/redo internals (ProcessorHistory.cpp).
   // Snapshot every lane, the routing and the stereo mode as a ValueTree. History snapshots stay
   // settings-only; presets embed the model bytes so they load offline.
-  // Caller must hold chainMutex.
-  juce::ValueTree captureChainSnapshot(bool includeModelData = false) const;
+  // Caller must hold chainMutex. For portable snapshots pass an artwork
+  // list and call embedArtwork after releasing the lock.
+  juce::ValueTree captureChainSnapshot(PendingArtwork* artwork = nullptr) const;
   // Record the pre-mutation state before a chain edit. `coalesceKey` groups a
   // continuous gesture (knob/EQ drags) into a single undo step; pass an empty
   // string for discrete edits. Caller must hold chainMutex.
@@ -1080,7 +1092,8 @@ private:
   // never reloads a model); everything else is rebuilt and queued for a
   // background load. Caller must hold chainMutex, and must destroy the
   // returned retired blocks *after* releasing it (engine teardown is heavy).
-  [[nodiscard]] Lane restoreChainSnapshot(const juce::ValueTree& snapshot);
+  [[nodiscard]] Lane restoreChainSnapshot(const juce::ValueTree& snapshot,
+                                          const SceneBank* savedScenes = nullptr);
   // One lane of a restore. `live` holds the rig's blocks by id, from every
   // lane, so a block the snapshot has in another lane moves there with its
   // engine; each block the lane takes leaves the pool.
@@ -1098,7 +1111,7 @@ private:
   SceneBank scenes;  // protected by chainMutex
   juce::String sceneName(size_t index) const;
   void appendScenes(juce::ValueTree& snapshot) const;
-  void restoreScenes(const juce::ValueTree& snapshot);
+  SceneBank readScenes(const juce::ValueTree& snapshot) const;
   ChainHistory::State captureSceneHistory(juce::uint32 revision,
                                          const std::array<size_t, kNumLanes>& counts) const;
   void applySceneParameters(const juce::ValueTree&);
@@ -1372,6 +1385,7 @@ private:
     std::optional<int> liveOwner;
     juce::String presetId;
     juce::ValueTree preset;
+    SceneBank scenes;
     // The compare slot this switch brings in (see toggleCompareSlot); -1
     // for a preset load.
     int compareSlot = -1;
@@ -1387,6 +1401,7 @@ private:
       mute. Call with chainMutex held. With offlineCheck, read only the
       snapshot, require every engine, and never consult the live chain. */
   std::map<std::string, StagedEngine> planStagedEngines(const juce::ValueTree& snapshot,
+                                                      bool reserveSceneVoice,
                                                       juce::Result* offlineCheck = nullptr) const;
   bool prepareStagedEngines(StagedPreset& staged, const std::atomic<int>& generation);
   void buildLivePreset();
@@ -1744,10 +1759,9 @@ private:
                : 1;
   }
   // Rebuild (from the in-memory model cache, off-thread) every loaded NAM
-  // engine whose voice count differs from wantedNamVoices(). Voices are
-  // fixed at build like the phase count, and an idle voice would resume
-  // with stale model history, so a mode change that moves the requirement
-  // rebuilds rather than toggling a dormant voice. Marks the blocks
+  // engine whose voice count differs from wantedNamVoices(). An idle voice
+  // would resume with stale model history, so only mono Spread scene recalls
+  // (which warm it inaudibly) can reselect a parked voice. Marks the blocks
   // loading (`loaded` = false) exactly like applyOversamplingSettings, so
   // callers hold a ChainEditFade and release it when the loads settle.
   // Returns whether anything was queued. Caller holds chainMutex.

@@ -41,6 +41,22 @@ constexpr char kStateMagic[] = {'T', '3', 'K', 'B'};
 // newer schema rather than guessing at it.
 constexpr int kStateSchemaVersion = 2;
 
+// ValueTree can return a partial tree on EOF. In particular, a missing
+// final child count reads as zero, indistinguishable from a complete leaf.
+class StateInput final : public juce::MemoryInputStream {
+public:
+  using MemoryInputStream::MemoryInputStream;
+
+  int read(void* dest, int bytes) override {
+    const int count = MemoryInputStream::read(dest, bytes);
+    if (count != bytes)
+      truncated = true;
+    return count;
+  }
+
+  bool truncated = false;
+};
+
 juce::PropertiesFile::Options userSettingsOptions() {
   juce::PropertiesFile::Options options;
   // getDefaultFile() uses applicationName as the filename stem. "preferences"
@@ -398,7 +414,7 @@ void TONE3000Processor::applyBlockSettings(ChainBlock& block, const juce::ValueT
 
 void TONE3000Processor::serializeChainToTree(
     const std::vector<std::unique_ptr<ChainBlock>>& blocks, juce::ValueTree& chainState,
-    bool includeModelData) const {
+    PendingArtwork* artwork) const {
   for (const auto& live : blocks) {
     // An auditioned tone is not part of the chain: its position stores what
     // it stands in for.
@@ -407,7 +423,7 @@ void TONE3000Processor::serializeChainToTree(
       continue;
     juce::ValueTree blockState = serializeBlockSettings(*block);
 
-    if (includeModelData && block->type != ChainBlockType::INSERT) {
+    if (artwork != nullptr && block->type != ChainBlockType::INSERT) {
       juce::ValueTree cacheState("ModelCache");
       for (const auto& [modelId, modelData] : block->modelCache) {
         // Only models the block's tone still references are persisted: the
@@ -434,19 +450,24 @@ void TONE3000Processor::serializeChainToTree(
       }
       blockState.appendChild(cacheState, nullptr);
 
-      // A local folder's artwork rides along the same way. Reading it is a
-      // use, so the stash GC's liveness stamp is refreshed too.
-      const juce::File artwork = localArtworkFile(block->toneVar["local_image"].toString());
-      juce::MemoryBlock jpeg;
-      if (artwork.loadFileAsData(jpeg)) {
-        artwork.setLastModificationTime(juce::Time::getCurrentTime());
-        juce::ValueTree artworkState("LocalImage");
-        artworkState.setProperty("data", jpeg, nullptr);
-        blockState.appendChild(artworkState, nullptr);
-      }
+      const auto url = block->toneVar["local_image"].toString();
+      if (url.isNotEmpty()) artwork->emplace_back(blockState, url);
     }
 
     chainState.appendChild(blockState, nullptr);
+  }
+}
+
+void TONE3000Processor::embedArtwork(PendingArtwork& pending) {
+  for (auto& [block, url] : pending) {
+    const auto artwork = localArtworkFile(url);
+    juce::MemoryBlock jpeg;
+    if (!artwork.loadFileAsData(jpeg)) continue;
+    // Reading it is a use, so refresh the stash GC's liveness stamp too.
+    artwork.setLastModificationTime(juce::Time::getCurrentTime());
+    juce::ValueTree artworkState("LocalImage");
+    artworkState.setProperty("data", jpeg, nullptr);
+    block.appendChild(artworkState, nullptr);
   }
 }
 
@@ -473,6 +494,7 @@ void TONE3000Processor::getStateInformation(juce::MemoryBlock& destData) {
     state.setProperty(kMatchReferenceKey, *reference, nullptr);
   state.appendChild(midiMapper.toValueTree(), nullptr);
 
+  PendingArtwork artwork;
   {
     juce::ScopedLock lock(chainMutex);
     state.setProperty("activePresetId", activePresetId, nullptr);
@@ -480,12 +502,13 @@ void TONE3000Processor::getStateInformation(juce::MemoryBlock& destData) {
     // The same ChainSnapshot tree that undo and presets use, with the
     // referenced models' bytes embedded so the project reopens offline
     // (see serializeChainToTree for what qualifies).
-    const auto snapshot = captureChainSnapshot(true);
+    const auto snapshot = captureChainSnapshot(&artwork);
     const bool requiresV2 = matched || snapshot.hasProperty("branchSplit") ||
                             snapshot.getChildWithName("Scenes").isValid();
     state.setProperty("schemaVersion", requiresV2 ? kStateSchemaVersion : 1, nullptr);
     state.appendChild(snapshot, nullptr);
   }
+  embedArtwork(artwork);
 
   // Magic-prefixed binary ValueTree stream. Binary rather than XML so the
   // embedded model bytes go out verbatim; Base64 in XML costs 100+ ms per
@@ -497,26 +520,45 @@ void TONE3000Processor::getStateInformation(juce::MemoryBlock& destData) {
 }
 
 void TONE3000Processor::setStateInformation(const void* data, int sizeInBytes) {
+  if (sizeInBytes > 0)
+    trySetStateInformation(data, static_cast<size_t>(sizeInBytes));
+}
+
+// Called only by our CLAP wrapper, whose createPluginFilter() constructs a
+// TONE3000Processor. Keep the wrapper independent of the NAM headers.
+bool loadTone3000ClapState(juce::AudioProcessor& processor, const juce::MemoryBlock& data) {
+  return static_cast<TONE3000Processor&>(processor).trySetStateInformation(data.getData(),
+                                                                         data.getSize());
+}
+
+bool TONE3000Processor::trySetStateInformation(const void* data, size_t sizeInBytes) {
   juce::ValueTree state;
-  if (sizeInBytes > static_cast<int>(sizeof(kStateMagic)) &&
+  if (data != nullptr && sizeInBytes > sizeof(kStateMagic) &&
       std::memcmp(data, kStateMagic, sizeof(kStateMagic)) == 0) {
-    state = juce::ValueTree::readFromData(
-        static_cast<const char*>(data) + sizeof(kStateMagic),
-        static_cast<size_t>(sizeInBytes) - sizeof(kStateMagic));
+    StateInput input(static_cast<const char*>(data) + sizeof(kStateMagic),
+                     sizeInBytes - sizeof(kStateMagic), false);
+    state = juce::ValueTree::readFromStream(input);
+    // Older hosts may pad a state chunk after the tree.
+    if (input.truncated)
+      state = {};
   }
 
-  if (!state.isValid()) {
+  // Legacy .t3kpreset files also start with T3KB. Validate the session
+  // envelope before changing parameters, MIDI mappings, history or routing.
+  const juce::ValueTree snapshot = state.getChildWithName("ChainSnapshot");
+  if (!state.hasType("TONE3000State") || !snapshot.isValid()) {
     juce::Logger::writeToLog("[Restore] Failed to parse plugin state (" +
                              juce::String(sizeInBytes) + " bytes)");
-    return;
+    return false;
   }
 
-  if (static_cast<int>(state.getProperty("schemaVersion", 1)) > kStateSchemaVersion) {
-    juce::Logger::writeToLog("[Restore] State schema is newer than this build; ignoring");
-    return;
+  const auto version = state.getProperty("schemaVersion", 1);
+  if ((!version.isInt() && !version.isInt64()) || static_cast<juce::int64>(version) < 1 ||
+      static_cast<juce::int64>(version) > kStateSchemaVersion) {
+    juce::Logger::writeToLog("[Restore] Unsupported state schema, ignoring");
+    return false;
   }
 
-  const juce::ValueTree snapshot = state.getChildWithName("ChainSnapshot");
   juce::Logger::writeToLog(
       "[Restore] Restoring state (" + juce::String(sizeInBytes) + " bytes, " +
       juce::String(snapshot.getChildWithName("ChainBlocks").getNumChildren()) + " left / " +
@@ -616,4 +658,5 @@ void TONE3000Processor::setStateInformation(const void* data, int sizeInBytes) {
     updateHostDisplay(ChangeDetails{}.withProgramChanged(true));
 
   DBG("Plugin state restored successfully");
+  return true;
 }

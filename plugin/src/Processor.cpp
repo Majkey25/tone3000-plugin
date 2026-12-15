@@ -89,15 +89,12 @@ TONE3000Processor::TONE3000Processor()
   cleanLocalModelStash();
   cleanLeakedIrTempFiles();
 
-  // Oversampling settings apply through a message-thread bounce (see
-  // applyOversamplingSettings); the relays can fire from any thread.
-  parameters.addParameterListener("osEnabled", this);
-  parameters.addParameterListener("osFactor", this);
-
-  // The preset-managed faceplate params feed getChainState's atDefault flag,
-  // so their changes must reach pollers (see parameterChanged).
-  for (const auto& paramId : presetParameterIds())
-    parameters.addParameterListener(paramId, this);
+  // Match needs to see every move, even automation that returns to the
+  // original value between polls. Solo and calibration affect the measured
+  // sound too, even though presets don't carry them.
+  for (auto* p : juce::AudioProcessor::getParameters())
+    if (auto* control = dynamic_cast<juce::RangedAudioParameter*>(p))
+      parameters.addParameterListener(control->paramID, this);
 
   // MIDI performance events (delivered on the message thread, see
   // MidiMapper): program changes and prev/next steps walk the preset list,
@@ -437,6 +434,9 @@ int TONE3000Processor::resolvedOversampleFactor() const {
 
 void TONE3000Processor::parameterChanged(const juce::String& parameterID, float newValue) {
   juce::ignoreUnused(newValue);
+  // Match sees the pending edit immediately. Chain pollers (including the
+  // preset's atDefault flag) still resync just once when the gesture ends.
+  deferredRevisionBump();
   if (parameterID == "osEnabled" || parameterID == "osFactor") {
     // Defer to the message thread: this can fire from the UI relays or host
     // restore, and the apply is heavy.
@@ -450,10 +450,6 @@ void TONE3000Processor::parameterChanged(const juce::String& parameterID, float 
     // idempotent, so a spurious run costs nothing.
     triggerAsyncUpdate();
   }
-  // A preset-managed faceplate param moved, so getChainState's atDefault may
-  // have flipped. Deferred like block-param drags: a real bump per change
-  // would re-ship the whole chain state at knob-drag/automation rates.
-  deferredRevisionBump();
 }
 
 void TONE3000Processor::handleAsyncUpdate() {
@@ -594,10 +590,9 @@ int TONE3000Processor::namEngineVoiceCount(const std::string& blockId) const {
 }
 
 TONE3000Processor::~TONE3000Processor() {
-  parameters.removeParameterListener("osEnabled", this);
-  parameters.removeParameterListener("osFactor", this);
-  for (const auto& paramId : presetParameterIds())
-    parameters.removeParameterListener(paramId, this);
+  for (auto* p : juce::AudioProcessor::getParameters())
+    if (auto* control = dynamic_cast<juce::RangedAudioParameter*>(p))
+      parameters.removeParameterListener(control->paramID, this);
   // Stage jobs read the processor and re-arm the async update cancelled
   // below, so they stop first.
   supersedeStagedPreset();
@@ -844,8 +839,8 @@ int TONE3000Processor::preVoiceWarmupSamples() const {
 void TONE3000Processor::resolvePreVoices() {
   const bool want = rtSpreadPre && cacheSpreadEnabled;
   if (!rtSpreadPre) {
-    // Placement, chain mode and rig changes all land on a muted or freshly
-    // prepared chain, so the voice can simply be dropped.
+    // A scene can park the second voice without muting voice 0. Returning
+    // to Pre must still warm it even when the same engine is retained.
     preVoices = PreVoices::Asleep;
   } else if (preVoices == PreVoices::Asleep) {
     if (want) {
@@ -875,43 +870,6 @@ void TONE3000Processor::resolvePreVoices() {
 void TONE3000Processor::advancePreVoices(int numSamples) {
   if (preVoices != PreVoices::Asleep && preVoiceCountdown > 0)
     preVoiceCountdown -= numSamples;
-}
-
-// Physical group delay of a ChainBoundaryResampler at this host rate, in
-// host samples. GetLatency() only counts the warm-up prefill and misses the
-// residual group delay of the two Lanczos kernels (2-5 samples, growing with
-// the rate ratio), so an impulse is run through a scratch boundary and the
-// peak located: exact by construction, and cheap enough for prepareToPlay.
-static int measureChainBoundaryLatency(double hostRate, int blockSize) {
-  ChainBoundaryResampler probe(kChainBaseSampleRate);
-  probe.Reset(hostRate, blockSize);
-
-  const int total = ((probe.GetLatency() + 2 * blockSize) / blockSize + 1) * blockSize;
-  juce::AudioBuffer<float> in(2, total), out(2, total);
-  in.clear();
-  out.clear();
-  in.setSample(0, 0, 1.0f);
-  in.setSample(1, 0, 1.0f);
-
-  auto identity = [](float** inputs, float** outputs, int frames) {
-    juce::FloatVectorOperations::copy(outputs[0], inputs[0], frames);
-    juce::FloatVectorOperations::copy(outputs[1], inputs[1], frames);
-  };
-  for (int offset = 0; offset < total; offset += blockSize) {
-    float* ins[2] = {in.getWritePointer(0, offset), in.getWritePointer(1, offset)};
-    float* outs[2] = {out.getWritePointer(0, offset), out.getWritePointer(1, offset)};
-    probe.ProcessBlock(ins, outs, blockSize, identity);
-  }
-
-  int peak = 0;
-  float best = 0.0f;
-  const float* y = out.getReadPointer(0);
-  for (int i = 0; i < total; ++i)
-    if (std::abs(y[i]) > best) {
-      best = std::abs(y[i]);
-      peak = i;
-    }
-  return peak;
 }
 
 // Tone-stack corners are fixed by design, but hosts can run rates low enough
@@ -979,10 +937,19 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   if (boundaryNeeded) {
     if (chainBoundary == nullptr)
       chainBoundary = std::make_unique<ChainBoundaryResampler>(kChainBaseSampleRate);
-    chainBoundary->Reset(sampleRate, juce::jmax(1, samplesPerBlock));
-    // Not GetLatency(): that under-reports by the Lanczos kernels' group
-    // delay, and hosts align dry paths against this number.
-    chainBoundaryLatency = measureChainBoundaryLatency(sampleRate, juce::jmax(1, samplesPerBlock));
+    const double ratio = sampleRate / kChainBaseSampleRate;
+    // Reset primes both resamplers using block-sized scratch. At startup
+    // GetNumSamplesRequiredFor(n) needs at most A + 2 + n * inRate / outRate
+    // samples per stage. Work back from one host output, even for tiny blocks.
+    const int warmup =
+        static_cast<int>(std::ceil(1.0 + (kBoundaryFilterSize + 2) * (1.0 + ratio)));
+    chainBoundary->Reset(sampleRate, juce::jmax(samplesPerBlock, warmup));
+
+    // GetLatency counts the prefill. Each Lanczos ReadSamples adds one
+    // sample at its own input rate (one host sample and one 48 kHz sample).
+    // A single-sample probe can fall between retained samples at 96 kHz.
+    chainBoundaryLatency =
+        chainBoundary->GetLatency() + static_cast<int>(std::lround(1.0 + ratio));
   } else {
     chainBoundary.reset();
     chainBoundaryLatency = 0;
@@ -1909,9 +1876,8 @@ ImageGains TONE3000Processor::imageStageGains(BusImage image, bool stereoRig) co
 //    transitions glide through identity; fully skipped once idle. It runs
 //    on any rig: on a mono rig it shapes the sum below (aligning two chains
 //    matters most when they are about to be summed).
-//  - The opposite mode's engine is force-idled (no fade needed): mode
-//    switches always ride the chain-edit fade, so the hard stop lands on
-//    silence.
+//  - The opposite mode's engine is force-idled. The chain-edit fade or
+//    the scene transition below covers the hand-off.
 //  - Balance + pan (one 2×2 matrix, see imageMatrixGains): the balance trim
 //    scales each *chain*, then the constant-power pan blend mixes them
 //    across the output bus. The centered/hard-panned default is the
@@ -2276,7 +2242,7 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     // same signal on both channels; Spread turns it into the dry and the
     // lagged take, and the chain below runs one voice on each. It engages
     // only once the second voice is awake (resolvePreVoices). A placement
-    // flip hands the engine from one stage to the other, on a muted chain.
+    // flip resets the deck to dry under the edit fade or scene transition.
     const bool spreadPreNow = stereoRig && !rtDualMono && !rtStereoChains && isSpreadPre();
     if (spreadPreNow != rtSpreadPre)
       spread.forceIdle();

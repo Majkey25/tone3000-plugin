@@ -409,6 +409,8 @@ in a reverb or move the branch point and store B as *Chorus*. Press a scene
 name to recall it. The yellow letter shows the last slot you stored or
 recalled. Edits leave that slot untouched until you choose **Update** and
 confirm **Replace**. **Clear** removes a slot and leaves the sound alone.
+If the rig changes while you confirm an edit, choose the slot again. This
+protects the new preset even when both songs use the same scene names.
 Undo and redo work on all four actions, including recall. Undoing a recall
 restores any edits you made before switching. **Save Preset** writes the
 scenes and the current sound to the preset file. A DAW project remembers
@@ -434,13 +436,19 @@ still loading. Finish an audition or preset change before recalling a scene.
 
 Compatible recalls reuse the running engines. Gain and mix follow the normal
 ramps. A route or filter change uses a short transition, and switching off a
-reverb IR closes its input while the existing tail plays out. Changing the
-IR image or bringing a dormant right lane back into use resets the affected
-engines under a short fade. This can cut a tail. For live switching, keep
-the NAM voice count and pitch-shift latency the same. A change between one
-and two NAM voices (e.g. moving Spread ahead of a mono chain) requires a
-muted engine rebuild. A pitch power or buffer change can make the host
-adjust delay compensation.
+reverb IR closes its input while the existing tail plays out.
+
+On a mono chain you can recall Spread **Pre** and **Post** without waiting
+for an amp to reload. A preset with a mono Pre scene prepares a second voice
+for each NAM when it loads. This uses extra memory. In Post the spare voice
+does no processing. On the way back to Pre it warms up on the live input
+while the first voice keeps playing, then the double fades in.
+
+Changing the IR image or waking a dormant right lane resets the affected
+engines under a short fade. This can cut a tail. Switching between mono and
+stereo chains can also require a muted rebuild if the NAM voice count
+changes. Keep pitch power and buffer size consistent for live switching
+to avoid host delay compensation changes.
 
 Older projects and presets open with empty slots. Sessions with scenes use
 state schema 2, which older builds cannot open. Clear all four slots to save
@@ -516,15 +524,17 @@ Choose the method that fits your setup.
   See the [NAM calibration guide](https://neural-amp-modeler.readthedocs.io/en/latest/tutorials/calibration.html).
 
 Review the result before applying it. Stop the tone and turn monitoring
-down before changing gain. Either full-scale method resets Input to
-0 dB and enables Calibration. The existing processor uses the difference
+down before changing gain. Applying either full-scale method resets Input
+to 0 dB and enables Calibration. New instances on this machine also start
+with Calibration enabled at that dBu level, even if you leave the profile
+name blank. The existing processor uses the difference
 between the interface and each NAM's `input_level_dbu` to set its drive.
 Models without that metadata skip the input correction. Existing
 calibrated handoffs and final output normalization still apply.
 
-Provide a name such as **Jazz Bass / DI 1 / gain minimum** to save and
-apply a profile, or leave it blank for a one-time application. Up to 32
-profiles are stored locally. Restore the same instrument, input routing
+Provide a name such as **Jazz Bass / DI 1 / gain minimum** to save a
+profile. Leave it blank to apply the settings without adding a profile.
+Up to 32 profiles are stored locally. Restore the same instrument, input routing
 and hardware settings before recalling a profile. A routing mismatch
 prevents recall. In a DAW include the physical input in the name.
 Cancel discards the pending measurement. Deleting a profile requires
@@ -647,6 +657,9 @@ IR assets in `test/files`:
   across topologies, host rates, and oversampling factors.
 - `retrospective_recording_tests.cpp`: sample-for-sample WAV readback across
   mono, stereo and ring wrap, preset import, export collisions and restart.
+- `scene_tests.cpp` and `gapless_preset_tests.cpp`: scene persistence, undo,
+  routing, reverb tails, MIDI recall and live switching between Spread
+  placements with a prepared second NAM voice.
 - `gate_tests.cpp`: the noise gate's release / hold / range contracts, and
   the compatibility of the first parameters added after launch (a state
   saved before they existed lands on their defaults; presets carry them).

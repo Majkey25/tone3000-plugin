@@ -51,11 +51,13 @@ juce::uint32 ProcessorBackend::chainRevision() { return processor_.getCurrentCha
 bool ProcessorBackend::undoChain() { return processor_.undoChain(); }
 bool ProcessorBackend::redoChain() { return processor_.redoChain(); }
 bool ProcessorBackend::resetToDefault() { return processor_.resetToDefault(); }
-bool ProcessorBackend::storeScene(int index, const juce::String& name) {
-  return processor_.storeScene(index, name);
+bool ProcessorBackend::storeScene(int index, const juce::String& name, int revision) {
+  return processor_.storeScene(index, name, static_cast<juce::uint32>(revision));
 }
 bool ProcessorBackend::recallScene(int index) { return processor_.recallScene(index); }
-bool ProcessorBackend::clearScene(int index) { return processor_.clearScene(index); }
+bool ProcessorBackend::clearScene(int index, int revision) {
+  return processor_.clearScene(index, static_cast<juce::uint32>(revision));
+}
 
 // Chain mutations
 std::string ProcessorBackend::loadTone(const juce::String& toneJson,
@@ -206,12 +208,8 @@ void ProcessorBackend::clearRecording() {
 Backend::TakeWriter ProcessorBackend::freezeRecording() {
   std::shared_ptr<t3k::RetrospectiveRecorder::Take> take = processor_.freezeRecording();
   if (!take) return {};
-  return [take = std::move(take)](const juce::File& destination) {
-#if JUCE_IOS
-    return take->writeZip(destination);
-#else
-    return take->writeFolder(destination);
-#endif
+  return [this, take = std::move(take)](const juce::File& directory, std::shared_ptr<juce::TemporaryFile> archive) {
+    return processor_.recorder.exportTake(take, directory, std::move(archive));
   };
 }
 
