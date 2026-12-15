@@ -27,7 +27,7 @@ enum class Key {
   matchTrim, matchPower, matchAuto, matchReference, matchReferenceLevel, compareA, compareB,
   // Top bar
   tuner, recording, recordingWindow, recordingStart, recordingSave, recordingClear,
-  undo, redo, settings, account, monoMode, stereoMode,
+  undo, redo, settings, account, accountWithLive, monoMode, stereoMode,
   // Presets
   presetPrev, presetNext, presetBrowse, presetSave, presetNew, presetRename, presetDelete,
   presetReorder, presetDrag, presetPcToggle, presetPc,

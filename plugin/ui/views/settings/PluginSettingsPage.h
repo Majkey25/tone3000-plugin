@@ -58,7 +58,7 @@ private:
 
   ToggleRow infoBar_;
   // Powered effects and populated scene banks remain visible regardless.
-  ToggleRow showGate_, showPitch_, showMatch_, showScenes_;
+  ToggleRow showGate_, showPitch_, showMatch_, showScenes_, showLiveMode_;
   FieldRow namSize_;
   RadioOption lite_, full_;
   ToggleRow blockSize_;

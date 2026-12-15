@@ -97,6 +97,7 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
                  "compares two rigs at equal level. Only the output level changes."),
       showScenes_("Show Scenes",
                   "Store up to four sounds per preset. Presets with scenes always show the Scenes button."),
+      showLiveMode_("Show Live Mode", "Open setlists and performance controls from the account menu."),
       namSize_("NAM A2 Size",
                "Default size for new NAM blocks. Existing blocks keep their own, so presets load as saved."),
       lite_("A2-Lite", "Sounds great and uses less CPU"),
@@ -170,6 +171,8 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   add(display_, showPitch_);
   add(display_, showMatch_);
   add(display_, showScenes_);
+  showLiveMode_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowLiveMode, on); };
+  add(display_, showLiveMode_);
 
   // NAM A2 Size.
   namSize_.setInlineLabel();
@@ -285,8 +288,8 @@ PluginSettingsPage::~PluginSettingsPage() {
 
 void PluginSettingsPage::prefChanged(const juce::String& key) {
   if (key == UiPrefs::kShowHints || key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl ||
-      key == UiPrefs::kShowMatchControl || key == UiPrefs::kShowScenes || key == UiPrefs::kShowBlockSizeControl ||
-      key == UiPrefs::kShowBlockNormalizeControl)
+      key == UiPrefs::kShowMatchControl || key == UiPrefs::kShowScenes || key == UiPrefs::kShowLiveMode ||
+      key == UiPrefs::kShowBlockSizeControl || key == UiPrefs::kShowBlockNormalizeControl)
     syncPrefs();
 }
 
@@ -296,6 +299,7 @@ void PluginSettingsPage::syncPrefs() {
   showPitch_.setValue(services_.prefs.getBool(UiPrefs::kShowPitchControl, false));
   showMatch_.setValue(services_.prefs.getBool(UiPrefs::kShowMatchControl, false));
   showScenes_.setValue(services_.prefs.getBool(UiPrefs::kShowScenes, false));
+  showLiveMode_.setValue(services_.prefs.getBool(UiPrefs::kShowLiveMode, true));
   const bool size = services_.prefs.getBool(UiPrefs::kShowBlockSizeControl, false);
   blockSize_.setValue(size);
   blockSize_.setExpanded(size);
