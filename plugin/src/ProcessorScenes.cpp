@@ -377,7 +377,7 @@ bool TONE3000Processor::recallScene(int index) {
   std::shared_ptr<const PresetScene> scene;
   bool moveSlots = false, rebuild = false, prepareRight = false, resetImage = false;
   int voices = 1;
-  bool routeChanged = false, splitChanged = false;
+  bool routeChanged = false, splitChanged = false, enteringSplit = false;
   struct Source {
     size_t lane, position;
     bool resetIr;
@@ -398,6 +398,8 @@ bool TONE3000Processor::recallScene(int index) {
     const bool canParkVoice = !stereoEnabled.load() && !scene->stereo && !dual;
     voices = !scene->stereo && (dual || scene->spreadPre) ? 2 : 1;
     splitChanged = scene->split != chainBranch.split;
+    enteringSplit = scene->stereo && scene->branch && scene->split == BranchSplit::Crossover &&
+                    !(stereoEnabled.load() && branchSplitsBands());
     routeChanged = splitChanged || scene->stereo != stereoEnabled.load() ||
                    (canParkVoice && stereoOutputDetected.load() && scene->spreadPre != isSpreadPre()) ||
                    scene->merge.has_value() != chainMerge.active ||
@@ -482,10 +484,8 @@ bool TONE3000Processor::recallScene(int index) {
 
   ChainHistory::Retired retired;
   std::optional<ChainEditFade> fade;
-  if (splitChanged || rebuild || prepareRight || resetImage) {
-    // The full-range cabinet tails need the same time to settle as in
-    // setChainSplit. A change to the split alone needs no new NAM engines.
-    fade.emplace(*this, splitChanged ? SplitCrossover::kGlideSeconds : kSwitchFadeSeconds);
+  if (splitChanged || enteringSplit || rebuild || prepareRight || resetImage) {
+    fade.emplace(*this, kSwitchFadeSeconds);
     // Audio can stop during the handshake. Land the idle mute before
     // preparing engines, or decline the edit if callbacks are still busy.
     if (!chainEditFadeDone.load() && !isAudioActive())
@@ -516,6 +516,7 @@ bool TONE3000Processor::recallScene(int index) {
       }
       lanes.swap(layout);
     }
+    if (enteringSplit) resetBandInputs();
     for (size_t n = 0; n < lanes.size(); ++n) {
       for (size_t j = 0; j < lanes[n].size(); ++j) {
         const auto& slot = scene->lanes[n][j];
