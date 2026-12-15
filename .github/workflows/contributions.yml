@@ -15,15 +15,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-24.04, macos-15-intel]
+        platform: [ubuntu-24.04, windows-2025]
         target:
-          - { name: combined, sha: '725ba6fcba56628f17a116ef7e96d641fbec9b48' }
-          - { name: host, sha: '160be19c882fc51f9beb7c3171227190b1f40fe8' }
+          - { name: combined, sha: 'd61293e0f7adc17be913ed5cfa90c8f3c3586086' }
+          - { name: PR-390, sha: '54fc014e3d8b61438f53bd8ef3835fcf50b4ab7a' }
+          - { name: PR-392, sha: '8d07e901a052f29bb55c6aca0ced21bbc0cd11ba' }
         include:
           - platform: ios
-            target: { name: combined, sha: '725ba6fcba56628f17a116ef7e96d641fbec9b48' }
+            target: { name: combined, sha: 'd61293e0f7adc17be913ed5cfa90c8f3c3586086' }
           - platform: macos-26
-            target: { name: combined, sha: '725ba6fcba56628f17a116ef7e96d641fbec9b48' }
+            target: { name: combined, sha: 'd61293e0f7adc17be913ed5cfa90c8f3c3586086' }
+          - platform: ubuntu-24.04-arm
+            target: { name: combined, sha: 'd61293e0f7adc17be913ed5cfa90c8f3c3586086' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
