@@ -15,6 +15,8 @@ const std::vector<MappableTarget>& mappableTargets() {
         {"sceneB", "Scene B", "Scenes", K::trigger},
         {"sceneC", "Scene C", "Scenes", K::trigger},
         {"sceneD", "Scene D", "Scenes", K::trigger},
+        {"recorderStart", "Start Recording", "Recorder", K::trigger},
+        {"recorderSave", "Keep Take", "Recorder", K::trigger},
         // Virtual: opens / closes the tuner screen.
         {"tuner", "Tuner", "Global", K::toggle},
         {"inputLevel", "Input Gain", "Global", K::continuous},

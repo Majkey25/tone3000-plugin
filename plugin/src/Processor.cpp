@@ -2108,7 +2108,8 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
   // Save the selected input before gain and gate, then the actual host
   // output at scope exit, including any fades, tuner mute and DSP latency.
-  t3k::RetrospectiveRecorder::Block recording(recorder, buffer, *this);
+  t3k::RetrospectiveRecorder::Block recording(
+      recorder, buffer, *this, !tunerMuteActive() && autoOffset.state() == AutoOffset::State::Idle);
 
   if (isNonRealtime()) {
     if (loudnessMatch.phase() != LoudnessMatch::Phase::Idle)

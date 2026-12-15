@@ -36,6 +36,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 
 #include "AppBanner.h"
 #include "Faceplate.h"
@@ -182,6 +183,7 @@ private:
   // bubbles out of it is not the screen's.
   bool keysBelongElsewhere(const juce::Component& focused) const;
   bool liveShortcut(const juce::KeyPress& key);
+  bool recorderShortcut(const juce::KeyPress& key);
   // Escape's close: the screen in front, by its Back / Close path. False
   // when none is open.
   bool closeFrontScreen();
@@ -242,6 +244,9 @@ private:
   };
   FocusPolicy focusPolicy_{*this};
   juce::Component::SafePointer<juce::Component> keyWindow_;
+  // While held, repeats belong to whoever took the first press, even if
+  // audio has arrived or a take has since been cleared.
+  std::optional<bool> recorderStartHandled_, recorderSaveHandled_;
 };
 
 }  // namespace t3k::ui

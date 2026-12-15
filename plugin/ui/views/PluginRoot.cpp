@@ -446,6 +446,7 @@ bool PluginRoot::FocusPolicy::keyPressed(const juce::KeyPress& key, juce::Compon
   if (focused != nullptr) return false;
   if (windowKey && sceneShortcut(key)) return true;
   if (windowKey && root_.liveShortcut(key)) return true;
+  if (windowKey && root_.recorderShortcut(key)) return true;
   // A screen opened with the mouse leaves nothing focused, so its Escape
   // arrives here rather than through PluginRoot::keyPressed.
   if (key == juce::KeyPress::escapeKey) return root_.closeFrontScreen();
@@ -497,6 +498,10 @@ bool PluginRoot::FocusPolicy::keyStateChanged(bool isKeyDown, juce::Component*) 
   for (size_t i = 0; i < sceneKeysDown_.size(); ++i)
     if (sceneKeysDown_[i] && !juce::KeyPress::isKeyCurrentlyDown('1' + static_cast<int>(i)))
       sceneKeysDown_[i] = false;
+  if (root_.recorderStartHandled_ && !juce::KeyPress::isKeyCurrentlyDown('R'))
+    root_.recorderStartHandled_.reset();
+  if (root_.recorderSaveHandled_ && !juce::KeyPress::isKeyCurrentlyDown('S'))
+    root_.recorderSaveHandled_.reset();
 #if JUCE_WINDOWS
   // JUCE reports VK_APPS through key-state callbacks rather than keyPressed.
   const bool down = juce::KeyPress::isKeyCurrentlyDown(a11y::kApplicationsKey);
@@ -550,6 +555,22 @@ bool PluginRoot::liveShortcut(const juce::KeyPress& key) {
   return live_->handleShortcut(key);
 }
 
+bool PluginRoot::recorderShortcut(const juce::KeyPress& key) {
+  constexpr auto mods = juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier;
+  const bool start = key == juce::KeyPress('R', mods, 0);
+  if (!start && key != juce::KeyPress('S', mods, 0)) return false;
+  auto& recorder = header_.recorder();
+  if (!recorder.isShowing() || !main_.chainScreen().gallery().isShowing() || settings_ ||
+      frontModal() || isCurrentlyBlockedByAnotherModalComponent() ||
+      getPeer() == nullptr || !getPeer()->isFocused()) return false;
+  // A mouse-opened menu can still be up with no control focused.
+  for (auto* child : overlay_.getChildren())
+    if (child->isVisible() && dynamic_cast<Popover*>(child) != nullptr) return false;
+  auto& handled = start ? recorderStartHandled_ : recorderSaveHandled_;
+  if (!handled) handled = start ? recorder.start() : recorder.save();
+  return *handled;
+}
+
 bool PluginRoot::moveToGroup(bool forward) {
   auto* settings = settingsInFront();
   auto* group = a11y::moveToGroup(settings != nullptr ? static_cast<juce::Component&>(*settings) : *this, forward);
@@ -571,6 +592,7 @@ bool PluginRoot::keyPressed(const juce::KeyPress& key) {
   const bool screenKeys = !keysBelongElsewhere(*focused);
   if (screenKeys && focusPolicy_.sceneShortcut(key)) return true;
   if (screenKeys && live_ && live_->isParentOf(focused) && liveShortcut(key)) return true;
+  if (screenKeys && recorderShortcut(key)) return true;
   bool forward = true;
   if (a11y::isGroupKey(key, forward)) return screenKeys && moveToGroup(forward);
   if (key != juce::KeyPress::escapeKey) return false;
