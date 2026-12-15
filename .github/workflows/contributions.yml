@@ -17,24 +17,24 @@ jobs:
       matrix:
         platform: [ubuntu-24.04]
         target:
-          - { name: combined, sha: '1cafe0dd07993379c7d1150cfdff5fe887d7ac66' }
-          - { name: PR-390, sha: 'cc46407a0f21abb110e56cd9321d043f48f627c5' }
-          - { name: PR-392, sha: '932e300c6eaad32f684f92034e7e2847b595cfb9' }
+          - { name: combined, sha: '7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4' }
+          - { name: PR-390, sha: '89c37b5ad4808f4df2f7bb93a0f27f3f99461037' }
+          - { name: PR-391, sha: 'e1969f7b430df35d5884917c1c192e7fae85172c' }
         include:
           - platform: windows-2025
-            target: { name: PR-390, sha: 'cc46407a0f21abb110e56cd9321d043f48f627c5' }
+            target: { name: PR-390, sha: '89c37b5ad4808f4df2f7bb93a0f27f3f99461037' }
           - platform: windows-2025
-            target: { name: PR-392, sha: '932e300c6eaad32f684f92034e7e2847b595cfb9' }
+            target: { name: PR-391, sha: 'e1969f7b430df35d5884917c1c192e7fae85172c' }
           - platform: windows-2025
-            target: { name: combined, sha: '1cafe0dd07993379c7d1150cfdff5fe887d7ac66' }
+            target: { name: combined, sha: '7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4' }
           - platform: ios
-            target: { name: combined, sha: '1cafe0dd07993379c7d1150cfdff5fe887d7ac66' }
+            target: { name: combined, sha: '7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4' }
           - platform: ubuntu-24.04-arm
-            target: { name: combined, sha: '1cafe0dd07993379c7d1150cfdff5fe887d7ac66' }
+            target: { name: combined, sha: '7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4' }
           - platform: macos-26
-            target: { name: combined, sha: '1cafe0dd07993379c7d1150cfdff5fe887d7ac66' }
+            target: { name: combined, sha: '7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4' }
           - platform: macos-15-intel
-            target: { name: combined, sha: '1cafe0dd07993379c7d1150cfdff5fe887d7ac66' }
+            target: { name: combined, sha: '7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
@@ -119,6 +119,17 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print AudioComponents' "$components/TONE3000.component/Contents/Info.plist"
           # Ask the registrar to scan before the DSP and editor suites run.
           auval -a > "$RUNNER_TEMP/registered-au.txt"
+          # A new user component was still absent after both scans on the hosted
+          # Intel image. Refresh only this disposable runner's user registrar.
+          if [[ "$RUNNER_ARCH" == X64 ]] && ! grep -q 'T3K0 TFTF' "$RUNNER_TEMP/registered-au.txt"; then
+            service="gui/$(id -u)/com.apple.audio.AudioComponentRegistrar"
+            if launchctl print "$service" > /dev/null 2>&1; then
+              launchctl kickstart -k "$service"
+            else
+              echo "No GUI audio component registrar in this runner session."
+            fi
+            auval -a | grep -iE 'tone3000|TFTF|T3K0' || echo "Component not yet indexed."
+          fi
       - name: DSP and gesture tests
         if: steps.build.outcome == 'success'
         run: |
