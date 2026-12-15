@@ -35,6 +35,7 @@ ProcessorBackend::~ProcessorBackend() {
   // The tuner and block spectrum analyzers are only useful while the UI is
   // visible; stop feeding them when the editor goes away.
   processor_.setTunerEnabled(false);
+  clearRecording();
   processor_.disableAllBlockSpectrums();
 }
 
@@ -50,6 +51,11 @@ juce::uint32 ProcessorBackend::chainRevision() { return processor_.getCurrentCha
 bool ProcessorBackend::undoChain() { return processor_.undoChain(); }
 bool ProcessorBackend::redoChain() { return processor_.redoChain(); }
 bool ProcessorBackend::resetToDefault() { return processor_.resetToDefault(); }
+bool ProcessorBackend::storeScene(int index, const juce::String& name) {
+  return processor_.storeScene(index, name);
+}
+bool ProcessorBackend::recallScene(int index) { return processor_.recallScene(index); }
+bool ProcessorBackend::clearScene(int index) { return processor_.clearScene(index); }
 
 // Chain mutations
 std::string ProcessorBackend::loadTone(const juce::String& toneJson,
@@ -110,6 +116,7 @@ bool ProcessorBackend::setChainMerge(const juce::String& side, const std::string
   return processor_.setChainMerge(side, afterBlockId);
 }
 bool ProcessorBackend::clearChainMerge() { return processor_.clearChainMerge(); }
+bool ProcessorBackend::setChainSplit(const juce::String& mode) { return processor_.setChainSplit(mode); }
 void ProcessorBackend::setStereoMode(bool enabled) { processor_.setStereoMode(enabled); }
 void ProcessorBackend::setSpreadPre(bool pre) { processor_.setSpreadPre(pre); }
 void ProcessorBackend::setInputMode(const juce::String& mode) {
@@ -165,6 +172,15 @@ juce::var ProcessorBackend::savePreset(const juce::String& name) {
 bool ProcessorBackend::loadPreset(const juce::String& presetId) {
   return processor_.loadPreset(presetId);
 }
+void ProcessorBackend::prepareLivePreset(const juce::String& id, std::function<void(juce::Result)> done) {
+  processor_.prepareLivePreset(id, std::move(done));
+}
+bool ProcessorBackend::playLivePreset(const juce::String& id, int scene) {
+  return processor_.playLivePreset(id, scene);
+}
+void ProcessorBackend::setLiveStep(std::function<void(int, int)> step) {
+  processor_.midiMapper.onLiveStep = std::move(step);
+}
 bool ProcessorBackend::renamePreset(const juce::String& presetId, const juce::String& newName) {
   return processor_.renamePreset(presetId, newName);
 }
@@ -173,6 +189,30 @@ bool ProcessorBackend::deletePreset(const juce::String& presetId) {
 }
 bool ProcessorBackend::movePreset(const juce::String& presetId, int delta) {
   return processor_.movePreset(presetId, delta);
+}
+
+juce::Result ProcessorBackend::startRecording(int seconds) {
+  return processor_.recorder.start(seconds);
+}
+
+int ProcessorBackend::recordingMilliseconds() const {
+  return processor_.recorder.recording() ? processor_.recorder.milliseconds() : -1;
+}
+
+void ProcessorBackend::clearRecording() {
+  processor_.recorder.stop();
+}
+
+Backend::TakeWriter ProcessorBackend::freezeRecording() {
+  std::shared_ptr<t3k::RetrospectiveRecorder::Take> take = processor_.freezeRecording();
+  if (!take) return {};
+  return [take = std::move(take)](const juce::File& destination) {
+#if JUCE_IOS
+    return take->writeZip(destination);
+#else
+    return take->writeFolder(destination);
+#endif
+  };
 }
 
 void ProcessorBackend::exportPresetBackup(const juce::File& file, PresetTransferDone done) {
@@ -281,6 +321,23 @@ bool ProcessorBackend::setMidiCcMapping(const juce::String& targetId, int cc) {
 
 // Meters / tuner / auto-measure
 juce::var ProcessorBackend::getMeterLevels() { return processor_.getMeterLevels(); }
+void ProcessorBackend::startInputProbe(bool reference) { processor_.inputProbe.start(reference); }
+void ProcessorBackend::cancelInputProbe() { processor_.inputProbe.cancel(); }
+juce::var ProcessorBackend::pollInputProbe() {
+  const auto& probe = processor_.inputProbe;
+  const auto reading = probe.read();
+  if (!reading && probe.active()) return {};
+  auto* result = new juce::DynamicObject();
+  if (!reading) {
+    result->setProperty("interrupted", true);
+  } else {
+    result->setProperty("clipped", reading->clipped);
+    result->setProperty("peakDb", juce::Decibels::gainToDecibels(reading->peak));
+    if (reading->sine > 0)
+      result->setProperty("sineDb", juce::Decibels::gainToDecibels(reading->sine));
+  }
+  return juce::var(result);
+}
 void ProcessorBackend::setTunerEnabled(bool enabled) { processor_.setTunerEnabled(enabled); }
 void ProcessorBackend::setTunerMuted(bool muted) { processor_.setTunerMuted(muted); }
 juce::var ProcessorBackend::getTunerReading() { return processor_.getTunerReading(); }
@@ -290,6 +347,13 @@ juce::var ProcessorBackend::pollAutoBalance() { return processor_.pollAutoBalanc
 void ProcessorBackend::startAutoOffset() { processor_.startAutoOffset(); }
 void ProcessorBackend::cancelAutoOffset() { processor_.cancelAutoOffset(); }
 juce::var ProcessorBackend::pollAutoOffset() { return processor_.pollAutoOffset(); }
+bool ProcessorBackend::startMatchMeasure(bool reference) {
+  return processor_.startMatchMeasure(reference ? TONE3000Processor::MatchMeasure::Reference
+                                                : TONE3000Processor::MatchMeasure::Match);
+}
+void ProcessorBackend::cancelMatchMeasure() { processor_.cancelMatchMeasure(); }
+juce::var ProcessorBackend::pollMatchMeasure() { return processor_.pollMatchMeasure(); }
+void ProcessorBackend::toggleCompareSlot() { processor_.toggleCompareSlot(); }
 
 // Misc
 juce::String ProcessorBackend::pluginVersion() { return config::kPluginVersion; }

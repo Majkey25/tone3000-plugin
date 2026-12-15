@@ -22,11 +22,16 @@ enum class Key {
   spreadDiffuse, spreadPre, spreadAdvert, spreadPower, imageCorrelation, spreadMonoOutput, spreadDualMono,
   alignOffset, alignWobble, alignWobblePower, alignCrossover, alignCrossoverPower,
   alignDiffuse, alignAdvert, alignPower, autoAlign,
+  // Faceplate: loudness match (the trim, its power and auto button; the
+  // deck's reference button and readout, and the A/B compare cells)
+  matchTrim, matchPower, matchAuto, matchReference, matchReferenceLevel, compareA, compareB,
   // Top bar
-  tuner, undo, redo, settings, account, monoMode, stereoMode,
+  tuner, recording, recordingWindow, recordingStart, recordingSave, recordingClear,
+  undo, redo, settings, account, monoMode, stereoMode,
   // Presets
   presetPrev, presetNext, presetBrowse, presetSave, presetNew, presetRename, presetDelete,
   presetReorder, presetDrag, presetPcToggle, presetPc,
+  scenes, sceneRecall, sceneStore, sceneClear,
   // Tone browser
   browserSearch, browserSearchProfile, browserMoreFilters, browserFewerFilters, browserVerified, browserProfile, browserGear,
   browserSort, browserFormat, browserTags, browserMakes, browserCreators, browserCalibrated,
@@ -40,6 +45,9 @@ enum class Key {
   retryLoad, swapTone, removeBlock, panLeft, panRight, panLink, monoSum, panMonoSum, soloLeft,
   soloRight, invertLeft, invertRight, swapChains, routingGap, branchJunction, mergeJunction,
   branchHere, mergeHere, mergedSum, panMerged, alignDeckMerged,
+  // Chain gallery: the branch's frequency split (button + panel)
+  splitButton, splitPower, splitFrequency, splitSlope12, splitSlope24, splitSlope48, splitResponse,
+  bandsSum, panBands,
   // Block card
   blockIn, blockOut, blockOutIr, blockMix, blockNormalize, blockNormalizeOverridden, blockSize,
   irStereo, irMonoUser, irMonoFile, irMonoNamAfter, irMonoStereoChains, irMonoDualMono, irMonoOutput,

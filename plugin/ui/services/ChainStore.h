@@ -32,6 +32,7 @@ public:
   void refresh(bool force = false);
   // Status transitions only: ordinary polling, edits and reorders stay quiet.
   static juce::String loadingFeedback(const ChainState& before, const ChainState& after);
+  static juce::String sceneFailure(const ChainState&);
 
   void addListener(Listener* l) { listeners.add(l); }
   void removeListener(Listener* l) { listeners.remove(l); }
@@ -61,6 +62,8 @@ public:
   void setStereoMode(bool enabled);
   void setInputMode(InputMode mode);
   void setSpreadPre(bool pre);
+  // A/B compare: flip to the other rig (state().compareSlot follows).
+  void toggleCompare();
   bool setBlockSlimSize(const std::string& blockId, double slimSize);
   bool setBlockIrStereo(const std::string& blockId, bool stereo);
   void setNamSlimSizeDefault(double slimSize);
@@ -71,6 +74,8 @@ public:
   bool clearBranch();
   bool setMerge(ChainSide side, const std::string& afterBlockId);
   bool clearMerge();
+  // The branch's frequency split on (crossover) or off (full band).
+  bool setSplit(bool crossover);
   // Fire-and-forget (safe at drag rates); no resync.
   void setBlockParam(const std::string& blockId, const juce::String& param, double value);
   void setBlockParam(const std::string& blockId, const juce::String& param, bool value) {
@@ -83,6 +88,9 @@ public:
   bool undo();
   bool redo();
   bool resetToDefault();
+  bool storeScene(int index, const juce::String& name);
+  bool recallScene(int index);
+  bool clearScene(int index);
 
 private:
   void tick() override;

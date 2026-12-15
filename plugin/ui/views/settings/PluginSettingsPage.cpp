@@ -92,6 +92,9 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
       showPitch_("Show Pitch Shift",
                  "Transpose your instrument up or down without retuning or use a MIDI expression pedal for "
                  "whammy-style effects."),
+      showMatch_("Show Loudness Match",
+                 "Levels any tone, IR or preset to a reference loudness measured from your playing, and "
+                 "compares two rigs at equal level. Only the output level changes."),
       namSize_("NAM A2 Size",
                "Default size for new NAM blocks. Existing blocks keep their own, so presets load as saved."),
       lite_("A2-Lite", "Sounds great and uses less CPU"),
@@ -115,8 +118,8 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
       calibration_("Calibration",
                    "Matches your input level to the capture's original recording level, for accurate gain staging."),
       dbu_(std::make_unique<DbuField>(dbuParam_, [this] { rememberMachineDefault(dbuParam_); })),
-      calibrationHelp_(copy({TextRun::plain("Set the dBu level that matches your DAW's max digital level. Typical "
-                                            "values: +12 dBu (professional gear), +4 dBu (semi-pro). "),
+      calibrationHelp_(copy({TextRun::plain("Use the interface's maximum input at your current gain, or measure "
+                                            "it under Input profiles. "),
                              TextRun::link("Learn More", kCalibrationDocsUrl, theme::kLinkBlue)})),
       calibrationTip_(copy({TextRun::plain("Captures that include calibration data show a "),
                             TextRun::inlineBox(inline_chrome::icon(Icon::Gauge)),
@@ -124,6 +127,7 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
                                 " icon on their block and it\xe2\x80\x99s enabled by default."))})),
       calibrationHandoff_("When one calibrated NAM feeds another, output calibration data also sets the handoff "
                           "level between them."),
+      inputProfiles_(services),
       oversampling_("Oversampling", "Reduces aliasing. Higher rates improve quality but use more CPU."),
       rateLabel_("Rate", form::kBodyPx, false, theme::kMuted),
       multiCore_("Multi-Core Processing",
@@ -155,11 +159,14 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   infoBar_.onChange = [this](bool on) { services_.hints.setEnabled(on); };
   add(display_, infoBar_);
 
-  // Gate / pitch: view settings the faceplate reads from the same keys.
+  // Gate / pitch / loudness match: view settings the faceplate reads from
+  // the same keys.
   showGate_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowGateControl, on); };
   showPitch_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowPitchControl, on); };
+  showMatch_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowMatchControl, on); };
   add(display_, showGate_);
   add(display_, showPitch_);
+  add(display_, showMatch_);
 
   // NAM A2 Size.
   namSize_.setInlineLabel();
@@ -186,6 +193,11 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   calibrationHelp_.onLink = [](const juce::String& href) { juce::URL(href).launchInDefaultBrowser(); };
   calibration_.onChange = [this](bool on) { setAndRemember(calibrateParam_, on ? 1.0f : 0.0f); };
   add(processing_, calibration_);
+  inputProfiles_.onCalibration = [this](float dbu) {
+    setAndRemember(dbuParam_, (dbu - kDbuMin) / (kDbuMax - kDbuMin));
+    setAndRemember(calibrateParam_, 1.0f);
+  };
+  add(processing_, inputProfiles_);
 
   // Oversampling.
   oversampling_.content().setGap(8);
@@ -270,7 +282,8 @@ PluginSettingsPage::~PluginSettingsPage() {
 
 void PluginSettingsPage::prefChanged(const juce::String& key) {
   if (key == UiPrefs::kShowHints || key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl ||
-      key == UiPrefs::kShowBlockSizeControl || key == UiPrefs::kShowBlockNormalizeControl)
+      key == UiPrefs::kShowMatchControl || key == UiPrefs::kShowBlockSizeControl ||
+      key == UiPrefs::kShowBlockNormalizeControl)
     syncPrefs();
 }
 
@@ -278,6 +291,7 @@ void PluginSettingsPage::syncPrefs() {
   infoBar_.setValue(services_.hints.enabled());
   showGate_.setValue(services_.prefs.getBool(UiPrefs::kShowGateControl, true));
   showPitch_.setValue(services_.prefs.getBool(UiPrefs::kShowPitchControl, false));
+  showMatch_.setValue(services_.prefs.getBool(UiPrefs::kShowMatchControl, false));
   const bool size = services_.prefs.getBool(UiPrefs::kShowBlockSizeControl, false);
   blockSize_.setValue(size);
   blockSize_.setExpanded(size);
@@ -312,6 +326,7 @@ void PluginSettingsPage::syncParams() {
 }
 
 void PluginSettingsPage::chainChanged(const ChainState& state) {
+  inputProfiles_.chainChanged();
   const bool full = isSlimSizeFull(state.namSlimSizeDefault);
   lite_.setSelected(!full);
   full_.setSelected(full);

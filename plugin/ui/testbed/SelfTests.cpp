@@ -48,6 +48,8 @@
 #include "services/UpdateCheck.h"
 #include "views/Faceplate.h"
 #include "views/HintBar.h"
+#include "views/MatchDeckPanel.h"
+#include "views/MatchGroup.h"
 #include "views/PluginHeader.h"
 #include "views/PresetBar.h"
 #include "views/block/BlockCard.h"
@@ -60,6 +62,7 @@
 #include "views/gallery/GalleryGeometry.h"
 #include "views/gallery/GalleryLane.h"
 #include "views/gallery/GalleryTile.h"
+#include "views/gallery/SplitPanel.h"
 #include "views/gallery/AddTile.h"
 #include "views/gallery/ToneTile.h"
 #include "views/gallery/GalleryLane.h"
@@ -804,6 +807,15 @@ struct UiPrefsTests : juce::UnitTest {
     beginTest("a write of the value already held is no write");
     a.prefs.set(UiPrefs::kTokens, "B");
     expect(a.heard.isEmpty());
+
+    beginTest("two hosts adding profiles cannot overwrite each other's changes");
+    const auto* key = "t3k.inputProfiles";
+    expect(a.prefs.replaceIfCurrent(key, {}, "[1]"));
+    expect(!b.prefs.replaceIfCurrent(key, {}, "[2]"));
+    expectEquals(b.prefs.get(key), juce::String("[1]"));
+    expect(b.prefs.replaceIfCurrent(key, "[1]", "[1,2]"));
+    a.prefs.sync();
+    expectEquals(a.prefs.get(key), juce::String("[1,2]"));
 
     file.deleteFile();
   }
@@ -2370,6 +2382,49 @@ struct LiveScenario {
   bool ok = false;
 };
 
+struct RecordingButtonTests : juce::UnitTest {
+  RecordingButtonTests() : juce::UnitTest("Retrospective recording", "ui") {}
+  void runTest() override {
+    beginTest("The header recorder is opt-in and empty history cannot be saved");
+    LiveScenario live(*this, "main-mono");
+    if (!live.ok) return;
+    auto& root = live.root();
+    auto* button = drive::byHelpPrefix(root, "Retrospective recording:");
+    expect(button != nullptr);
+    if (button == nullptr) return;
+    expectEquals(live.backend->recordingWindow, 0);
+    LiveScenario::focus(*button);
+    expect(live.key(juce::KeyPress::returnKey));
+    expect(LiveScenario::until([&] { return drive::buttonNamed(root, "60s") != nullptr; }));
+    auto* defaultLength = drive::buttonNamed(root, "60s");
+    auto* shorter = drive::buttonNamed(root, "15s");
+    auto* arm = drive::byHelpPrefix(root, "Start recording:");
+    auto* save = drive::byHelpPrefix(root, "Save take:");
+    expect(defaultLength && shorter && arm && save);
+    if (!defaultLength || !shorter || !arm || !save) return;
+    expect(defaultLength->getToggleState());
+    expect(!save->isEnabled());
+    expect(drive::unnamedFocusables(root).isEmpty());
+    live.mouse().click(live.centre(*shorter));
+    expect(shorter->getToggleState());
+    live.mouse().click(live.centre(*arm));
+    expectEquals(live.backend->recordingWindow, 15);
+    expect(!shorter->isEnabled());
+    expect(!save->isEnabled());
+    expect(button->getTitle().contains("on"));
+
+    beginTest("The indicator survives dismissal and Stop and clear releases history");
+    live.mouse().click(live.centre(*button));
+    expectEquals(live.backend->recordingWindow, 15);
+    live.mouse().click(live.centre(*button));
+    live.mouse().click(live.centre(*arm));
+    expectEquals(live.backend->recordingWindow, 0);
+    expect(shorter->isEnabled());
+    expect(!save->isEnabled());
+  }
+};
+RecordingButtonTests recordingButtonTests;
+
 struct MenuTunerAccessibilityTests : juce::UnitTest {
   MenuTunerAccessibilityTests() : juce::UnitTest("Menu and tuner accessibility", "ui") {}
   void runTest() override {
@@ -2803,6 +2858,206 @@ struct RoutingTests : juce::UnitTest {
   }
 };
 RoutingTests routingTests;
+
+// The branch's frequency split: the band math the response draws, the
+// button on the branch point, the panel it opens, what the rest of the
+// screen does with a split's bands, and the mock against native's rules.
+struct SplitTests : juce::UnitTest {
+  SplitTests() : juce::UnitTest("Frequency split", "ui") {}
+
+  template <typename T>
+  static T* shownOf(PluginRoot& root) {
+    return dynamic_cast<T*>(drive::find(root, [](juce::Component& c) { return dynamic_cast<T*>(&c) != nullptr && c.isShowing(); }));
+  }
+  static juce::Component* shownWithHint(PluginRoot& root, const juce::String& prefix) {
+    return drive::find(root, [&](juce::Component& c) { return c.isShowing() && c.getHelpText().startsWith(prefix); });
+  }
+  static void press(juce::Component& c) {
+    LiveScenario::focus(c);
+    if (auto* handler = c.getAccessibilityHandler()) handler->getActions().invoke(juce::AccessibilityActionType::press);
+  }
+  static juce::String accessibleValue(juce::Component& c) {
+    auto* handler = c.getAccessibilityHandler();
+    return handler != nullptr && handler->getValueInterface() != nullptr ? handler->getValueInterface()->getCurrentValueAsString()
+                                                                         : juce::String();
+  }
+
+  void runTest() override {
+    beginTest("the band math: each band is -6 dB at the crossover, falls at its slope, and the two sum to one");
+    for (int slope = 0; slope < split::kNumSlopes; ++slope) {
+      for (const double hz : {20.0, 90.0, 250.0, 1000.0, 7000.0, 20000.0})
+        expectWithinAbsoluteError(split::bandGain(hz, 250.0, slope, false) + split::bandGain(hz, 250.0, slope, true), 1.0,
+                                  1.0e-12);
+      expectWithinAbsoluteError(split::bandGain(250.0, 250.0, slope, false), 0.5, 1.0e-12);
+      expectWithinAbsoluteError(split::bandGain(250.0, 250.0, slope, true), 0.5, 1.0e-12);
+      // Two octaves out, each band is down by about twice its slope.
+      const double lowDb = 20.0 * std::log10(split::bandGain(1000.0, 250.0, slope, false));
+      const double highDb = 20.0 * std::log10(split::bandGain(62.5, 250.0, slope, true));
+      expectWithinAbsoluteError(lowDb, -2.0 * split::kSlopeDb[slope], 1.0);
+      expectWithinAbsoluteError(highDb, -2.0 * split::kSlopeDb[slope], 1.0);
+    }
+    expectEquals(split::slopeIndex(0.0f), 0);
+    expectEquals(split::slopeIndex(0.5f), 1);
+    expectEquals(split::slopeIndex(1.0f), 2);
+    expectEquals(scales::splitHz().format(scales::splitHz().fromDisplay(250.0)), juce::String("250 Hz"));
+    expectEquals(scales::splitHz().format(scales::splitHz().fromDisplay(1200.0)), juce::String("1.2 kHz"));
+    expectWithinAbsoluteError(scales::splitHz().toDisplay(0.0), 40.0, 1.0e-9);
+    expectWithinAbsoluteError(scales::splitHz().toDisplay(1.0), 8000.0, 1.0e-6);
+    // A typed 0 or negative lands on the floor, not on a NaN.
+    expectEquals(scales::splitHz().fromDisplay(0.0), 0.0);
+    expectEquals(scales::splitHz().fromDisplay(-50.0), 0.0);
+
+    beginTest("no branch, no split button");
+    {
+      LiveScenario live(*this, "main-stereo");
+      expect(live.ok);
+      if (!live.ok) return;
+      expect(shownOf<SplitButton>(live.root()) == nullptr, "the split belongs to a branch");
+    }
+
+    beginTest("the split button opens the panel; its power splits the chains into bands and back");
+    {
+      LiveScenario live(*this, "main-stereo-branch-merge");  // head: amp / L: cab / R: r1 / tail: neve
+      expect(live.ok);
+      if (!live.ok) return;
+      const auto& chain = live.root().services().chain;
+      auto* button = shownOf<SplitButton>(live.root());
+      expect(button != nullptr, "a branched stereo rig shows the split button");
+      if (button == nullptr) return;
+      expectEquals(button->getTitle(), juce::String("Frequency split"));
+      expect(button->getDescription().startsWith("Off"));
+      expect(!button->crossover());
+      // On the branch point: between the shared lane and the chains.
+      auto* head = RoutingTests::laneOf(live.root(), ChainSide::head);
+      auto* left = RoutingTests::laneOf(live.root(), ChainSide::left);
+      expect(head != nullptr && left != nullptr);
+      if (head == nullptr || left == nullptr) return;
+      expect(button->getScreenX() >= head->getScreenX() + head->getWidth());
+      expect(button->getScreenX() + button->getWidth() <= left->getScreenX());
+      expect(shownWithHint(live.root(), "Auto Balance:") != nullptr, "two plain chains can be auto-balanced");
+
+      // A real click: the button sits in the branch dot's tall hit zone and
+      // must take its own clicks.
+      auto mouse = live.mouse();
+      mouse.click(live.centre(*button));
+      expect(LiveScenario::until([&] { return shownOf<SplitPanel>(live.root()) != nullptr; }), "the panel opens");
+      auto* panel = shownOf<SplitPanel>(live.root());
+      auto* power = dynamic_cast<ChromeIconButton*>(shownWithHint(live.root(), "Split:"));
+      expect(panel != nullptr && power != nullptr);
+      if (panel == nullptr || power == nullptr) return;
+      expect(!power->isOn());
+      expect(drive::unnamedFocusables(live.root()).isEmpty(), "every control in the panel has a name: " +
+                                                                  drive::unnamedFocusables(live.root()).joinIntoString("; "));
+      // While the split is off the controls behind the power are dimmed and
+      // shielded; the power itself stays in front of the shield.
+      expect(panel->getComponentAt(power->getBounds().getCentre()) == power,
+             "the power button is the hit target at its own centre");
+
+      mouse.click(live.centre(*power));
+      expect(LiveScenario::until([&] { return chain.state().branch && chain.state().branch->crossover; }));
+      expect(LiveScenario::until([&] { return button->crossover(); }));
+      expect(power->isOn());
+      expect(button->getDescription().startsWith("Lows below 250 hertz"));
+      // The bands sum back to one signal: the rail's pans rest behind MONO,
+      // with the reason named; auto balance would only tilt the bands.
+      expect(LiveScenario::until([&] { return shownWithHint(live.root(), "Bands:") != nullptr; }));
+      expect(shownWithHint(live.root(), "Auto Balance:") == nullptr);
+      expect(chain.state().merge && chain.state().merge->mono);
+      expectEquals(left->getTitle(), juce::String("Left chain, low band"));
+      expectEquals(RoutingTests::laneOf(live.root(), ChainSide::right)->getTitle(), juce::String("Right chain, high band"));
+
+      // The slope and the frequency are parameters the panel binds.
+      auto* slope48 = drive::buttonNamed(live.root(), "48");
+      expect(slope48 != nullptr);
+      if (slope48 == nullptr) return;
+      expectEquals(slope48->getTitle(), juce::String("48 dB per octave"));
+      press(*slope48);
+      expect(LiveScenario::until([&] { return live.backend->parameter("splitSlope")->getValue() > 0.99f; }));
+      auto* response = drive::find(live.root(), [](juce::Component& c) { return c.isShowing() && c.getTitle() == "Crossover response"; });
+      expect(response != nullptr);
+      if (response != nullptr) expect(accessibleValue(*response).contains("48 decibels per octave"));
+      auto* frequency = dynamic_cast<Knob*>(shownWithHint(live.root(), "Frequency:"));
+      expect(frequency != nullptr);
+      if (frequency == nullptr) return;
+      const float before = live.backend->parameter("splitFrequency")->getValue();
+      LiveScenario::focus(*frequency);
+      expect(live.key(juce::KeyPress::rightKey));
+      expect(LiveScenario::until([&] { return live.backend->parameter("splitFrequency")->getValue() > before; }));
+
+      // Escape closes the panel and hands the focus back to the button.
+      expect(live.key(juce::KeyPress::escapeKey));
+      expect(LiveScenario::until([&] { return shownOf<SplitPanel>(live.root()) == nullptr; }));
+      expect(LiveScenario::until([&] { return button->hasKeyboardFocus(false); }), "focus returns to the split button");
+
+      // And off again, from the keyboard: Enter on the focused button opens
+      // the panel, the power turns the split off (the plain branch, pans and
+      // auto balance back), and with the shield up again the pointer still
+      // reaches the power.
+      LiveScenario::focus(*button);
+      expect(live.key(juce::KeyPress::returnKey));
+      expect(LiveScenario::until([&] { return shownOf<SplitPanel>(live.root()) != nullptr; }));
+      panel = shownOf<SplitPanel>(live.root());
+      power = dynamic_cast<ChromeIconButton*>(shownWithHint(live.root(), "Split:"));
+      expect(panel != nullptr && power != nullptr);
+      if (panel == nullptr || power == nullptr) return;
+      press(*power);
+      expect(LiveScenario::until([&] { return chain.state().branch && !chain.state().branch->crossover; }));
+      expect(LiveScenario::until([&] { return shownWithHint(live.root(), "Auto Balance:") != nullptr; }));
+      expect(shownWithHint(live.root(), "Bands:") == nullptr);
+      expectEquals(left->getTitle(), juce::String("Left chain"));
+      expect(panel->getComponentAt(power->getBounds().getCentre()) == power);
+      mouse.click(live.centre(*power));
+      expect(LiveScenario::until([&] { return chain.state().branch && chain.state().branch->crossover; }),
+             "a click on the power while the split is off turns it on");
+      expect(live.key(juce::KeyPress::escapeKey));
+      expect(LiveScenario::until([&] { return shownOf<SplitPanel>(live.root()) == nullptr; }));
+    }
+
+    beginTest("removing the branch takes the split button and its panel with it");
+    {
+      LiveScenario live(*this, "main-stereo-split");
+      expect(live.ok);
+      if (!live.ok) return;
+      auto* button = shownOf<SplitButton>(live.root());
+      expect(button != nullptr && button->crossover(), "the fixture's branch is split");
+      if (button == nullptr) return;
+      press(*button);
+      expect(LiveScenario::until([&] { return shownOf<SplitPanel>(live.root()) != nullptr; }));
+      auto* junction = shownWithHint(live.root(), "Branch Point:");
+      expect(junction != nullptr);
+      if (junction == nullptr) return;
+      press(*junction);
+      expect(LiveScenario::until([&] { return !live.root().services().chain.state().branch.has_value(); }));
+      expect(LiveScenario::until([&] { return shownOf<SplitPanel>(live.root()) == nullptr; }), "the panel closes");
+      expect(shownOf<SplitButton>(live.root()) == nullptr);
+    }
+
+    beginTest("the mock backend refuses a split native refuses");
+    {
+      const auto fixtures = Fixtures::load(fixturesDir().getChildFile("scenarios.json"));
+      const auto* unrouted = fixtures.find("main-stereo");
+      const auto* routed = fixtures.find("main-stereo-branch-merge");
+      expect(unrouted != nullptr && routed != nullptr);
+      if (unrouted == nullptr || routed == nullptr) return;
+      MockBackend plain(unrouted->data);
+      expect(!plain.setChainSplit("crossover"), "no branch to split");
+
+      MockBackend backend(routed->data);
+      const auto state = [&] { return ChainState::parse(backend.getChainState(-1)); };
+      expect(!backend.setChainSplit("full"), "already the plain branch");
+      expect(!backend.setChainSplit("bands"), "an unknown mode");
+      expect(backend.setChainSplit("crossover"));
+      expect(state().branch && state().branch->crossover && state().splitBands());
+      expect(state().merge && state().merge->mono, "the bands sum to one signal at the merge");
+      expect(!backend.setChainSplit("crossover"), "already split");
+      expect(backend.clearChainBranch());
+      expect(!state().branch.has_value());
+      expect(!backend.setChainSplit("crossover"), "no branch any more");
+      expect(state().merge && !state().merge->mono, "the merge's bus is stereo again");
+    }
+  }
+};
+SplitTests splitTests;
 
 struct GroupNavigationTests : juce::UnitTest {
   GroupNavigationTests() : juce::UnitTest("Group navigation", "ui") {}
@@ -3363,6 +3618,182 @@ struct BrowseInfoTests : juce::UnitTest {
 };
 BrowseInfoTests browseInfoTests;
 
+struct SceneAccessibilityTests : juce::UnitTest {
+  SceneAccessibilityTests() : juce::UnitTest("Preset scenes", "ui") {}
+  void runTest() override {
+    beginTest("failed tones offer retry instructions, including a dormant right lane");
+    ChainState failed;
+    auto& block = failed.chain.emplace_back();
+    block.isInsert = false;
+    block.loadFailed = true;
+    expect(ChainStore::sceneFailure(failed).contains("Retry load"));
+    block.loadFailed = false;
+    block.modelLoading = true;
+    expect(ChainStore::sceneFailure(failed).contains("loading"));
+    failed.rightLoadFailed = true;
+    expect(ChainStore::sceneFailure(failed).contains("Stereo"));
+
+    beginTest("MIDI targets are triggers for named slots");
+    for (const auto* id : {"sceneA", "sceneB", "sceneC", "sceneD"}) {
+      const auto* target = midi::targetById(id);
+      expect(target != nullptr && target->kind == midi::TargetKind::trigger);
+    }
+
+    LiveScenario live(*this, "chrome-scenes");
+    if (!live.ok) return;
+    live.drive();
+    auto& root = live.root();
+    const auto& chain = root.services().chain;
+    const auto press = [&](const juce::String& name) {
+      auto* button = drive::buttonNamed(root, name);
+      expect(button != nullptr, name);
+      if (button != nullptr) drive::click(root, *button);
+    };
+    beginTest("named rows recall and report the active scene");
+    expectEquals(chain.state().activeScene, 1);
+    press("Recall scene A, Verse");
+    expectEquals(chain.state().activeScene, 0);
+    expect(drive::buttonNamed(root, "Recall scene A, Verse, active") != nullptr);
+
+    beginTest("Enter stores a named scene, replacing and clearing require confirmation");
+    press("Store scene D");
+    auto* field = drive::inputTitled(root, "Scene name");
+    expect(field != nullptr);
+    if (field == nullptr) return;
+    field->setText("Encore", true);
+    LiveScenario::focus(*field);
+    live.key(juce::KeyPress::returnKey);
+    expect(LiveScenario::until([&] { return chain.state().activeScene == 3; }));
+    expectEquals(chain.state().sceneNames[3], juce::String("Encore"));
+    press("Update scene D");
+    press("Cancel scene edit");
+    expectEquals(chain.state().sceneNames[3], juce::String("Encore"));
+    press("Clear scene D");
+    expectEquals(chain.state().sceneNames[3], juce::String("Encore"));
+    press("Clear scene D");
+    expectEquals(chain.state().activeScene, -1);
+    expect(chain.state().sceneNames[3].isEmpty());
+    live.key(juce::KeyPress::escapeKey);
+    expect(LiveScenario::until([&] { return drive::buttonNamed(root, "Store scene D") == nullptr; }));
+  }
+};
+SceneAccessibilityTests sceneAccessibilityTests;
+
+struct LivePerformanceTests : juce::UnitTest {
+  LivePerformanceTests() : juce::UnitTest("Live performance", "ui") {}
+  void runTest() override {
+    LiveScenario live(*this, "live-performance");
+    if (!live.ok) return;
+    auto& root = live.root();
+    auto& services = root.services();
+    const auto press = [&](const juce::String& name) {
+      auto* button = drive::buttonNamed(root, name);
+      expect(button != nullptr && button->isEnabled(), name + " available");
+      if (button != nullptr) drive::click(root, *button);
+    };
+    const auto playing = [&](const juce::String& id) {
+      const auto& active = services.chain.state().preset;
+      return active && active->id == id;
+    };
+
+    beginTest("The account menu opens a locked screen and Escape restores the opener");
+    auto* account = drive::byHelpPrefix(root, "Account:");
+    if (!account) return;
+    LiveScenario::focus(*account);
+    live.key(juce::KeyPress::returnKey);
+    expect(LiveScenario::until([&] { return drive::buttonNamed(root, "Live mode") != nullptr; }));
+    auto* mode = drive::buttonNamed(root, "Live mode");
+    if (!mode) return;
+    LiveScenario::focus(*mode);
+    live.key(juce::KeyPress::returnKey);
+    expect(LiveScenario::until([&] { return root.live() != nullptr; }));
+    if (!root.live()) return;
+    expect(root.live()->isParentOf(LiveScenario::focused()));
+    expect(!account->isShowing());
+    expect(drive::buttonNamed(root, "Delete list") == nullptr);
+    expect(drive::unnamedFocusables(root).isEmpty());
+    expect(live.key(juce::KeyPress::escapeKey));
+    expect(LiveScenario::until([&] { return !root.live() && LiveScenario::focused() == account; }));
+    expect(!live.backend->liveStep);
+
+    beginTest("Footswitch bursts advance from the pending slot and the tuner returns to Live");
+    root.openLive();
+    expect(static_cast<bool>(live.backend->liveStep));
+    if (!live.backend->liveStep) return;
+    live.backend->liveStep(1, 0);
+    live.backend->liveStep(1, 1);
+    expect(LiveScenario::until([&] { return playing("user-1"); }));
+    expectEquals(live.backend->lastLiveScene, 1);
+    // An external reload of the same program invalidates its staged cue
+    // without changing the preset id observed by the setlist.
+    expect(LiveScenario::until([&] { return root.live()->getDescription().contains("Offline ready"); }));
+    live.backend->prepareLivePreset({}, {});
+    press("Next");
+    expect(LiveScenario::until([&] { return playing("factory-1"); }));
+    expectEquals(live.backend->lastLiveScene, -1);
+    press("Previous");
+    expect(LiveScenario::until([&] { return playing("user-1"); }));
+    press("Tuner");
+    expect(root.tunerShown());
+    expect(live.key(juce::KeyPress::escapeKey));
+    expect(!root.tunerShown() && root.live() && root.live()->isShowing());
+
+    beginTest("Create and lock a setlist. Its selection and entries survive closing Live");
+    press("Edit setlists");
+    expect(drive::unnamedFocusables(root).isEmpty());
+    drive::fill(root, "New setlist name", "Sunday night");
+    press("Create");
+    press("Add preset");
+    press("Add preset");
+    press("Check offline");
+    expect(LiveScenario::until([&] { return root.live()->getDescription().contains("All entries available"); }));
+    press("Done");
+    expect(drive::buttonNamed(root, "Remove") == nullptr);
+    press("Exit Live");
+    expect(LiveScenario::until([&] { return root.live() == nullptr; }));
+
+    {
+      // Reopen the same preferences with a smaller library. The first
+      // position must stay a hole, and the next stomp must get past it.
+      auto data = live.scenario->data.clone();
+      data["chain"].getDynamicObject()->removeProperty("preset");
+      data["presets"].getArray()->remove(0);
+      MockBackend offline(data);
+      UiClock clock;
+      ChainStore chain(offline, clock);
+      PresetStore presets(offline, chain);
+      LiveSet set(offline, chain, presets, services.prefs);
+      expectEquals(set.size(), 2);
+      expect(set.append("user-1"));
+      set.move(2, -1);
+      set.step(1);
+      expect(LiveScenario::until([&] { return set.missed(); }));
+      expectEquals(set.current(), -1);
+      set.step(1);
+      expect(LiveScenario::until([&] { return set.current() == 1; }));
+      set.remove(1);
+    }
+
+    LiveSet saved(services.backend, services.chain, services.presets, services.prefs);
+    expectEquals(saved.selected(), 1);
+    expectEquals(saved.size(), 2);
+    expect(saved.create(" sunday NIGHT ").failed());
+    expect(saved.create("   ").failed());
+    expect(saved.append("user-1"));
+    saved.move(2, -1);
+    saved.remove(0);
+    if (saved.size() == 2) {
+      expectEquals(saved.slots().front().id, juce::String("user-1"));
+      expectEquals(saved.slots().back().id, juce::String("factory-1"));
+    }
+    saved.erase();
+    expectEquals(saved.selected(), 0);
+    expectEquals(saved.size(), 3);
+    expectEquals(static_cast<int>(services.presets.presets().size()), 3);
+  }
+};
+LivePerformanceTests livePerformanceTests;
+
 struct PresetAccessibilityTests : juce::UnitTest {
   PresetAccessibilityTests() : juce::UnitTest("Preset accessibility", "ui") {}
   void runTest() override {
@@ -3709,6 +4140,134 @@ struct AudioSettingsAccessibilityTests : juce::UnitTest {
     expect(live.focused() == rate);
     expect(rate->value() == prior);
     rate->onChange = nullptr;
+  }
+};
+
+struct InputProfileTests : juce::UnitTest {
+  InputProfileTests() : juce::UnitTest("Input profiles", "ui") {}
+
+  void runTest() override {
+    LiveScenario live(*this, "settings-plugin");
+    if (!live.ok) return;
+    live.drive();
+    auto& root = live.root();
+    auto& backend = *live.backend;
+    const auto value = [&](const char* id) { return backend.parameter(id)->getValue(); };
+    const auto click = [&](const char* name) {
+      auto* button = drive::buttonNamed(root, name);
+      expect(button != nullptr && button->isEnabled(), name);
+      if (button != nullptr) drive::click(root, *button);
+    };
+    const auto applyVisible = [&] { return drive::buttonNamed(root, "Apply") != nullptr; };
+    const auto done = [&] { return live.until([&] { return backend.inputProbe.isVoid(); }); };
+    const auto baseline = value("inputLevel");
+    const auto dbu = value("inputCalibrationLevel");
+    beginTest("clipped audio has no Apply and cancelling a preview never changes gain");
+    click("Input profiles");
+    click("Measure for 3 seconds");
+    backend.inputProbe = juce::JSON::parse(R"({"clipped":true,"peakDb":0})");
+    expect(done());
+    expect(!applyVisible());
+    click("Measure for 3 seconds");
+    backend.inputProbe = juce::JSON::parse(R"({"peakDb":-18})");
+    expect(done() && applyVisible());
+    click("Cancel setup");
+    expectEquals(value("inputLevel"), baseline);
+    expect(backend.machineDefaults().empty());
+
+    beginTest("interruption leaves the original gain and hides Apply");
+    click("Input profiles");
+    click("Measure for 3 seconds");
+    backend.inputProbe = juce::JSON::parse(R"({"interrupted":true})");
+    expect(done() && !applyVisible());
+    expectEquals(value("inputLevel"), baseline);
+    click("Cancel setup");
+
+    beginTest("a playing estimate changes Input only");
+    click("Input profiles");
+    click("Measure for 3 seconds");
+    backend.inputProbe = juce::JSON::parse(R"({"peakDb":-18})");
+    expect(done());
+    click("Apply");
+    expectWithinAbsoluteError(value("inputLevel"), 0.625f, 0.0001f);
+    expectEquals(value("inputCalibrationLevel"), dbu);
+    expect(backend.machineDefaults().empty());
+
+    beginTest("known full scale validates the complete entry and applies calibration at unity");
+    click("Input profiles");
+    auto* options = dynamic_cast<SelectField*>(drive::find(root, [](juce::Component& c) {
+      return c.getName() == "Input setup or saved profile";
+    }));
+    expect(options != nullptr);
+    if (options == nullptr) return;
+    options->onChange("known");
+    drive::fill(root, "Full scale in dBu", "12+4");
+    click("Preview calibration");
+    expect(!applyVisible());
+    drive::fill(root, "Full scale in dBu", "12,0");
+    click("Preview calibration");
+    expect(applyVisible());
+    drive::fill(root, "Instrument and gain (optional)", "Jazz / Hi-Z minimum");
+    expect(live.until([&] { return drive::buttonNamed(root, "Save and apply") != nullptr; }));
+    click("Save and apply");
+    expectEquals(value("inputLevel"), 0.5f);
+    expectEquals(value("calibrateInput"), 1.0f);
+    expectWithinAbsoluteError(value("inputCalibrationLevel"), 0.6f, 0.0001f);
+    expect(backend.machineDefaults().size() == 2);
+
+    beginTest("a saved profile survives reopening and delete requires confirmation");
+    backend.parameter("inputCalibrationLevel")->setValueNotifyingHost(0.5f);
+    click("Input profiles");
+    expect(options->options().size() == 4);
+    if (options->options().size() != 4) return;
+    expectEquals(options->options().back().label, juce::String("Jazz / Hi-Z minimum"));
+    options->onChange("#0");
+    click("Apply");
+    expectWithinAbsoluteError(value("inputCalibrationLevel"), 0.6f, 0.0001f);
+    click("Input profiles");
+    options->onChange("#0");
+    click("Delete profile");
+    click("Cancel setup");
+    click("Input profiles");
+    expect(options->options().size() == 4);
+    options->onChange("#0");
+    click("Delete profile");
+    click("Confirm deletion");
+    expect(options->options().size() == 3);
+    expectWithinAbsoluteError(value("inputCalibrationLevel"), 0.6f, 0.0001f);
+
+    beginTest("only a verified reference can convert a known analog level into a full-scale profile");
+    options->onChange("tone");
+    drive::fill(root, "Reference tone in dBu", juce::String::charToString(0x2212) + "6");
+    click("Measure for 3 seconds");
+    backend.inputProbe = juce::JSON::parse(R"({"peakDb":-18})");
+    expect(done() && !applyVisible());
+    click("Measure for 3 seconds");
+    backend.inputProbe = juce::JSON::parse(R"({"peakDb":-18,"sineDb":-18})");
+    expect(done() && applyVisible());
+    backend.parameter("inputCalibrationLevel")->setValueNotifyingHost(0.5f);
+    click("Apply");
+    expectWithinAbsoluteError(value("inputCalibrationLevel"), 0.6f, 0.0001f);
+
+    beginTest("deleting a known profile preserves an unrecognized entry");
+    auto& prefs = root.services().prefs;
+    prefs.set("t3k.inputProfiles", R"([{"method":"future","name":"Other input","custom":7}])");
+    click("Input profiles");
+    options->onChange("known");
+    drive::fill(root, "Full scale in dBu", "14");
+    click("Preview calibration");
+    drive::fill(root, "Instrument and gain (optional)", "DI");
+    expect(live.until([&] { return drive::buttonNamed(root, "Save and apply") != nullptr; }));
+    click("Save and apply");
+    click("Input profiles");
+    expect(options->options().size() == 4);
+    if (options->options().size() != 4) return;
+    options->onChange(options->options().back().value);
+    click("Delete profile");
+    click("Confirm deletion");
+    const auto stored = juce::JSON::parse(prefs.get("t3k.inputProfiles"));
+    expectEquals(stored.size(), 1);
+    if (stored.size() == 1) expectEquals(static_cast<int>(stored[0]["custom"]), 7);
   }
 };
 
@@ -5699,6 +6258,7 @@ ChainAccessibilityTests chainAccessibilityTests;
 DialogAccessibilityTests dialogAccessibilityTests;
 FocusPolicyTests focusPolicyTests;
 SettingsKeyboardTests settingsKeyboardTests;
+InputProfileTests inputProfileTests;
 ScrollSurfacesTests scrollSurfacesTests;
 TouchScrollTests touchScrollTests;
 PopoverFollowTests popoverFollowTests;
@@ -5921,6 +6481,318 @@ juce::Component* titled(juce::Component& root, const juce::String& title) {
 
 }  // namespace speech
 
+// The loudness match group (views/MatchGroup) and its deck: hidden until
+// the view setting or a powered trim brings it out; Auto Match's two
+// measurements and every way one can end, each said in the toast; the
+// deck's REF, reference reading and A | B cells; the right-click that
+// still reaches the deck over a dimmed knob; the keyboard's way in and out;
+// and how each control reads to a screen reader. Defined after the speech
+// rules so it can hold its controls to them, and registered ahead of the
+// speech suite so its toasts are among the status messages that one checks.
+struct LoudnessMatchUiTests : juce::UnitTest {
+  LoudnessMatchUiTests() : juce::UnitTest("Loudness match", "ui") {}
+
+  static juce::String text(const char* utf8) { return juce::String::fromUTF8(utf8); }
+
+  static Knob* knob(PluginRoot& root, const juce::String& title) {
+    return dynamic_cast<Knob*>(drive::find(root, [&](juce::Component& c) {
+      return dynamic_cast<Knob*>(&c) != nullptr && c.getTitle() == title && c.isShowing();
+    }));
+  }
+  // The shown control whose hint starts with `prefix`, or nullptr (a miss is
+  // an answer here, not an error).
+  static juce::Component* hinted(juce::Component& scope, const juce::String& prefix) {
+    return drive::find(scope, [&](juce::Component& c) {
+      return c.isShowing() && dynamic_cast<DimGroup*>(&c) == nullptr && c.getHelpText().startsWith(prefix);
+    });
+  }
+  static MatchDeckPanel* deck(PluginRoot& root) {
+    return dynamic_cast<MatchDeckPanel*>(drive::find(root, [](juce::Component& c) {
+      return dynamic_cast<MatchDeckPanel*>(&c) != nullptr && c.isShowing();
+    }));
+  }
+  static bool checked(juce::Component* c) {
+    auto* h = c != nullptr ? c->getAccessibilityHandler() : nullptr;
+    return h != nullptr && h->getCurrentState().isChecked();
+  }
+  static float param(PluginRoot& root, const char* id) {
+    auto* p = root.services().backend.parameter(id);
+    return p != nullptr ? p->getValue() : -1.0f;
+  }
+  static void setParam(PluginRoot& root, const char* id, float value) {
+    if (auto* p = root.services().backend.parameter(id)) p->setValueNotifyingHost(value);
+    LiveScenario::pump(50);
+  }
+  // A secondary press through the peer, as the OS delivers one: the route
+  // that reaches a control's mouse listeners too (a direct mouseDown call
+  // does not).
+  static void rightClick(LiveScenario& live, juce::Component& target) {
+    using Type = juce::MouseInputSource::InputSourceType;
+    const auto pos = live.centre(target);
+    const auto now = juce::Time::currentTimeMillis();
+    live.peer->handleMouseEvent(Type::mouse, pos, juce::ModifierKeys::rightButtonModifier, 0.0f, 0.0f, now);
+    live.peer->handleMouseEvent(Type::mouse, pos, juce::ModifierKeys(), 0.0f, 0.0f, now + 1);
+    LiveScenario::pump(50);
+  }
+  // The measurement's poll runs on a timer: wait for the toast it ends on.
+  bool toastReads(PluginRoot& root, const juce::String& wanted) {
+    const bool reads = LiveScenario::until([&] { return root.services().toast.message() == wanted; });
+    expect(reads, "toast reads \"" + root.services().toast.message() + "\", wanted \"" + wanted + "\"");
+    return reads;
+  }
+  static juce::String readingOf(juce::Component& panel) {
+    auto* reading = drive::find(panel, [](juce::Component& c) { return c.getTitle() == "Reference"; });
+    auto* h = reading != nullptr ? reading->getAccessibilityHandler() : nullptr;
+    auto* value = h != nullptr ? h->getValueInterface() : nullptr;
+    return value != nullptr ? value->getCurrentValueAsString() : juce::String("(no reading)");
+  }
+
+  void logic() {
+    using Kind = AutoMeasure::Kind;
+
+    beginTest("result lines say what was set, and what held a match back");
+    AutoMeasureResult r;
+    r.loudness = -18.44;
+    expectEquals(AutoMeasure::doneMessage(Kind::matchReference, r), text("Reference set \xc2\xb7 -18.4 LUFS"));
+    r = {};
+    r.trimDb = 3.2;
+    expectEquals(AutoMeasure::doneMessage(Kind::matchLevel, r), text("Matched \xc2\xb7 +3.2 dB"));
+    r.trimDb = -6.04;
+    expectEquals(AutoMeasure::doneMessage(Kind::matchLevel, r), text("Matched \xc2\xb7 -6.0 dB"));
+    r.trimDb = 3.2;
+    r.shortDb = 1.5;
+    expectEquals(AutoMeasure::doneMessage(Kind::matchLevel, r),
+                 text("Limited \xc2\xb7 +3.2 dB \xc2\xb7 1.5 dB under reference"));
+    r.trimDb = -24.0;
+    r.shortDb = -2.0;
+    expectEquals(AutoMeasure::doneMessage(Kind::matchLevel, r),
+                 text("Limited \xc2\xb7 -24.0 dB \xc2\xb7 2.0 dB over reference"));
+    r.clips = true;
+    expectEquals(AutoMeasure::doneMessage(Kind::matchLevel, r),
+                 text("Limited \xc2\xb7 -24.0 dB \xc2\xb7 2.0 dB over reference \xc2\xb7 clipping"));
+    r = {};
+    r.loudness = -0.2;
+    r.clips = true;
+    expectEquals(AutoMeasure::doneMessage(Kind::matchReference, r),
+                 text("Reference set \xc2\xb7 -0.2 LUFS \xc2\xb7 clipping"));
+
+    beginTest("the reference reads in LUFS, or as not set");
+    expectEquals(MatchDeckPanel::referenceText(std::nullopt), juce::String("Not set"));
+    expectEquals(MatchDeckPanel::referenceText(-18.44), juce::String("-18.4 LUFS"));
+
+    beginTest("the chain state carries the reference and the compare slot");
+    {
+      const auto bare = ChainState::parse(juce::JSON::parse(R"({"revision":1,"chain":[]})"));
+      expect(!bare.matchReference.has_value());
+      expectEquals(bare.compareSlot, 0);
+      const auto set = ChainState::parse(
+          juce::JSON::parse(R"({"revision":2,"chain":[],"matchReference":-18.4,"compareSlot":"b"})"));
+      expect(set.matchReference.has_value() && std::abs(*set.matchReference + 18.4) < 1e-9);
+      expectEquals(set.compareSlot, 1);
+    }
+
+    beginTest("a poll says when the rig moved, and when the result still clips");
+    {
+      const auto moved = AutoMeasureResult::parse(juce::JSON::parse(R"({"state":"changed","kind":"match"})"));
+      expect(moved.state == AutoMeasureResult::State::changed);
+      const auto hot = AutoMeasureResult::parse(
+          juce::JSON::parse(R"({"state":"done","kind":"match","trimDb":-24,"shortDb":-2,"clips":true})"));
+      expect(hot.state == AutoMeasureResult::State::done && hot.clips);
+      expect(hot.trimDb.has_value() && hot.shortDb.has_value() && *hot.shortDb < 0);
+    }
+
+    beginTest("the trim and its power are MIDI mappable");
+    {
+      const auto* power = midi::targetById("matchEnabled");
+      const auto* trim = midi::targetById("matchTrim");
+      expect(power != nullptr && power->kind == midi::TargetKind::toggle);
+      expect(trim != nullptr && trim->kind == midi::TargetKind::continuous);
+    }
+  }
+
+  void runTest() override {
+    logic();
+
+    LiveScenario live(*this, "main-mono");
+    if (!live.ok) return;
+    auto& root = live.root();
+    auto& services = root.services();
+    auto& backend = *live.backend;
+    const auto centreX = [&](juce::Component& c) { return root.getLocalArea(&c, c.getLocalBounds()).getCentreX(); };
+
+    beginTest("the group is hidden until it is asked for");
+    expect(knob(root, "Match") == nullptr);
+    expect(hinted(root, "Auto Match:") == nullptr);
+
+    beginTest("the view setting brings it out between the image slot and the output");
+    services.prefs.setBool(UiPrefs::kShowMatchControl, true);
+    LiveScenario::pump(50);
+    auto* match = knob(root, "Match");
+    {
+      auto* output = knob(root, "Output");
+      auto* treble = knob(root, "Treble");
+      expect(match != nullptr && output != nullptr && treble != nullptr);
+      if (match == nullptr || output == nullptr || treble == nullptr) return;
+      expect(centreX(*treble) < centreX(*match) && centreX(*match) < centreX(*output),
+             "the trim sits ahead of the output it trims");
+      auto* group = a11y::enclosingGroup(match, &root);
+      expect(group != nullptr && group->getTitle() == "Loudness match");
+    }
+
+    beginTest("off again hides it, unless the trim is in the signal");
+    services.prefs.setBool(UiPrefs::kShowMatchControl, false);
+    LiveScenario::pump(50);
+    expect(knob(root, "Match") == nullptr);
+    setParam(root, "matchEnabled", 1.0f);
+    expect(knob(root, "Match") != nullptr, "a powered match shows regardless of the view setting");
+    setParam(root, "matchEnabled", 0.0f);
+    expect(knob(root, "Match") == nullptr, "switching it off lets the setting hide it again");
+    services.prefs.setBool(UiPrefs::kShowMatchControl, true);
+    LiveScenario::pump(50);
+
+    auto* autoButton = dynamic_cast<Clickable*>(hinted(root, "Auto Match:"));
+    auto* power = dynamic_cast<Clickable*>(hinted(root, "Match Power:"));
+    match = knob(root, "Match");
+    expect(autoButton != nullptr && power != nullptr && match != nullptr);
+    if (autoButton == nullptr || power == nullptr || match == nullptr) return;
+
+    beginTest("with no reference, Auto Match takes this tone as the reference");
+    expect(!services.chain.state().matchReference.has_value());
+    expect(!checked(autoButton));
+    drive::click(root, *autoButton);
+    expect(services.matchReference.listening() && !services.matchLevel.listening());
+    expectEquals(services.toast.message(), juce::String("Listening"));
+    expect(checked(autoButton), "armed while it listens");
+    backend.finishMatchMeasure(-18.4);
+    toastReads(root, text("Reference set \xc2\xb7 -18.4 LUFS"));
+    expect(!checked(autoButton));
+    expect(LiveScenario::until([&] { return services.chain.state().matchReference.has_value(); }));
+    expectWithinAbsoluteError(services.chain.state().matchReference.value_or(0.0), -18.4, 1e-9);
+    expectWithinAbsoluteError(param(root, "matchEnabled"), 0.0f, 1e-6f);
+
+    beginTest("with one, it levels the tone and switches the stage on");
+    drive::click(root, *autoButton);
+    expect(services.matchLevel.listening() && !services.matchReference.listening());
+    backend.finishMatchMeasure(3.2);
+    toastReads(root, text("Matched \xc2\xb7 +3.2 dB"));
+    expectWithinAbsoluteError(param(root, "matchEnabled"), 1.0f, 1e-6f);
+    expectWithinAbsoluteError(param(root, "matchTrim"), static_cast<float>((3.2 + 24.0) / 48.0), 1e-4f);
+    expect(LiveScenario::until([&] { return std::abs(match->value() - param(root, "matchTrim")) < 1e-4f; }),
+           "the knob follows the trim a match set");
+    expect(checked(power), "the power button reads on");
+
+    beginTest("a match held back by headroom says how far, and a hot one that it clips");
+    drive::click(root, *autoButton);
+    backend.finishMatchMeasure(3.2, 1.5);
+    toastReads(root, text("Limited \xc2\xb7 +3.2 dB \xc2\xb7 1.5 dB under reference"));
+    drive::click(root, *autoButton);
+    backend.finishMatchMeasure(-24.0, 0.0, /*clips=*/true);
+    toastReads(root, text("Matched \xc2\xb7 -24.0 dB \xc2\xb7 clipping"));
+
+    beginTest("why nothing was set is always said");
+    drive::click(root, *autoButton);
+    backend.timeOutMatchMeasure();
+    toastReads(root, "No playing heard");
+    drive::click(root, *autoButton);
+    backend.disturbMatchMeasure();
+    toastReads(root, "Changed while listening");
+    expect(!services.matchLevel.listening() && !checked(autoButton));
+    backend.setMatchReady(false);
+    drive::click(root, *autoButton);
+    expect(!services.matchLevel.listening() && !services.matchReference.listening());
+    expectEquals(services.toast.message(), juce::String("Not ready to listen yet"));
+    backend.setMatchReady(true);
+
+    beginTest("a second press cancels");
+    drive::click(root, *autoButton);
+    expect(services.matchLevel.listening() && checked(autoButton));
+    drive::click(root, *autoButton);
+    expect(!services.matchLevel.listening() && !checked(autoButton));
+    expect(services.toast.message().isEmpty());
+
+    beginTest("right-click on the knob opens the deck: REF, the reference, A | B");
+    rightClick(live, *match);
+    expect(LiveScenario::until([&] { return deck(root) != nullptr; }), "the deck opens");
+    auto* panel = deck(root);
+    if (panel == nullptr) return;
+    auto* ref = dynamic_cast<ChromeTextButton*>(hinted(*panel, "REF:"));
+    auto* a = dynamic_cast<Clickable*>(drive::buttonNamed(*panel, "A"));
+    auto* b = dynamic_cast<Clickable*>(drive::buttonNamed(*panel, "B"));
+    expect(ref != nullptr && a != nullptr && b != nullptr);
+    if (ref == nullptr || a == nullptr || b == nullptr) return;
+    expect(!ref->isArmed());
+    expectEquals(readingOf(*panel), juce::String("-18.4 LUFS"));
+    expect(checked(a) && !checked(b), "rig A is the one playing");
+
+    beginTest("REF takes the tone playing as the reference, one measurement at a time");
+    drive::click(root, *autoButton);
+    expect(services.matchLevel.listening());
+    drive::click(root, *ref);
+    expect(services.matchReference.listening() && !services.matchLevel.listening(),
+           "arming one stands the other down");
+    expect(ref->isArmed() && checked(ref));
+    backend.finishMatchMeasure(-12.0);
+    toastReads(root, text("Reference set \xc2\xb7 -12.0 LUFS"));
+    expect(!ref->isArmed());
+    expect(LiveScenario::until([&] { return readingOf(*panel) == "-12.0 LUFS"; }), "the reading follows");
+
+    beginTest("A | B: the cell showing is the rig playing, and only the other flips");
+    drive::click(root, *b);
+    expectEquals(backend.compareToggles(), 1);
+    expect(LiveScenario::until([&] { return checked(b) && !checked(a); }));
+    expectEquals(backend.getChainState(-1)["compareSlot"].toString(), juce::String("b"));
+    drive::click(root, *b);
+    expectEquals(backend.compareToggles(), 1, "the cell already showing does nothing");
+    drive::click(root, *a);
+    expectEquals(backend.compareToggles(), 2);
+    expect(LiveScenario::until([&] { return checked(a) && !checked(b); }));
+
+    beginTest("every control reads clearly to a screen reader");
+    for (juce::Component* c : std::initializer_list<juce::Component*>{autoButton, match, power, ref, a, b}) {
+      const auto stop = speech::describe(*c);
+      const auto issues = speech::problems(stop);
+      expect(issues.isEmpty(), "\"" + stop.line() + "\" " + issues.joinIntoString("; "));
+    }
+    expectEquals(speech::describe(*autoButton).name, juce::String("Auto Match"));
+    expectEquals(speech::describe(*power).name, juce::String("Match Power"));
+    expectEquals(speech::describe(*ref).name, juce::String("Set reference"));
+    expectEquals(speech::describe(*a).name, juce::String("Rig A"));
+    expectEquals(speech::describe(*b).name, juce::String("Rig B"));
+
+    beginTest("the deck still opens from the knob while the trim is off and dimmed");
+    panel->close();
+    LiveScenario::pump(50);
+    expect(deck(root) == nullptr);
+    setParam(root, "matchEnabled", 0.0f);
+    expect(knob(root, "Match") != nullptr, "the view setting keeps the group out");
+    rightClick(live, *match);
+    expect(LiveScenario::until([&] { return deck(root) != nullptr; }),
+           "the dimmed knob's right-click reaches the deck");
+    rightClick(live, *match);
+    expect(LiveScenario::until([&] { return deck(root) == nullptr; }), "and closes it again");
+    setParam(root, "matchEnabled", 1.0f);
+
+    beginTest("Shift+F10 opens the deck from the keyboard; Tab walks REF, A, B; Escape hands focus back");
+    for (juce::Component* opener : std::initializer_list<juce::Component*>{power, autoButton, match}) {
+      LiveScenario::focus(*opener);
+      expect(live.key(juce::KeyPress::F10Key, juce::ModifierKeys::shiftModifier));
+      expect(dynamic_cast<MatchDeckPanel*>(LiveScenario::focused()) != nullptr, "the deck takes focus");
+      juce::StringArray walked;
+      for (int i = 0; i < 3; ++i) {
+        expect(live.key(juce::KeyPress::tabKey));
+        LiveScenario::pump(20);
+        if (auto* f = LiveScenario::focused()) walked.add(speech::describe(*f).name);
+      }
+      expectEquals(walked.joinIntoString(", "), juce::String("Set reference, Rig A, Rig B"));
+      expect(live.key(juce::KeyPress::escapeKey));
+      expect(opener->hasKeyboardFocus(false), "focus is back on the control that opened it");
+      expect(deck(root) == nullptr);
+    }
+    juce::Component::unfocusAllComponents();
+    LiveScenario::pump(30);
+  }
+};
+
 struct SpeechTests : juce::UnitTest {
   SpeechTests() : juce::UnitTest("Speech", "ui") {}
 
@@ -5952,6 +6824,8 @@ struct SpeechTests : juce::UnitTest {
     auditScreen("main-detail-eq-sliders");
     auditScreen("main-detail-info");
     auditScreen("main-tuner-idle");
+    auditScreen("live-performance");
+    auditScreen("live-setlists");
     auditScreen("browser-search");
     auditScreen("browser-signed-out");
     auditScreen("settings-plugin");  // its drive opens Settings from the account menu
@@ -6597,6 +7471,7 @@ struct KeyboardPathsTests : juce::UnitTest {
 };
 
 // Last, so the speech checks see every status message the suites above spoke.
+LoudnessMatchUiTests loudnessMatchUiTests;
 AccessibilitySettingsTests accessibilitySettingsTests;
 ToggleClickTests toggleClickTests;
 KeyboardPathsTests keyboardPathsTests;

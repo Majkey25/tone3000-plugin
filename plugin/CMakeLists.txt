@@ -382,6 +382,8 @@ target_sources(${PROJECT_NAME}
         src/AutoOffset.cpp
         include/LegacyParamIds.h
         src/LegacyParamIds.cpp
+        include/LoudnessMatch.h
+        src/LoudnessMatch.cpp
         include/PresetFile.h
         src/PresetFile.cpp
         include/PresetManager.h
@@ -393,7 +395,11 @@ target_sources(${PROJECT_NAME}
         src/MidiMapper.cpp
         src/ProcessorChain.cpp
         src/ProcessorHistory.cpp
+        src/ProcessorMatch.cpp
         src/ProcessorPresets.cpp
+        src/ProcessorScenes.cpp
+        include/RetrospectiveRecorder.h
+        src/RetrospectiveRecorder.cpp
         src/ProcessorState.cpp
         src/ProcessorModelLoader.cpp
         include/ChainDomain.h

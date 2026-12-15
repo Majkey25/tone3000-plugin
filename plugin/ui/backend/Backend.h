@@ -41,6 +41,9 @@ public:
   virtual bool undoChain() = 0;
   virtual bool redoChain() = 0;
   virtual bool resetToDefault() = 0;
+  virtual bool storeScene(int index, const juce::String& name) = 0;
+  virtual bool recallScene(int index) = 0;
+  virtual bool clearScene(int index) = 0;
 
   // Chain mutations
   // Returns the new block id, "" on failure.
@@ -71,6 +74,8 @@ public:
   virtual bool clearChainBranch() = 0;
   virtual bool setChainMerge(const juce::String& side, const std::string& afterBlockId) = 0;
   virtual bool clearChainMerge() = 0;
+  // The branch's split, "full" or "crossover" (see Processor.h, setChainSplit).
+  virtual bool setChainSplit(const juce::String& mode) = 0;
   virtual void setStereoMode(bool enabled) = 0;
   virtual void setInputMode(const juce::String& mode) = 0;
   // Spread before the chain (true) or after it (see Processor.h, setSpreadPre).
@@ -99,9 +104,23 @@ public:
   virtual juce::var getPresetList() = 0;
   virtual juce::var savePreset(const juce::String& name) = 0;
   virtual bool loadPreset(const juce::String& presetId) = 0;
+  // Performance view. A new preparation supersedes the last, including
+  // its callback. An empty id releases the slot on close.
+  virtual void prepareLivePreset(const juce::String& id, std::function<void(juce::Result)> done) = 0;
+  virtual bool playLivePreset(const juce::String& id, int scene) = 0;
+  virtual void setLiveStep(std::function<void(int, int)> step) = 0;
   virtual bool renamePreset(const juce::String& presetId, const juce::String& newName) = 0;
   virtual bool deletePreset(const juce::String& presetId) = 0;
   virtual bool movePreset(const juce::String& presetId, int delta) = 0;
+
+  // Session-only capture. A negative duration means capture is off.
+  // Freeze returns a detached writer that can run off the message thread
+  // and be retried after cancellation, without retaining the processor.
+  using TakeWriter = std::function<juce::Result(const juce::File&)>;
+  virtual juce::Result startRecording(int seconds) = 0;
+  virtual int recordingMilliseconds() const = 0;
+  virtual void clearRecording() = 0;
+  virtual TakeWriter freezeRecording() = 0;
 
   // Completion runs on the message thread. File work runs in the background.
   using PresetTransferDone = std::function<void(juce::Result)>;
@@ -141,6 +160,11 @@ public:
 
   // Meters / tuner / auto-measure
   virtual juce::var getMeterLevels() = 0;
+  virtual void startInputProbe(bool reference) = 0;
+  virtual void cancelInputProbe() = 0;
+  // Void while listening. A completed take has a peak in dBFS and, only
+  // for a valid 1 kHz reference, a sine level in dBFS.
+  virtual juce::var pollInputProbe() = 0;
   virtual void setTunerEnabled(bool enabled) = 0;
   virtual void setTunerMuted(bool muted) = 0;
   virtual juce::var getTunerReading() = 0;
@@ -150,6 +174,14 @@ public:
   virtual void startAutoOffset() = 0;
   virtual void cancelAutoOffset() = 0;
   virtual juce::var pollAutoOffset() = 0;
+  // Loudness match (see Processor.h, startMatchMeasure): one measurement of
+  // real playing, either taking the tone as the reference or levelling it
+  // to the reference. A match with no reference is refused (false).
+  virtual bool startMatchMeasure(bool reference) = 0;
+  virtual void cancelMatchMeasure() = 0;
+  virtual juce::var pollMatchMeasure() = 0;
+  // A/B compare: flip to the other rig (see Processor.h, toggleCompareSlot).
+  virtual void toggleCompareSlot() = 0;
 
   // Misc
   virtual juce::String pluginVersion() = 0;

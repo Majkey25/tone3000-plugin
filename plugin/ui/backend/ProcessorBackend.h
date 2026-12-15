@@ -26,6 +26,9 @@ public:
   bool undoChain() override;
   bool redoChain() override;
   bool resetToDefault() override;
+  bool storeScene(int index, const juce::String& name) override;
+  bool recallScene(int index) override;
+  bool clearScene(int index) override;
 
   std::string loadTone(const juce::String& toneJson, const std::string& targetInsertId) override;
   juce::var loadLocalTonePath(const juce::File& source, const std::string& targetInsertId) override;
@@ -50,6 +53,7 @@ public:
   bool clearChainBranch() override;
   bool setChainMerge(const juce::String& side, const std::string& afterBlockId) override;
   bool clearChainMerge() override;
+  bool setChainSplit(const juce::String& mode) override;
   void setStereoMode(bool enabled) override;
   void setInputMode(const juce::String& mode) override;
   void setSpreadPre(bool pre) override;
@@ -71,9 +75,16 @@ public:
   juce::var getPresetList() override;
   juce::var savePreset(const juce::String& name) override;
   bool loadPreset(const juce::String& presetId) override;
+  void prepareLivePreset(const juce::String& id, std::function<void(juce::Result)> done) override;
+  bool playLivePreset(const juce::String& id, int scene) override;
+  void setLiveStep(std::function<void(int, int)> step) override;
   bool renamePreset(const juce::String& presetId, const juce::String& newName) override;
   bool deletePreset(const juce::String& presetId) override;
   bool movePreset(const juce::String& presetId, int delta) override;
+  juce::Result startRecording(int seconds) override;
+  int recordingMilliseconds() const override;
+  void clearRecording() override;
+  TakeWriter freezeRecording() override;
 
   void exportPresetBackup(const juce::File& file, PresetTransferDone done) override;
   void importPresets(const juce::Array<juce::URL>& urls, PresetTransferDone done) override;
@@ -103,6 +114,9 @@ public:
   bool setMidiCcMapping(const juce::String& targetId, int cc) override;
 
   juce::var getMeterLevels() override;
+  void startInputProbe(bool reference) override;
+  void cancelInputProbe() override;
+  juce::var pollInputProbe() override;
   void setTunerEnabled(bool enabled) override;
   void setTunerMuted(bool muted) override;
   juce::var getTunerReading() override;
@@ -112,6 +126,10 @@ public:
   void startAutoOffset() override;
   void cancelAutoOffset() override;
   juce::var pollAutoOffset() override;
+  bool startMatchMeasure(bool reference) override;
+  void cancelMatchMeasure() override;
+  juce::var pollMatchMeasure() override;
+  void toggleCompareSlot() override;
 
   juce::String pluginVersion() override;
   juce::String uniqueDeviceId() override;

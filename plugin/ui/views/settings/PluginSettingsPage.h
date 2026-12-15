@@ -1,6 +1,7 @@
 // Plugin Settings (Settings.tsx pluginTab): one scrollable page of options
-// that work in every build: Show Info Bar, Show Gate / Show Pitch Shift
-// (which of the two the faceplate shows), NAM A2 size default, the per-block
+// that work in every build: Show Info Bar, Show Gate / Show Pitch Shift /
+// Show Loudness Match (which of them the faceplate shows), NAM A2 size
+// default, the per-block
 // size / normalization controls, calibration (with its dBu field),
 // oversampling (with its rate), multi-core, MIDI Mapping, Presets (export /
 // import the user presets, open their folder), diagnostics, the signed-in
@@ -10,6 +11,7 @@
 #include <memory>
 
 #include "AccountSection.h"
+#include "InputProfiles.h"
 #include "MidiMapSection.h"
 #include "core/DelayedCall.h"
 #include "services/ParamBinding.h"
@@ -56,9 +58,9 @@ private:
   FormGroup display_{"Display"}, models_{"NAM models"}, processing_{"Audio processing"};
 
   ToggleRow infoBar_;
-  // View-only toggles for the faceplate's gate / pitch groups; the
-  // Faceplate shows a powered effect regardless.
-  ToggleRow showGate_, showPitch_;
+  // View-only toggles for the faceplate's gate / pitch / loudness match
+  // groups; the Faceplate shows a powered one regardless.
+  ToggleRow showGate_, showPitch_, showMatch_;
   FieldRow namSize_;
   RadioOption lite_, full_;
   ToggleRow blockSize_;
@@ -72,6 +74,7 @@ private:
   Paragraph calibrationHelp_;
   TipRow calibrationTip_;
   Paragraph calibrationHandoff_;
+  InputProfiles inputProfiles_;
   ToggleRow oversampling_;
   FormLabel rateLabel_;
   SelectField osRate_{"Oversampling rate"};

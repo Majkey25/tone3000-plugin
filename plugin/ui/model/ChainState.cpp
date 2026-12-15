@@ -23,14 +23,15 @@ ChainSide chainSideFromString(const juce::String& s) {
     if (s == toString(side)) return side;
   return ChainSide::left;
 }
-juce::String laneName(ChainSide side, bool stereo) {
+juce::String laneName(ChainSide side, bool stereo, bool bands) {
   switch (side) {
     case ChainSide::head: return "Shared chain before the branch";
     case ChainSide::tail: return "Shared chain after the merge";
-    case ChainSide::right: return "Right chain";
+    case ChainSide::right: return bands ? "Right chain, high band" : "Right chain";
     case ChainSide::left: break;
   }
-  return stereo ? "Left chain" : "Chain";
+  if (!stereo) return "Chain";
+  return bands ? "Left chain, low band" : "Left chain";
 }
 
 juce::String toString(InputMode mode) {
@@ -191,6 +192,14 @@ ChainState ChainState::parse(const juce::var& v) {
   s.auditionBlockId = str(v, "auditionBlockId").toStdString();
   if (v["preset"].isObject())
     s.preset = ActivePreset{str(v["preset"], "id"), str(v["preset"], "name")};
+  if (const auto* names = v["sceneNames"].getArray()) {
+    for (size_t i = 0; i < s.sceneNames.size() && i < static_cast<size_t>(names->size()); ++i)
+      s.sceneNames[i] = (*names)[static_cast<int>(i)].toString();
+    const auto index = static_cast<size_t>(integer(v, "activeScene", -1));
+    if (index < s.sceneNames.size() && s.sceneNames[index].isNotEmpty())
+      s.activeScene = static_cast<int>(index);
+  }
+  s.rightLoadFailed = boolean(v, "rightLoadFailed");
   s.stereoEnabled = boolean(v, "stereoEnabled");
   s.activeSide = chainSideFromString(str(v, "activeSide", "left"));
   s.stereoInput = boolean(v, "stereoInput");
@@ -200,6 +209,8 @@ ChainState ChainState::parse(const juce::var& v) {
   s.dualMonoActive = boolean(v, "dualMonoActive");
   s.spreadPre = boolean(v, "spreadPre");
   s.stereoIrActive = boolean(v, "stereoIrActive");
+  s.matchReference = optNum(v, "matchReference");
+  s.compareSlot = str(v, "compareSlot", "a") == "b" ? 1 : 0;
   s.namSlimSizeDefault = num(v, "namSlimSizeDefault", 0);
   s.multiCore = boolean(v, "multiCore", true);
   s.sampleRate = num(v, "sampleRate", 48000);
@@ -207,7 +218,7 @@ ChainState ChainState::parse(const juce::var& v) {
   if (v["chainRight"].isArray())
     s.chainRight = list<ChainItem>(v, "chainRight", parseItem);
   if (v["branch"].isObject()) {
-    s.branch = ChainBranch{};
+    s.branch = ChainBranch{str(v["branch"], "split", "full") == "crossover"};
     s.chainHead = list<ChainItem>(v, "chainHead", parseItem);
   }
   if (v["merge"].isObject()) {
@@ -309,10 +320,15 @@ AutoMeasureResult AutoMeasureResult::parse(const juce::var& v) {
   a.state = state == "listening" ? State::listening
             : state == "done"    ? State::done
             : state == "timeout" ? State::timeout
+            : state == "changed" ? State::changed
                                  : State::idle;
   a.matchedDb = optNum(v, "matchedDb");
   a.matchedMs = optNum(v, "matchedMs");
   a.polarityFlipped = boolean(v, "polarityFlipped", false);
+  a.loudness = optNum(v, "loudness");
+  a.trimDb = optNum(v, "trimDb");
+  a.shortDb = optNum(v, "shortDb");
+  a.clips = boolean(v, "clips", false);
   a.progress = num(v, "progress", 0);
   return a;
 }

@@ -105,6 +105,7 @@ TONE3000Processor::TONE3000Processor()
   // chain edit paths.
   midiMapper.onProgramChange = [this](int program) { loadPresetAtIndex(program); };
   midiMapper.onPresetStep = [this](int delta) { stepPreset(delta); };
+  midiMapper.onSceneRecall = [this](int index) { requestMidiScene(index); };
   midiMapper.onBlockPowerToggle = [this](int index, bool right) {
     toggleBlockPower(index, right);
   };
@@ -176,6 +177,10 @@ void TONE3000Processor::resolveParamRefs() {
   paramRefs.pitchTonality = get("pitchTonality");
   paramRefs.pitchWindow = get("pitchWindow");
   paramRefs.pitchMix = get("pitchMix");
+  paramRefs.splitFrequency = get("splitFrequency");
+  paramRefs.splitSlope = get("splitSlope");
+  paramRefs.matchEnabled = get("matchEnabled");
+  paramRefs.matchTrim = get("matchTrim");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout TONE3000Processor::createParameterLayout() {
@@ -382,6 +387,42 @@ juce::AudioProcessorValueTreeState::ParameterLayout TONE3000Processor::createPar
   // pure shift, the default), so the dry signal can be mixed back in.
   layout.add(normParam("pitchMix", 44, 1.0f));
 
+  // Frequency split of a branched rig (setChainSplit; SplitCrossover.h):
+  // where the Linkwitz-Riley crossover parts the lows (Left chain) from the
+  // highs (Right chain), and its slope. Real units on a log map, like the
+  // gate release, so hosts and preset files read Hz. Automatable: the
+  // frequency glides and a slope change crossfades on the audio thread. In
+  // effect only while the branch's split is the crossover; the mode itself
+  // is chain routing, not a parameter.
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      juce::ParameterID{"splitFrequency", 45}, "splitFrequency",
+      juce::NormalisableRange<float>(
+          SplitCrossover::kMinHz, SplitCrossover::kMaxHz,
+          [](float start, float end, float norm) { return start * std::pow(end / start, norm); },
+          // Out-of-range input (an imported preset's 0, a negative, a NaN,
+          // a value past the top) lands on the nearest end: never a NaN
+          // from the log, never a proportion outside 0..1.
+          [](float start, float end, float hz) {
+            return hz > start ? std::log(std::min(hz, end) / start) / std::log(end / start) : 0.0f;
+          }),
+      SplitCrossover::kDefaultHz, wholeUnitText("Hz")));
+  layout.add(std::make_unique<juce::AudioParameterChoice>(
+      juce::ParameterID{"splitSlope", 46}, "splitSlope",
+      juce::StringArray{"12 dB/oct", "24 dB/oct", "48 dB/oct"},
+      static_cast<int>(SplitCrossover::kDefaultSlope)));
+
+  // Loudness match (LoudnessMatch.h; plugin/docs/loudness-match.md): the
+  // output stage's measured level trim. Off by default, so a state or a
+  // preset saved before it existed plays exactly as it did. The trim is in
+  // dB, like the gate threshold, so hosts and preset files read the gain
+  // itself. Match sets it from a measurement; it stays a plain parameter
+  // the player can nudge by hand or automate.
+  layout.add(std::make_unique<juce::AudioParameterBool>(
+      juce::ParameterID{"matchEnabled", 47}, "matchEnabled", false));
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      juce::ParameterID{"matchTrim", 48}, "matchTrim", -LoudnessMatch::kTrimRangeDb,
+      LoudnessMatch::kTrimRangeDb, 0.0f));
+
   return layout;
 }
 
@@ -433,6 +474,8 @@ void TONE3000Processor::handleAsyncUpdate() {
   }
   if (staged != nullptr && staged->generation == presetStageGeneration.load())
     applyPreset(staged->presetId, staged->preset, staged.get());
+  deliverLivePreset();
+  dispatchMidiScene();
   // `staged` dies here, outside chainMutex, with the outgoing engines it
   // took over: engine teardown is too heavy to run under the lock.
 }
@@ -558,6 +601,7 @@ TONE3000Processor::~TONE3000Processor() {
   // Stage jobs read the processor and re-arm the async update cancelled
   // below, so they stop first.
   supersedeStagedPreset();
+  prepareLivePreset({}, {});
   presetStagePool.removeAllJobs(true, 10000);
   cancelPendingUpdate();
   {
@@ -884,10 +928,17 @@ static float clampBelowNyquist(double sampleRate, float frequency) {
 // PREPARATIONS BEFORE RT THREAD
 // #############################
 void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+  sceneRampLength = juce::jmax(1, juce::roundToInt(sampleRate * 0.001));
+  sceneInputGain.reset(sceneRampLength);
+  sceneRampLeft = 0;
+  sceneLast = {};
+  renderedSceneGeneration = sceneParameterGeneration.load();
+  recorder.prepare(sampleRate);
   hostSampleRate = sampleRate;
   maxBlockSize = samplesPerBlock;
 
   tuner.prepare(sampleRate);
+  inputProbe.prepare(sampleRate);
 
   // CPU readout: proportion of the callback budget spent in processBlock.
   loadMeasurer.reset(sampleRate, samplesPerBlock);
@@ -951,6 +1002,7 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   // domain block size depends on the host rate/block size).
   {
     juce::ScopedLock lock(chainMutex);
+    sceneTransitionPending = false;
     chainOversampleFactor.store(resolvedOversampleFactor());
     chainOversampler.prepare(chainOversampleFactor.load(), juce::jmax(1, chainBaseBlockSize()));
     DBG("Chain oversampling ×" << chainOversampleFactor.load() << " (chain rate: "
@@ -1005,7 +1057,12 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   // a re-prepare while muted (rate / buffer change, device switch) doesn't
   // blast the output for the glide down.
   outputGainSmoother.reset(sampleRate, 0.02);
-  outputGainSmoother.setCurrentAndTargetValue(tunerMuteActive() ? 0.0f : mainStageGain(cacheOutputLevel));
+  outputGainSmoother.setCurrentAndTargetValue(
+      tunerMuteActive() ? 0.0f : mainStageGain(cacheOutputLevel) * cacheMatchGain);
+
+  // Loudness match: the meter's filters and window at the host rate. (Its
+  // trim is part of the output gain primed above.)
+  loudnessMatch.prepare(sampleRate);
 
   // Post-chain image matrix (balance × pan, or the mono fold): 20 ms ramps,
   // primed from the current parameters and rig so a restored session doesn't
@@ -1016,7 +1073,7 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     bool merged = false;
     {
       juce::ScopedLock lock(chainMutex);
-      merged = chainMerge.active;
+      merged = chainsMixed();
     }
     const bool stereoRig = stereoOutputDetected.load();
     const auto g = imageStageGains(resolveBusImage(stereoEnabled.load(), merged, dualMonoEngaged(),
@@ -1063,6 +1120,8 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 // RELEASE RESOURCES
 // #################
 void TONE3000Processor::releaseResources() {
+  inputProbe.cancel();
+  recorder.suspend();
   juce::Logger::writeToLog("[Processor] releaseResources() called");
 
   // The worker pool only lives while the host is running audio callbacks
@@ -1109,13 +1168,16 @@ void TONE3000Processor::updateEqCoefficients() {
   const float midDb = 3.0f * (cacheMidTone - 5.0f);
   const float trebleDb = 2.0f * (cacheTrebleTone - 5.0f);
 
-  *bassFilter.state = *juce::dsp::IIR::Coefficients<float>::makeLowShelf(
+  // Stack arrays update the existing fixed-order filters in place. A
+  // scene can change all three bands together in one render callback.
+  using Coeffs = juce::dsp::IIR::ArrayCoefficients<float>;
+  *bassFilter.state = Coeffs::makeLowShelf(
       rate, clampBelowNyquist(rate, 150.0f), 0.707f,
       juce::Decibels::decibelsToGain(bassDb));
-  *midFilter.state = *juce::dsp::IIR::Coefficients<float>::makePeakFilter(
+  *midFilter.state = Coeffs::makePeakFilter(
       rate, clampBelowNyquist(rate, 425.0f), midDb < 0.0f ? 1.5f : 0.7f,
       juce::Decibels::decibelsToGain(midDb));
-  *trebleFilter.state = *juce::dsp::IIR::Coefficients<float>::makeHighShelf(
+  *trebleFilter.state = Coeffs::makeHighShelf(
       rate, clampBelowNyquist(rate, 1800.0f), 0.707f,
       juce::Decibels::decibelsToGain(trebleDb));
 }
@@ -1216,6 +1278,22 @@ void TONE3000Processor::updateCachedParameters() {
   cachePitch.window =
       PitchShift::windowFromIndex(static_cast<int>(std::lround(paramRefs.pitchWindow->load())));
   cachePitch.mix = paramRefs.pitchMix->load();
+
+  // Frequency split: Hz as stored; the slope's choice index, rounded onto
+  // its step like the pitch window.
+  cacheSplitFrequency = paramRefs.splitFrequency->load();
+  cacheSplitSlope =
+      SplitCrossover::slopeFromIndex(static_cast<int>(std::lround(paramRefs.splitSlope->load())));
+
+  // Loudness match trim, as the gain the output stage multiplies in. The
+  // dB-to-gain conversion only runs when the trim or its power moved.
+  const bool matchEnabled = loadBool(paramRefs.matchEnabled);
+  const float matchTrim = paramRefs.matchTrim->load();
+  if (matchEnabled != cacheMatchEnabled || std::abs(matchTrim - cacheMatchTrim) > epsilon) {
+    cacheMatchEnabled = matchEnabled;
+    cacheMatchTrim = matchTrim;
+    cacheMatchGain = LoudnessMatch::trimGain(matchEnabled, matchTrim);
+  }
 }
 
 // ##########################
@@ -1252,15 +1330,16 @@ void TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
     // bypass, then is skipped like any disabled block.
     const bool swapPending = block->swapFadePending.load();
     const bool muteSwap = swapPending && block->swapMuteWet.load();
-    const bool wantsWet = block->enabled && !(swapPending && !muteSwap);
+    const bool wantsWet = block->enabled && !(swapPending && block->swapNeedsBypass);
     block->wetFadeGain.setTargetValue(block->loaded && wantsWet ? 1.0f : 0.0f);
     block->swapWetMuteGain.setTargetValue(muteSwap ? 0.0f : 1.0f);
     const bool wetSilent =
         !block->wetFadeGain.isSmoothing() && block->wetFadeGain.getCurrentValue() <= 0.001f;
-    if (wetSilent)
+    const bool ringing = block->sceneTailFrames > 0;
+    if (wetSilent && !ringing)
       block->swapFadeDone.store(true);  // a waiting requester may splice now
 
-    if (!block->loaded || (!wantsWet && wetSilent)) {
+    if (!block->loaded || (!wantsWet && wetSilent && !ringing)) {
       // Not processing: park the block's meters at the floor. The EQ view can
       // still be open, so keep its analyzer fed with the pass-through audio.
       block->inputMeterDb.store(-60.0f);
@@ -1293,8 +1372,11 @@ void TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
       float blockInputPeak = 0.0f;
       auto* left = buffer.getWritePointer(0);
       auto* right = numChannels > 1 ? buffer.getWritePointer(1) : nullptr;
+      if (ringing)
+        block->sceneSend.setTargetValue(wantsWet ? 1.0f : 0.0f);
       for (int i = 0; i < numSamples; ++i) {
-        const float g = block->inputGainSmoother.getNextValue();
+        const float g = block->inputGainSmoother.getNextValue() *
+                        (ringing ? block->sceneSend.getNextValue() : 1.0f);
         left[i] *= g;
         blockInputPeak = std::max(blockInputPeak, std::abs(left[i]));
         if (right) {
@@ -1513,27 +1595,47 @@ void TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
       const float wetGain = block->swapWetMuteGain.getNextValue() * cabPadGain;
       const float outGain = block->outputGainSmoother.getNextValue();
       const float fade = block->wetFadeGain.getNextValue();
-      const float m = block->mixSmoother.getNextValue() * fade;
+      const float mix = block->mixSmoother.getNextValue();
+      const float m = mix * fade;
       const float postGain = 1.0f + (outGain - 1.0f) * fade;
+      // Interpolate the two complete returns, including their output
+      // gains. Applying the dry glide's gain to the wet term a second
+      // time would make the tail dip or swell halfway through bypass.
+      const auto blend = [&](float dry, float wet) {
+        if (!ringing)
+          return (dry * (1.0f - m) + wet * m) * postGain;
+        const float on = (dry * (1.0f - mix) + wet * mix) * outGain;
+        const float off = dry + wet * block->sceneReturnGain;
+        return off + fade * (on - off);
+      };
       float wetL = buffer.getWritePointer(0)[i] * wetGain;
       float dryL = dryScratch.getReadPointer(0)[i];
-      buffer.getWritePointer(0)[i] = (dryL * (1.0f - m) + wetL * m) * postGain;
+      buffer.getWritePointer(0)[i] = blend(dryL, wetL);
       blockOutputPeakL = std::max(blockOutputPeakL, std::abs(buffer.getWritePointer(0)[i]));
       if (numChannels > 1) {
         float wetR = buffer.getWritePointer(1)[i] * wetGain;
         float dryR = dryScratch.getReadPointer(1)[i];
-        buffer.getWritePointer(1)[i] = (dryR * (1.0f - m) + wetR * m) * postGain;
+        buffer.getWritePointer(1)[i] = blend(dryR, wetR);
         blockOutputPeakR = std::max(blockOutputPeakR, std::abs(buffer.getWritePointer(1)[i]));
       }
+    }
+
+    if (ringing) {
+      if (!wantsWet)
+        block->sceneTailFrames -= numSamples;
+      else if (!block->wetFadeGain.isSmoothing())
+        block->sceneTailFrames = 0;
     }
 
     // Fade handshake: tell a waiting requester the wet path is fully
     // silent and its change (swap/removal) can splice in silently. Which
     // gain carried the fade depends on the swap's shape (see ChainBlock.h).
     {
-      const auto& fadeGain = muteSwap ? block->swapWetMuteGain : block->wetFadeGain;
-      if (block->swapFadePending.load() && !fadeGain.isSmoothing() &&
-          fadeGain.getCurrentValue() <= 0.001f)
+      const auto landed = [](const auto& gain) {
+        return !gain.isSmoothing() && gain.getCurrentValue() <= 0.001f;
+      };
+      if (swapPending && (!muteSwap || landed(block->swapWetMuteGain)) &&
+          (!block->swapNeedsBypass || landed(block->wetFadeGain)))
         block->swapFadeDone.store(true);
     }
 
@@ -1559,7 +1661,7 @@ void TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
 // The merge point's controls, from the cached parameters: the same ones
 // the image stage reads for two unmerged chains. The Align deck sections
 // are deliberately not passed (see MergeMixer.h).
-MergeMixerParams TONE3000Processor::mergeMixerParams(bool stereoBus) const {
+MergeMixerParams TONE3000Processor::mergeMixerParams(bool stereoBus, bool bands) const {
   return {.balance = cacheOutputBalance,
           .panLeft = cacheChainPanLeft,
           .panRight = cacheChainPanRight,
@@ -1569,7 +1671,8 @@ MergeMixerParams TONE3000Processor::mergeMixerParams(bool stereoBus) const {
           .invertRight = cacheChainInvertRight,
           .alignEnabled = cacheAlignEnabled,
           .alignOffset = cacheAlignOffset,
-          .stereoBus = stereoBus};
+          .stereoBus = stereoBus,
+          .bands = bands};
 }
 
 int TONE3000Processor::lastNamIndex(const Lane& l) {
@@ -1605,6 +1708,8 @@ void TONE3000Processor::prepareChainDomainBuffers() {
   }
   mergeMixer.prepare(chainSampleRate(), frames);
   mergeMixerSnapPending = true;
+  splitCrossover.prepare(chainSampleRate());
+  splitSnapPending = true;
   mergeProbeTailScratch.setSize(2, frames, false, false, true);
 }
 
@@ -1667,6 +1772,7 @@ void TONE3000Processor::processChainStage(float** inputs, float** outputs, int n
     for (const ChainSide side : {ChainSide::Head, ChainSide::Left, ChainSide::Tail})
       processLane(side, chainBuffer);
     mergeMixerSnapPending = true;
+    splitSnapPending = true;
     return;
   }
 
@@ -1677,17 +1783,24 @@ void TONE3000Processor::processChainStage(float** inputs, float** outputs, int n
   juce::AudioBuffer<float> rightBuf(rightPtr, 1, numFrames);
 
   // Head: the shared blocks run once, on one channel, and their output
-  // feeds both chains. A branched stereo rig has a mono source
-  // (branchNeedsMonoInput), so both input channels carry it and channel 0
-  // is it.
+  // feeds both chains: whole, or (a crossover split) as two bands, the lows
+  // to the Left chain and the highs to the Right. A branched stereo rig has
+  // a mono source (branchNeedsMonoInput), so both input channels carry it
+  // and channel 0 is it.
+  const bool bands = branchSplitsBands();
   if (chainBranch.active) {
     processLane(ChainSide::Head, leftBuf);
-    std::memcpy(outputs[1], outputs[0], sizeof(float) * static_cast<size_t>(numFrames));
+    if (bands)
+      processSplit(outputs[0], outputs[1], numFrames);
+    else
+      std::memcpy(outputs[1], outputs[0], sizeof(float) * static_cast<size_t>(numFrames));
   }
+  if (!bands)
+    splitSnapPending = true;
 
   // The two chains are independent and can fork.
   processChainPair(leftBuf, rightBuf);
-  if (!chainMerge.active) {
+  if (!chainsMixed()) {
     mergeMixerSnapPending = true;
     return;
   }
@@ -1696,7 +1809,9 @@ void TONE3000Processor::processChainStage(float** inputs, float** outputs, int n
   // runs on it like a mono chain past its last NAM: two channels wide on a
   // stereo buffer, IRs per channel or in true stereo. The bus is stereo
   // unless a NAM in the tail or the rig makes what follows mono; then the
-  // mixer sums the chains, so the NAM hears both rather than channel 0.
+  // mixer sums the chains, so the NAM hears both rather than channel 0. A
+  // split's bands always sum back here, at unity, merged or not (an
+  // unmerged split has an empty tail, so this is the end of the chains).
   if (rtMergeProbeBypass) {
     // Auto-align probe in flight (output muted): the two chain signals stay
     // on the output channels for the capture tap, and the tail runs on
@@ -1717,7 +1832,11 @@ void TONE3000Processor::processChainStage(float** inputs, float** outputs, int n
       static_cast<int>(AutoBalanceState::Listening))
     runAutoBalanceStage(outputs[0], outputs[1], numFrames, chainSampleRate());
 
-  const auto params = mergeMixerParams(rtStereoRig && !mergeTailHasNam());
+  const auto params = mergeMixerParams(rtStereoRig && !mergeTailHasNam(), bands);
+  if (bands != mergeMixerBands) {  // the split turned on or off (see mergeMixerBands)
+    mergeMixerBands = bands;
+    mergeMixerSnapPending = true;
+  }
   if (mergeMixerSnapPending) {
     mergeMixer.snapTo(params);
     mergeMixerSnapPending = false;
@@ -1726,6 +1845,30 @@ void TONE3000Processor::processChainStage(float** inputs, float** outputs, int n
 
   juce::AudioBuffer<float> tailBuf(outputs, rtChainChannels, numFrames);
   processLane(ChainSide::Tail, tailBuf);
+}
+
+// The crossover between the head and the chains (see processSplit in
+// Processor.h). Outside a probe it snaps to the live parameters the first
+// time it runs after being out of the path, then glides with them. While a
+// splice holds the output silent (a preset, undo or state restore, a
+// routing edit: the chain-edit mute has landed) it snaps on every callback
+// too, so parameters a restore brings jump into place under the mute
+// instead of sweeping the crossover across the fade-in that follows.
+void TONE3000Processor::processSplit(float* low, float* high, int numFrames) {
+  if (rtMergeProbeBypass) {
+    std::memcpy(high, low, sizeof(float) * static_cast<size_t>(numFrames));
+    splitSnapPending = true;
+    return;
+  }
+  const SplitCrossoverParams params{cacheSplitFrequency, cacheSplitSlope};
+  const bool muted = chainEditFadePending.load(std::memory_order_relaxed) &&
+                     chainEditFadeDone.load(std::memory_order_relaxed);
+  if (splitSnapPending || muted) {
+    splitCrossover.snapTo(params);
+    splitSnapPending = false;
+  }
+  T3K_PROFILE_STAGE("Split");
+  splitCrossover.process(low, high, numFrames, params);
 }
 
 // The image matrix's targets for a bus image. Balance trims the two things
@@ -1791,10 +1934,11 @@ void TONE3000Processor::processImageStage(float* chL, float* chR, int numFrames,
   // A merged rig reaches this stage already mixed: Align, balance, pan, solo
   // and polarity acted at the merge (MergeMixer), so none of the two-chain
   // work below applies to it, and Spread, a mono chain feature, stays idle
-  // for it like for any stereo-mode rig.
+  // for it like for any stereo-mode rig. So does a split rig: its bands
+  // summed back at the merge point even without a merge (chainsMixed).
   // Placed before the chain, Spread already ran (processBlock) and what
   // arrives here is its two voices.
-  const BusImage busImage = resolveBusImage(rtStereoChains, chainMerge.active, rtTwoVoices,
+  const BusImage busImage = resolveBusImage(rtStereoChains, chainsMixed(), rtTwoVoices,
                                             cacheSpreadEnabled && stereoRig && !rtSpreadPre);
   const bool merged = busImage == BusImage::Merged;
   const bool twoChains = busImage == BusImage::TwoChains;
@@ -1917,7 +2061,36 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     return;
   }
 
-  updateCachedParameters();
+  // The chain-edit mute request, read ahead of the parameters on purpose
+  // (see the output stage below). A splice sets its parameters first and
+  // lifts the mute after, so a callback that sees the mute lifted here has
+  // read every parameter of the new rig in the refresh that follows.
+  const bool chainEditPending = chainEditFadePending.load();
+
+  bool sceneJump = false;
+  {
+    const juce::SpinLock::ScopedTryLockType read(sceneCacheGate);
+    const auto generation = sceneParameterGeneration.load();
+    if (read.isLocked() && (generation & 1u) == 0) {
+      const auto oldInput = cacheInputLevel;
+      const bool oldGate = cacheGateEnabled, oldEq = cacheToneEqEnabled;
+      updateCachedParameters();
+      if (oldInput != cacheInputLevel) {
+        if (generation != renderedSceneGeneration) {
+          if (!sceneInputGain.isSmoothing())
+            sceneInputGain.setCurrentAndTargetValue(mainStageGain(oldInput));
+          sceneInputGain.setTargetValue(mainStageGain(cacheInputLevel));
+        } else {
+          // Ordinary host automation retains the existing block timing.
+          sceneInputGain.setCurrentAndTargetValue(mainStageGain(cacheInputLevel));
+        }
+      }
+      sceneJump = generation != renderedSceneGeneration &&
+                  (oldInput != cacheInputLevel || oldGate != cacheGateEnabled ||
+                   oldEq != cacheToneEqEnabled || (cacheToneEqEnabled && eqParamsDirty));
+      renderedSceneGeneration = generation;
+    }
+  }
 
   // Heartbeat for isAudioActive(): fade handshakes skip their bounded waits
   // when no callbacks are running (nothing is audible then).
@@ -1940,40 +2113,63 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   // stage below always agree on it (a mode change landing between the two
   // reads could otherwise fold the input and then run two voices on it).
   rtDualMono = numChannels > 1 && dualMonoEngaged();
+  const bool monoSource = numChannels == 1 || standaloneMonoInput.load();
+  const auto mode = monoSource ? InputMode::Left : getInputMode();
+  const bool sumToMono = !stereoEnabled.load() &&
+                         (mode == InputMode::Stereo || (mode == InputMode::DualMono && !rtDualMono));
+  if (inputProbe.active()) {
+    const auto* first = buffer.getReadPointer(mode == InputMode::Right ? 1 : 0);
+    const auto* second = isStereoFeed(mode) ? buffer.getReadPointer(1) : nullptr;
+    inputProbe.push(first, second, sumToMono, numSamples);
+  }
   if (numChannels > 1) {
-    if (standaloneMonoInput.load()) {
-      buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
-    } else {
-      const auto mode = static_cast<InputMode>(inputMode.load());
-      const bool sumToMono =
-          !stereoEnabled.load() &&
-          (mode == InputMode::Stereo || (mode == InputMode::DualMono && !rtDualMono));
-      switch (mode) {
-        case InputMode::Left: buffer.copyFrom(1, 0, buffer, 0, 0, numSamples); break;
-        case InputMode::Right: buffer.copyFrom(0, 0, buffer, 1, 0, numSamples); break;
-        case InputMode::Stereo:
-        case InputMode::DualMono:
-          if (sumToMono) {
-            buffer.applyGain(0, 0, numSamples, 0.5f);
-            buffer.addFrom(0, 0, buffer, 1, 0, numSamples, 0.5f);
-            buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
-          }
-          break;
-      }
+    switch (mode) {
+      case InputMode::Left: buffer.copyFrom(1, 0, buffer, 0, 0, numSamples); break;
+      case InputMode::Right: buffer.copyFrom(0, 0, buffer, 1, 0, numSamples); break;
+      case InputMode::Stereo:
+      case InputMode::DualMono:
+        if (sumToMono) {
+          buffer.applyGain(0, 0, numSamples, 0.5f);
+          buffer.addFrom(0, 0, buffer, 1, 0, numSamples, 0.5f);
+          buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+        }
+        break;
     }
+  }
+
+  // Save the selected input before gain and gate, then the actual host
+  // output at scope exit, including any fades, tuner mute and DSP latency.
+  t3k::RetrospectiveRecorder::Block recording(recorder, buffer, *this);
+
+  if (isNonRealtime()) {
+    if (loudnessMatch.phase() != LoudnessMatch::Phase::Idle)
+      loudnessMatch.cancel();
+  } else {
+    loudnessMatch.noteInput(buffer);
   }
 
   // #########################
   // Input gain + noise gate
   // #########################
 
-  // Input gain (level ±24 dB), constant across the block. Computed up front
-  // so the meters can show the post-gain level without a second pass over
-  // the samples.
-  const float inputGain = mainStageGain(cacheInputLevel);
+  // Feed the tuner from the raw input (pre-gain, pre-gate) while the tuner
+  // screen is open. Channel 0 only: guitar sources are mono, and mixing
+  // channels risks phase cancellation.
+  if (tuner.isEnabled())
+    tuner.pushSamples(buffer.getReadPointer(0), numSamples);
 
-  // Per-channel input meters: raw peaks scaled by the input gain, so the
-  // meter tracks the knob. Pre-gate on purpose: a closed gate would
+  // A step here can emerge from a delayed chain after the output join
+  // has finished. Ramp at the source, with one gain for both channels.
+  const float inputGain = mainStageGain(cacheInputLevel);
+  if (sceneInputGain.isSmoothing()) {
+    sceneInputGain.applyGain(buffer, numSamples);
+  } else {
+    for (int ch = 0; ch < numChannels; ++ch)
+      buffer.applyGain(ch, 0, numSamples, inputGain);
+  }
+
+  // Per-channel input meters after gain, including a scene ramp.
+  // Pre-gate on purpose: a closed gate would
   // otherwise read as a dead input. Mono sources report the same level on
   // both channels.
   auto peakToDb = [](float peak) {
@@ -1991,19 +2187,9 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     } else {
       peakR = peakL;
     }
-    inputMeterLevelL.store(peakToDb(peakL * inputGain));
-    inputMeterLevelR.store(peakToDb(peakR * inputGain));
+    inputMeterLevelL.store(peakToDb(peakL));
+    inputMeterLevelR.store(peakToDb(peakR));
   }
-
-  // Feed the tuner from the raw input (pre-gain, pre-gate) while the tuner
-  // screen is open. Channel 0 only: guitar sources are mono, and mixing
-  // channels risks phase cancellation.
-  if (tuner.isEnabled())
-    tuner.pushSamples(buffer.getReadPointer(0), numSamples);
-
-  // Apply the input gain (vectorized).
-  for (int ch = 0; ch < numChannels; ++ch)
-    buffer.applyGain(ch, 0, numSamples, inputGain);
 
   // Noise gate, post input gain so the threshold knob's dB meaning matches
   // the level heading into the chain. Envelope/hysteresis gate (NoiseGate.h);
@@ -2072,6 +2258,12 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
       numChannels >= 2 && stereoOutputDetected.load(std::memory_order_relaxed);
 
   const auto runChainStage = [&] {
+    // Both mute flags can clear between callbacks. On the first block
+    // returning from silence, retire any in-flight crossover fade once,
+    // before the chain is sliced for oversampling or resampling.
+    if (chainEditFadeGain.getCurrentValue() == 0.0f)
+      splitSnapPending = true;
+    sceneJump |= std::exchange(sceneTransitionPending, false);
     // Stereo chains follow the mode alone: on a mono rig both lanes still
     // run (the Right lane on the scratch channel) and the image stage sums
     // them, so a two-chain rig is heard in full instead of half.
@@ -2186,8 +2378,12 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   //    blocker, the blocker tracks the live chain (including its DC)
   //    throughout the hold, so release ramps in an already-centered signal.
   // ##########
+  // The mute holds the output at silence as this callback starts: either it
+  // is held, or it lifts in this callback and the glide back starts from
+  // zero. The output stage below jumps its gain to the new rig's on that.
+  const bool outputHeldSilent = chainEditFadeGain.getCurrentValue() <= 0.001f;
   {
-    const bool editPending = chainEditFadePending.load();
+    const bool editPending = chainEditPending;
     const float fadeTarget = editPending ? 0.0f : 1.0f;
     if (fadeTarget != chainEditFadeGain.getTargetValue()) {
       // The fade changes direction: take this session's ramp length (see
@@ -2220,6 +2416,29 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   // ##########
   processToneStack(buffer);
 
+  // A hard change of path or filter can step between unrelated waveforms.
+  // Join to the new output from the last audible sample over 1 ms, with a
+  // zero-slope weight at each end. No mute, second rig or extra latency.
+  // Gain, power and mix alone keep their existing sample ramps unmodified.
+  // This precedes both safety mutes, so it cannot unmute a probe or tuner.
+  if (chainEditFadePending.load()) {
+    sceneRampLeft = 0;
+  } else if (sceneJump) {
+    sceneStart = sceneLast;
+    sceneRampLeft = sceneRampLength;
+  }
+  const int rampFrames = juce::jmin(numSamples, sceneRampLeft);
+  for (int i = 0; i < rampFrames; ++i) {
+    const float t = static_cast<float>(sceneRampLeft--) / static_cast<float>(sceneRampLength);
+    const float weight = t * t * (3.0f - 2.0f * t);
+    for (int ch = 0; ch < juce::jmin(2, numChannels); ++ch) {
+      auto& sample = buffer.getWritePointer(ch)[i];
+      sample += weight * (sceneStart[static_cast<size_t>(ch)] - sample);
+    }
+  }
+  for (int ch = 0; ch < juce::jmin(2, numChannels); ++ch)
+    sceneLast[static_cast<size_t>(ch)] = buffer.getSample(ch, numSamples - 1);
+
   // ##########
   // Auto-align probe mute: fades the output before the probe starts, holds
   // silence through capture and analysis, ramps back after the result is
@@ -2233,10 +2452,32 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   // lives in the post-chain image matrix above, pre-pan). Smoothed so knob
   // moves glide instead of stepping once per block. Per-channel output
   // meters ride the same pass.
+  //
+  // The loudness match trim (LoudnessMatch.h) is part of this gain, not a
+  // stage of its own: a constant factor behind every nonlinear stage, so it
+  // moves the level and nothing else, and at unity (off, or 0 dB) the
+  // product is the Output gain bit for bit. One smoothed gain for the two
+  // is what keeps a change that trades one for the other honest: a preset
+  // with Output at -24 dB and the trim at +24 dB handing over to one with
+  // both at 0 dB is unity before and after, and two gains gliding at their
+  // own rates would swing through +20 dB in between.
+  //
+  // One gain is not enough at a splice, where a preset's parameters land
+  // one after the other while the chain-edit mute holds the output silent
+  // (a callback between two of them sees Output already up and the trim not
+  // yet down, and starts gliding toward that). So while the mute holds, the
+  // gain jumps to its target instead of gliding, and the rig comes back up
+  // on the level it was saved at.
   // ###########
   {
     // The tuner mute rides the same glide: only honoured while the tuner is open.
-    outputGainSmoother.setTargetValue(tunerMuteActive() ? 0.0f : mainStageGain(cacheOutputLevel));
+    const float outputTarget =
+        tunerMuteActive() ? 0.0f : mainStageGain(cacheOutputLevel) * cacheMatchGain;
+    if (outputHeldSilent)
+      outputGainSmoother.setCurrentAndTargetValue(outputTarget);
+    else
+      outputGainSmoother.setTargetValue(outputTarget);
+    const bool outputGainMoving = outputGainSmoother.isSmoothing();
 
     float peakL = 0.0f, peakR = 0.0f;
     auto* l = buffer.getWritePointer(0);
@@ -2250,10 +2491,19 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         peakR = std::max(peakR, std::abs(r[i]));
       }
     }
-    if (numChannels < 2) 
+    if (numChannels < 2)
       peakR = peakL;
     outputMeterLevelL.store(peakToDb(peakL));
     outputMeterLevelR.store(peakToDb(peakR));
+
+    // The loudness match's tap: the output as it leaves, Output level and
+    // all, with the trim in it taken back out by the meter. A window is one
+    // steady output setting, so it waits while the gain is still gliding.
+    // One atomic load unless a measurement is running.
+    if (outputGainMoving)
+      loudnessMatch.holdOff();
+    else
+      loudnessMatch.measure(buffer, cacheMatchGain);
   }
 }
 

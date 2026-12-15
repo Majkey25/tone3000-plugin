@@ -26,6 +26,11 @@ install, load tones, and use it.
   merging, undo/redo, and presets. Presets are plain files named after the
   preset (Plugin Settings → Presets opens the folder), so they can be backed
   up or copied between machines.
+- **Switch sounds inside a preset.** Store four named [scenes](#preset-scenes)
+  and recall them from the top bar or a MIDI footswitch.
+- **Keep a riff after playing it.** [Retrospective recording](#retrospective-recording)
+  keeps a rolling history in memory while armed. Save the clean DI, processed
+  audio and a portable snapshot of the current tone together.
 - **Cross-platform.** One plugin on macOS, Windows, Linux, and iPad (the
   Standalone app, with the AUv3 plugin inside it for hosts; see
   [`docs/ios.md`](docs/ios.md)). The UI is JUCE/C++ (`plugin/ui/`), drawn
@@ -330,6 +335,21 @@ flowchart LR
   the pans go inert behind the MONO chip. Mono mode plays the shared lanes
   around the Left chain. Reference:
   [`plugin/docs/chain-merge-spec.md`](plugin/docs/chain-merge-spec.md).
+- **Frequency split**. In a branched stereo rig, click the crossover
+  button at the branch point and turn on the split. Try a clean amp on
+  the Left chain (LO) and fuzz on the Right (HI). Set the frequency
+  (40 Hz to 8 kHz, default 250 Hz) and Linkwitz-Riley slope (12, 24 or
+  48 dB/oct, default 24). Both are saved with presets and support host
+  automation and MIDI mapping.
+  The bands sum at the merge or at the end of the chains. Balance tilts
+  lows against highs, solo and Ø work per band, and the pans are inactive.
+  Toggling the split is one undo step. Removing the branch removes the
+  split. Mono mode plays the full signal through the Left chain.
+  With no other processing the sum has flat magnitude and rotates phase.
+  Different amps and cabs can change the response around the crossover.
+  Use Align to compensate for a timing offset or Ø for reversed polarity.
+  See the split section of
+  [`plugin/docs/chain-merge-spec.md`](plugin/docs/chain-merge-spec.md).
 - **Tone stack**: one global Bass/Middle/Treble EQ after the DC blocker,
   voiced to match the reference
   [NeuralAmpModelerPlugin](https://github.com/sdatkinson/NeuralAmpModelerPlugin)
@@ -381,6 +401,195 @@ Meters tap the signal after input gain (input meters, pre-gate), after each
 block's In Gain plus its PRE-position EQ and after its final stage (block
 LEDs), and after output gain (output meters).
 
+### Preset scenes
+
+Build the rig for a song, open **Scenes** in the top bar and choose **Store**
+beside A. Give the sound a name such as *Verse*. Change the amp drive, bring
+in a reverb or move the branch point and store B as *Chorus*. Press a scene
+name to recall it. The yellow letter shows the last slot you stored or
+recalled. Edits leave that slot untouched until you choose **Update** and
+confirm **Replace**. **Clear** removes a slot and leaves the sound alone.
+Undo and redo work on all four actions, including recall. Undoing a recall
+restores any edits you made before switching. **Save Preset** writes the
+scenes and the current sound to the preset file. A DAW project remembers
+both.
+
+In **Plugin Settings → MIDI Mapping**, learn a CC or note for **Scene A**
+through **Scene D**. The mapping follows the letter across presets. A press
+on an empty slot does nothing. If several presses arrive before the message
+thread handles them, the last one wins. A pedal can send a Program Change
+followed by a scene CC. The scene waits for the destination preset to load.
+Selecting another preset cancels the queued scene.
+Recall sends host gestures for changed faceplate controls, so check the
+track's automation write mode before performing.
+
+Scenes share the preset's NAM models, sizes and IR files. They remember the
+faceplate controls a preset stores, each block's power, gains, mix, EQ,
+normalization and IR image, plus the order, mono/stereo mode, branch, merge
+and Spread placement. Keep the same blocks in the rig and switch unused
+ones off. Changing the model on a block changes it for every scene. After
+adding or removing a block, update the affected scenes before using them.
+Recall leaves the rig alone if blocks are missing, have changed type or are
+still loading. Finish an audition or preset change before recalling a scene.
+
+Compatible recalls reuse the running engines. Gain and mix follow the normal
+ramps. A route or filter change uses a short transition, and switching off a
+reverb IR closes its input while the existing tail plays out. Changing the
+IR image or bringing a dormant right lane back into use resets the affected
+engines under a short fade. This can cut a tail. For live switching, keep
+the NAM voice count and pitch-shift latency the same. A change between one
+and two NAM voices (e.g. moving Spread ahead of a mono chain) requires a
+muted engine rebuild. A pitch power or buffer change can make the host
+adjust delay compensation.
+
+Older projects and presets open with empty slots. Sessions with scenes use
+state schema 2, which older builds cannot open. Clear all four slots to save
+a schema 1 session. Earlier versions can load the current sound from a
+preset file but discard its scenes on resave.
+
+### Live mode
+
+Open **Account → Live mode**. The desktop standalone opens full screen.
+In a DAW the performance view fills the plugin editor. **Exit Live** or
+Escape returns to the rig. The current preset keeps playing when you open
+Live, change setlists or check files.
+
+1. Choose **Edit setlists**. Create a named list, pick a saved preset and
+   choose **Add preset**. Select a numbered entry to move, remove or play
+   it. A preset can appear more than once. **All presets** follows the
+   library order. Editing a setlist leaves preset files and host program
+   numbers intact.
+2. Before the show, choose **Check offline**. Live builds each rig from
+   its file, including the active NAM and IR models in every lane. The
+   position menu flags unavailable entries. Restore missing files or
+   reload the models and save the preset again, then recheck.
+3. Choose **Done** to hide editing controls. **Next** and **Previous** step
+   through the list and wrap at either end. To use a footswitch, map
+   those preset actions and the tuner in **Settings → MIDI Mapping**.
+   MIDI Program Change keeps its usual absolute numbering. The editor must
+   stay open for setlist navigation.
+4. **Tuner** opens the normal tuner with its mute control. The meters show
+   the louder channel of each signal and latch clipping until **Clear
+   clips**. DSP shows audio callback load as a share of the buffer period.
+5. If the preset contains scenes, choose one above **Previous** and
+   **Next** or use a mapped scene footswitch. A scene sent together with
+   a setlist step is recalled on the destination preset after it loads.
+
+Live holds one upcoming rig in memory. An **Offline ready** cue can play
+even if its file subsequently moves. Selecting a different rig while it
+prepares keeps the current signal running until the new rig is ready. A
+failed preparation leaves the current rig in place. Press **Next** again
+to move past an unavailable entry or use **Play** to retry it. The normal preset
+switch ramp still applies. Changes to audio settings or the required NAM
+voice count can require another engine build. Check the set again after
+changing files or devices.
+
+### Setting up an input
+
+Open **Plugin Settings → Input profiles**. Check the source and routing
+shown in the form. In a DAW use an unprocessed signal at unity gain.
+The plugin can only see the audio the host sends it. In particular it
+cannot identify the physical interface or detect analog overload below
+digital full scale. Check the interface's clip light as well.
+
+Choose the method that fits your setup.
+
+* **Estimate from playing**. Play the loudest passage for three seconds.
+  The suggested Input trim places the measured peak at −12 dBFS, before
+  the gate. If the level is very low, check the selected channel and
+  cable before raising hardware gain. If it is close to full scale,
+  reduce hardware gain and measure again. Each selected channel is
+  checked for clipping before any stereo sum. This estimate changes
+  only the Input knob. It cannot determine dBu.
+* **Known interface level**. Enter the interface's maximum input in dBu
+  at 0 dBFS for the actual jack, gain, pad and impedance settings. A
+  nominal line level alone is insufficient.
+* **Measure a 1 kHz tone**. Turn speakers and headphones down. Leave
+  **Hear Yourself** on in Standalone, as switching it off silences the
+  input to the processor. Select a mono input or one side of a stereo
+  input. Supply a steady 1 kHz sine of **known**
+  RMS level in dBu at the jack. Enter that analog level and measure.
+  The plugin checks the signal in 50 ms windows and uses the sine's RMS
+  to calculate digital peak level. Subtracting that dBFS value from
+  the analog level gives the interface's full-scale reference. For
+  example, −6 dBu producing −18 dBFS implies +12 dBu at full scale.
+  See the [NAM calibration guide](https://neural-amp-modeler.readthedocs.io/en/latest/tutorials/calibration.html).
+
+Review the result before applying it. Stop the tone and turn monitoring
+down before changing gain. Either full-scale method resets Input to
+0 dB and enables Calibration. The existing processor uses the difference
+between the interface and each NAM's `input_level_dbu` to set its drive.
+Models without that metadata skip the input correction. Existing
+calibrated handoffs and final output normalization still apply.
+
+Provide a name such as **Jazz Bass / DI 1 / gain minimum** to save and
+apply a profile, or leave it blank for a one-time application. Up to 32
+profiles are stored locally. Restore the same instrument, input routing
+and hardware settings before recalling a profile. A routing mismatch
+prevents recall. In a DAW include the physical input in the name.
+Cancel discards the pending measurement. Deleting a profile requires
+confirmation and leaves the current sound alone.
+
+### Retrospective recording
+
+1. Open the circle beside the tuner, pick **15**, **30**, **60**, **120** or
+   **180** seconds of history and press **Start recording**. The red waveform
+   stays in the header while recording, even with the panel closed.
+2. Play as usual. **Save last 60 seconds** (or the chosen length) stops
+   capture immediately. If you have only played for ten seconds, you get
+   those ten seconds. Older audio rolls out as new audio arrives.
+3. Choose a destination. On desktop each save creates a new dated folder.
+   On iPad export a ZIP to Files and unzip it. If you cancel or the write
+   fails, the yellow save icon offers **Retry save** or **Discard take**.
+   Start recording again for the next take.
+
+Both WAVs are 32-bit float at the host rate, with the same frame count.
+`DI.wav` follows the selected input mode, before gain and gate. For example,
+selecting Right on a stereo track puts that input on both channels.
+`Processed.wav` is the output delivered to the host, including any effects,
+latency and tuner mute. The files cover the same callbacks without shifting
+the DI, so allow for the rig's latency before blending them. `Take.json`
+includes the sample rate, channels, frame count, reported plugin latency
+at save time (`latencySamplesAtSave`) and, when available, the final tempo.
+Latency may have changed during the performance.
+
+Import `At save.t3kpreset` through **Plugin Settings → Presets**. It uses
+the normal preset format, including cached model and IR data. It captures
+the committed tone when you press Save. Edits and automation over the
+course of a take are audible in the processed WAV but have no timeline in
+the preset. Saving leaves your preset library and active program alone.
+
+Recording starts off and only runs while the host supplies real-time audio.
+It writes audio to disk only on Save. History survives suspension at the
+same rate and channel count, including host restarts after latency changes.
+**Stop and clear**, closing the editor or changing sample rate or channel
+count clears rolling history. Closing the editor also discards a pending
+retry. No history or armed state travels with a project. The ring reserves
+16 bytes per host frame (about 44 MiB for one minute at 48 kHz), up to
+192 MiB per instance on desktop. On iPad the limit is 120 MiB to leave
+room for a temporary copy of one WAV in memory during ZIP export.
+Choose a shorter history if the selected rate would exceed that limit.
+
+### Loudness match
+
+Enable **Show Loudness Match** in Plugin Settings. Pick a sound at a
+comfortable level, press **Auto Match** beside the Match knob and play
+for about three seconds. The first take sets a reference. Switch the NAM,
+IR or preset, press the same button and play the same phrase again. Match
+adjusts one output trim, leaving the amp drive and playing dynamics intact.
+Use the knob to fine-tune by ear and the power button to hear the original
+level. Save the preset to keep its trim.
+
+Right-click the group or press Shift+F10 to set a new reference with
+**REF** or compare two rigs with **A | B**. B initially copies A. Change B,
+match it, then switch between them. The slots last until project reload or
+the end of the session. Save sounds you want to keep.
+
+Play your hardest notes during the measurement. Match allows 1 dB of
+headroom above the loudest sample it heard. Later peaks, manual changes
+and swapping models can still clip. Turn down Output before trying a
+louder model and measure again. See [Loudness match](plugin/docs/loudness-match.md).
+
 ### Settings and where they live
 
 Every setting belongs to exactly one of these stores, which decides what
@@ -395,16 +604,16 @@ app-data root: `~/Library/Application Support/TONE3000` on macOS,
   parameter (faceplate knobs and power switches, calibration, oversampling),
   the chain (blocks, per-block EQ / gains / normalization / NAM size, with
   the model bytes embedded so the project reopens offline), the active
-  preset, the MIDI map, input mode and the window size. The standalone app
+  preset and scenes, loudness reference, MIDI map, input mode and window size. The standalone app
   saves this same blob on quit and restores it on launch, which is why it
   remembers the whole session and a DAW instance remembers nothing on its own.
 - **Presets** (files in the user presets folder; `plugin/src/ProcessorPresets.cpp`).
-  The chain plus the faceplate parameters that are *tone*: levels, tone
-  stack, gate, pitch shift, spread, align, pan, polarity. Deliberately not in
+  The chain and its scenes, plus the faceplate parameters that are *tone*: levels, tone
+  stack, gate, pitch shift, spread, align, pan, polarity, Match trim and power. Deliberately not in
   a preset: calibration (your interface, not the capture), oversampling,
   solo, input mode, MIDI map, window size.
 - **Machine-wide processor settings** (`preferences.settings`). Read by every
-  new instance in every format and the standalone: multi-core processing,
+  new instance in every format and the standalone: the loudness reference, multi-core processing,
   the default NAM A2 size for new blocks, and the machine defaults for
   calibration (on/off, dBu level) and oversampling (on/off, factor). The
   last two are still host parameters, so a project reopens exactly as saved
@@ -414,7 +623,9 @@ app-data root: `~/Library/Application Support/TONE3000` on macOS,
 - **Machine-wide UI preferences** (`ui-preferences.settings`,
   `plugin/ui/services/UiPrefs.h`). View toggles (Info Bar, which effects the
   faceplate shows, the per-block size and normalization controls, preset PC
-  numbers), the TONE3000 sign-in, dismissed banners and update notices.
+  numbers), named input profiles, Live setlists and the last selected list,
+  the TONE3000 sign-in, dismissed banners and update notices. Up to 64 named
+  lists of 128 positions each refer to presets by id and remember missing names.
   Merged across processes under a lock, so a DAW and the standalone never
   overwrite each other's writes.
 - **Standalone only** (`TONE3000.settings`, JUCE's standalone holder). Audio
@@ -434,6 +645,8 @@ IR assets in `test/files`:
   toggles, state round trips).
 - `multicore_tests.cpp`: parallel stereo output is bit-identical to serial,
   across topologies, host rates, and oversampling factors.
+- `retrospective_recording_tests.cpp`: sample-for-sample WAV readback across
+  mono, stereo and ring wrap, preset import, export collisions and restart.
 - `gate_tests.cpp`: the noise gate's release / hold / range contracts, and
   the compatibility of the first parameters added after launch (a state
   saved before they existed lands on their defaults; presets carry them).
@@ -447,6 +660,12 @@ IR assets in `test/files`:
   `merge_tests.cpp`, `merge_mixer_tests.cpp`, and friends cover the doubler,
   engine-swap fades, and chain routing (a branched-and-merged rig built from
   identical blocks is bit-identical to the mono chain).
+- `split_crossover_tests.cpp` and `split_tests.cpp`: the frequency split's
+  crossover (the bands sum flat at every slope and chain rate, -6 dB at the
+  crossover, click-free frequency and slope moves) and its contracts through
+  the processor (routing rules, undo, state and presets, unity sum merged or
+  not and on a mono rig, per-band solo/balance/polarity, mono mode,
+  auto-align with the split held open, multi-core exactness).
 - `chain_snapshot_migration_tests.cpp`: chain snapshots from builds that
   stored a branch as a tap on one chain restore into the current lanes, and
   save back in the current shape.

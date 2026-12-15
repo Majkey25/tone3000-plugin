@@ -128,12 +128,39 @@ std::map<Key, String> buildTable() {
   t[Key::autoAlign] =
       U("Auto Align: a ½ s internal sweep time-aligns the chains and fixes inverted polarity. Click again: cancel.");
 
+  // Faceplate: loudness match. The trim is a plain output gain; the copy
+  // says what it is for, since "Match" alone could be anything.
+  t[Key::matchTrim] = knobDesktop(
+      "Match", "output trim that levels this tone to your reference, ±24 dB. Right-click: advanced.");
+  // Same touch caveat as the gate power: the deck answers a hold on the knob only.
+  t[Key::matchPower] = kTouch ? U("Match Power: loudness match on/off. Off: the tone’s own level.")
+                              : U("Match Power: loudness match on/off. Off: the tone’s own level. "
+                                  "Right-click: advanced.");
+  t[Key::matchAuto] =
+      U("Auto Match: click, play ~3 s to level this tone to your reference. No reference yet: "
+        "this take sets it. Click again: cancel.");
+  t[Key::matchReference] =
+      U("REF: click, play ~3 s to make this tone’s loudness the reference. Click again: cancel.");
+  t[Key::matchReferenceLevel] =
+      U("Reference: the loudness Auto Match levels a tone to, in LUFS. Kept with the session, not with presets.");
+  // The lead is the cell's letter; a screen reader gets "Rig A" / "Rig B" as
+  // the name, so what follows must not open with it again.
+  t[Key::compareA] =
+      U("A: the first of two rigs to compare. Each keeps its own trim, so matched rigs play equally loud.");
+  t[Key::compareB] =
+      U("B: the second rig. Starts as a copy of A: change it, match it, then flip back and forth.");
+
   // Top bar
   t[Key::tuner] = U("Tuner: chromatic tuner. Click again: back.");
+  t[Key::recording] = U("Retrospective recording: keep recent playing in memory and save a take.");
+  t[Key::recordingWindow] = U("History length: keep this much audio, replacing the oldest samples first.");
+  t[Key::recordingStart] = U("Start recording: keep DI and output in memory until you save, clear or close the editor.");
+  t[Key::recordingSave] = U("Save take: stop and export both WAVs and the current preset. Cancel keeps the take in memory.");
+  t[Key::recordingClear] = U("Clear: stop and discard the unsaved audio.");
   t[Key::undo] = U("Undo: revert last chain edit.");
   t[Key::redo] = U("Redo: re-apply undone edit.");
   t[Key::settings] = U("Settings: plugin and audio options.");
-  t[Key::account] = U("Account: settings and TONE3000 sign-out.");
+  t[Key::account] = U("Account: settings, Live mode and TONE3000 sign-in or sign-out.");
   t[Key::monoMode] = U("Mono: one chain, both outputs.");
   t[Key::stereoMode] = U("Stereo: Left and Right chains, side by side.");
 
@@ -143,6 +170,10 @@ std::map<Key, String> buildTable() {
   t[Key::presetBrowse] = U("Presets: browse factory and user presets.");
   t[Key::presetSave] = U("Save Preset: store the current chain. Same name: overwrite.");
   t[Key::presetNew] = U("New: clear the chain and reset every control to its default.");
+  t[Key::scenes] = U("Scenes: store and recall four variations of this preset.");
+  t[Key::sceneRecall] = U("Recall scene: restore the saved controls and routing.");
+  t[Key::sceneStore] = U("Store scene: capture the current sound. Save the preset to keep your scenes.");
+  t[Key::sceneClear] = U("Clear scene: remove this slot without changing the sound.");
   t[Key::presetRename] = U("Rename: edit name. Enter: commit · Esc: cancel.");
   t[Key::presetDelete] = U("Delete: remove this preset.");
   t[Key::presetReorder] = U("Reorder: drag presets into a custom order. Prev/Next and MIDI follow it.");
@@ -223,9 +254,23 @@ std::map<Key, String> buildTable() {
   t[Key::mergedSum] =
       U("Merged: an amp follows the merge, so the chains are summed to mono for it. Bal/S/Ø still shape the blend; pans are off.");
   t[Key::alignDeckMerged] =
-      U("Wobble, Crossover, Diffuse: off while the chains are merged. Only the Align delay acts at the merge.");
+      U("Wobble, Crossover, Diffuse: off while the chains are merged or split into bands. Only the Align delay acts where they meet.");
   t[Key::panMerged] =
       U("Pan: unavailable, the amp after the merge sums the chains to mono (see MONO).");
+  t[Key::splitButton] =
+      U("Frequency Split: send the lows to the Left chain and the highs to the Right; they sum back where the chains meet. Click: settings.");
+  t[Key::splitPower] =
+      U("Split: on, a crossover sends the lows to the Left chain and the highs to the Right. Off: both chains get the whole signal.");
+  t[Key::splitFrequency] = knobDesktop("Frequency", "where the lows (Left chain) part from the highs (Right chain), 40 Hz–8 kHz.");
+  t[Key::splitSlope12] = U("12 dB/oct: the gentlest split, the bands overlap the most.");
+  t[Key::splitSlope24] = U("24 dB/oct: the standard split.");
+  t[Key::splitSlope48] = U("48 dB/oct: the steepest split, the bands overlap the least.");
+  t[Key::splitResponse] =
+      U("Response: the Left chain’s low band and the Right chain’s high band. Together they sum flat.");
+  t[Key::bandsSum] =
+      U("Bands: the low and high bands sum back to one signal where the chains meet. Bal tilts lows against highs; S/Ø act per band; pans are off.");
+  t[Key::panBands] =
+      U("Pan: unavailable, the frequency split sums its two bands back to one signal (see MONO).");
 
   // Block card
   t[Key::blockIn] = knobDesktop("In", "block input gain, ±24 dB.");
