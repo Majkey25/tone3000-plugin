@@ -17,21 +17,25 @@ jobs:
       matrix:
         platform: [ubuntu-24.04]
         target:
-          - { name: combined, sha: 'a1be09566278c0b2239b22a806e1a65038d9c4e5' }
-          - { name: PR-390, sha: '0836cfb50ef5e39a5c29724c8a5f7e116d4eccdb' }
+          - { name: combined, sha: 'fa9b150b8b884675167d1fde71ed7c28e2db8ed4' }
+          - { name: PR-390, sha: 'b0da10367bb914564cc0f6bfd664b4b3003b85ea' }
+          - { name: PR-393, sha: '7f7353bb1321aa3785f26f7e292faf8df033b198' }
+          - { name: host, sha: 'eb4a88302b43ff09c8b8a728f3928a3a0ad4cc87' }
         include:
           - platform: windows-2025
-            target: { name: PR-390, sha: '0836cfb50ef5e39a5c29724c8a5f7e116d4eccdb' }
+            target: { name: PR-390, sha: 'b0da10367bb914564cc0f6bfd664b4b3003b85ea' }
           - platform: windows-2025
-            target: { name: combined, sha: 'a1be09566278c0b2239b22a806e1a65038d9c4e5' }
+            target: { name: PR-393, sha: '7f7353bb1321aa3785f26f7e292faf8df033b198' }
+          - platform: windows-2025
+            target: { name: combined, sha: 'fa9b150b8b884675167d1fde71ed7c28e2db8ed4' }
           - platform: ubuntu-24.04-arm
-            target: { name: combined, sha: 'a1be09566278c0b2239b22a806e1a65038d9c4e5' }
+            target: { name: combined, sha: 'fa9b150b8b884675167d1fde71ed7c28e2db8ed4' }
           - platform: ios
-            target: { name: combined, sha: 'a1be09566278c0b2239b22a806e1a65038d9c4e5' }
+            target: { name: combined, sha: 'fa9b150b8b884675167d1fde71ed7c28e2db8ed4' }
           - platform: macos-26
-            target: { name: combined, sha: 'a1be09566278c0b2239b22a806e1a65038d9c4e5' }
+            target: { name: combined, sha: 'fa9b150b8b884675167d1fde71ed7c28e2db8ed4' }
           - platform: macos-15-intel
-            target: { name: combined, sha: 'a1be09566278c0b2239b22a806e1a65038d9c4e5' }
+            target: { name: combined, sha: 'fa9b150b8b884675167d1fde71ed7c28e2db8ed4' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
@@ -110,6 +114,9 @@ jobs:
           mkdir -p "$components"
           test ! -e "$components/TONE3000.component"
           cp -R build/plugin/TONE3000_artefacts/Release/AU/TONE3000.component "$components/"
+          codesign --force --sign - "$components/TONE3000.component"
+          codesign --verify --strict "$components/TONE3000.component"
+          file "$components/TONE3000.component/Contents/MacOS/TONE3000"
           /usr/libexec/PlistBuddy -c 'Print AudioComponents' "$components/TONE3000.component/Contents/Info.plist"
           # Ask the registrar to scan before the DSP and editor suites run.
           auval -a > "$RUNNER_TEMP/registered-au.txt"
@@ -213,7 +220,9 @@ jobs:
         if: "!cancelled() && steps.tools.outcome == 'success' && runner.os == 'macOS'"
         run: |
           auval -a > "$RUNNER_TEMP/final-au.txt"
-          grep 'T3K0.*TFTF' "$RUNNER_TEMP/final-au.txt"
+          wc -l "$RUNNER_TEMP/final-au.txt"
+          grep -iE 'tone3000|TFTF|T3K0' "$RUNNER_TEMP/final-au.txt" || head "$RUNNER_TEMP/final-au.txt"
+          auval -v aumf T3K0 TFTF
           pluginval --strictness-level 10 --timeout-ms 600000 --validate "$HOME/Library/Audio/Plug-Ins/Components/TONE3000.component"
       - name: LV2 metadata
         if: "!cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux'"
