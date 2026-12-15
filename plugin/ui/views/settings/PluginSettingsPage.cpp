@@ -98,6 +98,9 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
       showScenes_("Show Scenes",
                   "Store up to four sounds per preset. Presets with scenes always show the Scenes button."),
       showLiveMode_("Show Live Mode", "Open setlists and performance controls from the account menu."),
+      showRecorder_("Show Recorder",
+                    "Adds a button beside the tuner. Recording starts when you press Start recording. "
+                    "The button stays visible until you save or clear your take."),
       namSize_("NAM A2 Size",
                "Default size for new NAM blocks. Existing blocks keep their own, so presets load as saved."),
       lite_("A2-Lite", "Sounds great and uses less CPU"),
@@ -167,12 +170,14 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   showPitch_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowPitchControl, on); };
   showMatch_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowMatchControl, on); };
   showScenes_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowScenes, on); };
+  showLiveMode_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowLiveMode, on); };
+  showRecorder_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowRecorderControl, on); };
   add(display_, showGate_);
   add(display_, showPitch_);
   add(display_, showMatch_);
   add(display_, showScenes_);
-  showLiveMode_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowLiveMode, on); };
   add(display_, showLiveMode_);
+  add(display_, showRecorder_);
 
   // NAM A2 Size.
   namSize_.setInlineLabel();
@@ -287,10 +292,15 @@ PluginSettingsPage::~PluginSettingsPage() {
 }
 
 void PluginSettingsPage::prefChanged(const juce::String& key) {
+  if (key == UiPrefs::kShowRecorderControl) syncRecorderPref();
   if (key == UiPrefs::kShowHints || key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl ||
       key == UiPrefs::kShowMatchControl || key == UiPrefs::kShowScenes || key == UiPrefs::kShowLiveMode ||
       key == UiPrefs::kShowBlockSizeControl || key == UiPrefs::kShowBlockNormalizeControl)
     syncPrefs();
+}
+
+void PluginSettingsPage::syncRecorderPref() {
+  showRecorder_.setValue(services_.prefs.getBool(UiPrefs::kShowRecorderControl, false));
 }
 
 void PluginSettingsPage::syncPrefs() {
@@ -300,6 +310,7 @@ void PluginSettingsPage::syncPrefs() {
   showMatch_.setValue(services_.prefs.getBool(UiPrefs::kShowMatchControl, false));
   showScenes_.setValue(services_.prefs.getBool(UiPrefs::kShowScenes, false));
   showLiveMode_.setValue(services_.prefs.getBool(UiPrefs::kShowLiveMode, true));
+  syncRecorderPref();
   const bool size = services_.prefs.getBool(UiPrefs::kShowBlockSizeControl, false);
   blockSize_.setValue(size);
   blockSize_.setExpanded(size);

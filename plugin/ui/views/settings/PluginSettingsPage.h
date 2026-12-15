@@ -1,5 +1,5 @@
 // Plugin Settings (Settings.tsx pluginTab): one scrollable page of options
-// that work in every build include display preferences for the header,
+// that work in every build. These include display preferences for the header,
 // faceplate and hint bar, NAM A2 size default, the per-block
 // size / normalization controls, calibration (with its dBu field),
 // oversampling (with its rate), multi-core, MIDI Mapping, Presets (export /
@@ -36,9 +36,11 @@ private:
   class DbuField;
 
   void prefChanged(const juce::String& key) override;
+  void sharedPrefsChanged() override { syncRecorderPref(); }
   void chainChanged(const ChainState& state) override;
   void updateNoticeChanged() override { syncFooter(); }
   void syncPrefs();
+  void syncRecorderPref();
   void syncParams();
   void syncFooter();
   // Settings-page parameter edits also become the machine-wide default.
@@ -58,7 +60,7 @@ private:
 
   ToggleRow infoBar_;
   // Powered effects and populated scene banks remain visible regardless.
-  ToggleRow showGate_, showPitch_, showMatch_, showScenes_, showLiveMode_;
+  ToggleRow showGate_, showPitch_, showMatch_, showScenes_, showLiveMode_, showRecorder_;
   FieldRow namSize_;
   RadioOption lite_, full_;
   ToggleRow blockSize_;
