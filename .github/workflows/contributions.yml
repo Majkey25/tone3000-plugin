@@ -17,25 +17,21 @@ jobs:
       matrix:
         platform: [ubuntu-24.04]
         target:
-          - { name: combined, sha: '1588ee13095c1e8c5d5c5a358c3f11ca28e53254' }
-          - { name: PR-390, sha: '6bb8e93186220fc46120fab7ba670c6db08b73da' }
-          - { name: PR-391, sha: 'dd310127565e46cee99eb61a11c0e0ec24aa28a0' }
-          - { name: PR-392, sha: '07e09d122fe2914d23c464f396eed2e66badf88a' }
+          - { name: combined, sha: 'a1be09566278c0b2239b22a806e1a65038d9c4e5' }
+          - { name: PR-390, sha: '0836cfb50ef5e39a5c29724c8a5f7e116d4eccdb' }
         include:
           - platform: windows-2025
-            target: { name: PR-390, sha: '6bb8e93186220fc46120fab7ba670c6db08b73da' }
+            target: { name: PR-390, sha: '0836cfb50ef5e39a5c29724c8a5f7e116d4eccdb' }
           - platform: windows-2025
-            target: { name: PR-392, sha: '07e09d122fe2914d23c464f396eed2e66badf88a' }
-          - platform: windows-2025
-            target: { name: combined, sha: '1588ee13095c1e8c5d5c5a358c3f11ca28e53254' }
+            target: { name: combined, sha: 'a1be09566278c0b2239b22a806e1a65038d9c4e5' }
           - platform: ubuntu-24.04-arm
-            target: { name: combined, sha: '1588ee13095c1e8c5d5c5a358c3f11ca28e53254' }
+            target: { name: combined, sha: 'a1be09566278c0b2239b22a806e1a65038d9c4e5' }
           - platform: ios
-            target: { name: combined, sha: '1588ee13095c1e8c5d5c5a358c3f11ca28e53254' }
+            target: { name: combined, sha: 'a1be09566278c0b2239b22a806e1a65038d9c4e5' }
           - platform: macos-26
-            target: { name: combined, sha: '1588ee13095c1e8c5d5c5a358c3f11ca28e53254' }
+            target: { name: combined, sha: 'a1be09566278c0b2239b22a806e1a65038d9c4e5' }
           - platform: macos-15-intel
-            target: { name: combined, sha: '1588ee13095c1e8c5d5c5a358c3f11ca28e53254' }
+            target: { name: combined, sha: 'a1be09566278c0b2239b22a806e1a65038d9c4e5' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
