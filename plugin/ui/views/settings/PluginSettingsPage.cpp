@@ -93,8 +93,7 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
                  "Transpose your instrument up or down without retuning or use a MIDI expression pedal for "
                  "whammy-style effects."),
       showMatch_("Show Loudness Match",
-                 "Levels any tone, IR or preset to a reference loudness measured from your playing, and "
-                 "compares two rigs at equal level. Only the output level changes."),
+                 "Compare two rigs at the same loudness. Match adjusts only the output level."),
       showScenes_("Show Scenes",
                   "Store up to four sounds per preset. Presets with scenes always show the Scenes button."),
       showLiveMode_("Show Live Mode", "Open setlists and performance controls from the account menu."),
