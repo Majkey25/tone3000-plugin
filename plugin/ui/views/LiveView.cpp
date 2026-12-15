@@ -183,9 +183,12 @@ void LiveView::SceneButton::paintButton(juce::Graphics& g, bool hover, bool down
   auto row = getLocalBounds().reduced(16, 0);
   const auto font = Fonts::sans(17, true);
   if (active) {
+    // Centre the pair without narrowing the actual text box to a rounded
+    // font measurement. Fractional scaling can otherwise elide the last glyph.
     const int width = 22 + juce::roundToInt(Fonts::width(font, getButtonText()));
-    row = row.withSizeKeepingCentre(std::min(row.getWidth(), width), row.getHeight());
-    Icons::draw(g, Icon::Check, row.removeFromLeft(22).toFloat().withSizeKeepingCentre(16, 16), ink);
+    auto content = row.withSizeKeepingCentre(std::min(row.getWidth(), width), row.getHeight());
+    Icons::draw(g, Icon::Check, content.removeFromLeft(22).toFloat().withSizeKeepingCentre(16, 16), ink);
+    row.removeFromLeft(22);
   }
   paint::text(g, getButtonText(), row, font, ink, juce::Justification::centred);
 }
