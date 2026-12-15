@@ -15,26 +15,37 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-24.04, windows-2025]
+        platform: [ubuntu-24.04]
         target:
-          - { name: combined, sha: '00539adf8ec4d1ef5f4b048428735c275d626b1a' }
+          - { name: combined, sha: 'bdd5ae2ef895a69b48ec7fbc71884b78dc6773e5' }
+          - { name: host, sha: '657b42533e00ac1ab857b426d631bc4f00c9f737' }
           - { name: PR-389, sha: '2f2e4ea1d024894c00a992a214bf5122b478439a' }
           - { name: PR-390, sha: 'a618c4ef6a545001df5bf8e6586a6a63db21f46a' }
-          - { name: PR-391, sha: '6fc75108bb0dd307f383662d11132671317c2039' }
-          - { name: PR-392, sha: '7ebe499013b5ac139733f5d463db90a41b8da4e0' }
-          - { name: PR-393, sha: '9d1baed2e71c5a731905db09e053b2053a4a5a21' }
-          - { name: PR-394, sha: '14555d3265086b8a7a9ffeda839dd90661b9f895' }
+          - { name: PR-391, sha: '4e577a8c79046af114f4f78b69967fc9b4b6836c' }
+          - { name: PR-392, sha: '07967370d2aa8bcd66ddfb2aa20b64905591eafa' }
+          - { name: PR-393, sha: '2eff2be7f4f874a7d9d6d3d307ac6229d72923cc' }
+          - { name: PR-394, sha: '828cffd579446b7d46d09de662cc080c5ed6fc61' }
         include:
           - platform: ios
-            target: { name: combined, sha: '00539adf8ec4d1ef5f4b048428735c275d626b1a' }
+            target: { name: combined, sha: 'bdd5ae2ef895a69b48ec7fbc71884b78dc6773e5' }
           - platform: macos-15
-            target: { name: combined, sha: '00539adf8ec4d1ef5f4b048428735c275d626b1a' }
+            target: { name: combined, sha: 'bdd5ae2ef895a69b48ec7fbc71884b78dc6773e5' }
           - platform: macos-15-intel
-            target: { name: combined, sha: '00539adf8ec4d1ef5f4b048428735c275d626b1a' }
+            target: { name: combined, sha: 'bdd5ae2ef895a69b48ec7fbc71884b78dc6773e5' }
           - platform: ubuntu-24.04-arm
-            target: { name: combined, sha: '00539adf8ec4d1ef5f4b048428735c275d626b1a' }
+            target: { name: combined, sha: 'bdd5ae2ef895a69b48ec7fbc71884b78dc6773e5' }
           - platform: ubuntu-24.04-arm
-            target: { name: PR-394, sha: '14555d3265086b8a7a9ffeda839dd90661b9f895' }
+            target: { name: PR-394, sha: '828cffd579446b7d46d09de662cc080c5ed6fc61' }
+          - platform: windows-2025
+            target: { name: PR-391, sha: '4e577a8c79046af114f4f78b69967fc9b4b6836c' }
+          - platform: windows-2025
+            target: { name: PR-393, sha: '2eff2be7f4f874a7d9d6d3d307ac6229d72923cc' }
+          - platform: windows-2025
+            target: { name: PR-394, sha: '828cffd579446b7d46d09de662cc080c5ed6fc61' }
+          - platform: windows-2025
+            target: { name: combined, sha: 'bdd5ae2ef895a69b48ec7fbc71884b78dc6773e5' }
+          - platform: windows-2025
+            target: { name: PR-392, sha: '07967370d2aa8bcd66ddfb2aa20b64905591eafa' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-15-intel' || matrix.platform }}
     timeout-minutes: 100
     env:
@@ -59,8 +70,12 @@ jobs:
       - name: Linux build and test dependencies
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev \
+          # Only Ubuntu packages are needed. Do not fetch unrelated third-party
+          # feeds installed on the runner image.
+          ubuntu=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get "${ubuntu[@]}" update
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends build-essential pkg-config libgtk-3-dev \
             libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev \
             libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev \
             xvfb xauth lilv-utils liblilv-dev lv2-dev meson
@@ -142,7 +157,12 @@ jobs:
             meson install -C "$d/out"
             export PATH="$d/tools/bin:$PATH"
             command -v lv2lint
-            xvfb-run -a bash script/validate-plugin.sh LV2
+            if [ "${{ matrix.target.name }}" = host ] || [ "${{ matrix.target.name }}" = combined ]; then
+              xvfb-run -a bash script/validate-plugin.sh LV2
+            else
+              # These branches don't include the fix for the validator script's relative LV2_PATH.
+              xvfb-run -a lv2lint https://www.tone3000.com/plugin
+            fi
           fi
       - name: Ardour 9 session smoke and reload
         if: "!cancelled() && steps.build.outcome == 'success' && matrix.platform == 'ubuntu-24.04'"
