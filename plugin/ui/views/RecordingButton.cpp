@@ -83,8 +83,9 @@ RecordingButton::RecordingButton(Services& services)
       panel_.close();
     } else {
       refresh();
-      // A device restart may have cleared the last take since the last tick.
-      if (isVisible()) panel_.open(*this, Popover::Align::right, 8);
+      // The device may have restarted or MIDI opened the full-screen
+      // tuner between a keyboard press and delivery of its click.
+      if (isVisible() && (getPeer() == nullptr || isShowing())) panel_.open(*this, Popover::Align::right, 8);
     }
   };
   panel_.window.onCellClick = [this](int index) {

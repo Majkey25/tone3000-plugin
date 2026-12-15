@@ -605,6 +605,7 @@ void PluginRoot::setTunerShown(bool shown) {
     tuner_.reset();
   }
   syncTakeovers();
+  if (shown && live_) header_.recorder().closePanel();
   header_.setTunerShown(shown);
   resized();
   if (!moveFocus) return;
@@ -701,8 +702,9 @@ void PluginRoot::paint(juce::Graphics& g) { g.fillAll(theme::kBlack); }
 void PluginRoot::openLive() {
   if (live_ || settings_ || frontModal()) return;
   showChainThen({});
+  header_.recorder().closePanel();
   const bool focus = liveOpener_.remember(*this);
-  live_ = std::make_unique<LiveView>(services_);
+  live_ = std::make_unique<LiveView>(services_, header_.recorder());
   live_->onClose = [this] { closeLive(); };
   live_->onTuner = [this] { setTunerShown(true); };
   addChildComponent(*live_);
@@ -721,8 +723,10 @@ void PluginRoot::closeLive() {
   juce::MessageManager::callAsync([safe = juce::Component::SafePointer<PluginRoot>(this)] {
     if (safe == nullptr || !safe->live_) return;
     safe->setTunerShown(false);
+    safe->header_.recorder().closePanel();
     const bool focus = safe->live_->hasKeyboardFocus(true);
     safe->live_.reset();
+    safe->header_.restoreRecorder();
     safe->services_.shell.setLiveFullscreen(false);
     safe->hintBar_.setVisible(safe->hintsVisible_);
     safe->banner_.setVisible(safe->bannerPhase_ == BannerPhase::shown);

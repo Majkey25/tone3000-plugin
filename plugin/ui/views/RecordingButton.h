@@ -15,6 +15,9 @@ public:
   explicit RecordingButton(Services&);
   ~RecordingButton() override;
 
+  // The panel lives on the root overlay, outside its anchor's parent.
+  void closePanel() { panel_.close(); }
+
   // The header reflows and, for keyboard use, picks the nearest visible
   // control when the recorder leaves the toolbar.
   std::function<void(bool returnFocus)> onVisibilityChanged;

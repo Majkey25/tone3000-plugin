@@ -24,6 +24,10 @@ public:
   ~PluginHeader() override;
 
   PresetBar& presetBar() { return presetBar_; }
+  // Live borrows the actual button, including its take and any pending
+  // file picker. This header owns it for the whole editor lifetime.
+  RecordingButton& recorder() { return recording_; }
+  void restoreRecorder();
 
   void setTunerShown(bool shown);
   void focusTunerButton() { if (tuner_.isShowing()) tuner_.grabKeyboardFocus(); }

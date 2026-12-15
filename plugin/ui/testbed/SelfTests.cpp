@@ -2497,6 +2497,36 @@ struct RecordingButtonTests : juce::UnitTest {
     live.backend->recordedMs = 15000;
     expect(LiveScenario::until([&] { return drive::buttonNamed(root, "Save last 15 seconds") == save; }));
 
+    beginTest("The same armed recorder follows Live and survives the MIDI tuner");
+    const auto* originalTools = button->getParentComponent();
+    const auto originalBounds = button->getBounds();
+    prefs.setBool(UiPrefs::kShowLiveMode, true);
+    root.openLive();
+    expect(root.live() && root.live()->isParentOf(button) && button->isShowing());
+    expect(!arm->isShowing(), "no panel left on the previous screen");
+    auto* edit = drive::buttonNamed(root, "Edit setlists");
+    auto* liveTuner = drive::buttonNamed(root, "Tuner");
+    expect(edit && liveTuner);
+    if (!edit || !liveTuner) return;
+    expectEquals(edit->getX() - button->getRight(), 12);
+    expectEquals(button->getHeight(), edit->getHeight());
+    prefs.setBool(UiPrefs::kShowRecorderControl, false);
+    click(*button);
+    expect(drive::buttonNamed(root, "Save last 15 seconds") == save && save->isEnabled());
+    LiveScenario::focus(*arm);
+    live.backend->fireTunerToggle();
+    expect(root.tunerShown() && !arm->isShowing() && !button->isShowing());
+    live.backend->fireTunerToggle();
+    expect(!root.tunerShown() && button->isShowing() && LiveScenario::focused() == liveTuner);
+    root.closeLive();
+    expect(LiveScenario::until([&] { return !root.live(); }));
+    expect(button->getParentComponent() == originalTools && button->getBounds() == originalBounds);
+    expect(button->isShowing() && button->getTitle().contains("on"));
+    expectEquals(live.backend->recordingMilliseconds(), 15000);
+    prefs.setBool(UiPrefs::kShowRecorderControl, true);
+    click(*button);
+    expect(drive::buttonNamed(root, "Stop and clear") == arm);
+
     beginTest("Hiding the recorder keeps the active take reachable until Stop and clear");
     prefs.setBool(UiPrefs::kShowRecorderControl, false);
     expect(button->isShowing());
@@ -2538,6 +2568,21 @@ struct RecordingButtonTests : juce::UnitTest {
     live.backend->clearRecording();
     click(*button);
     expect(!button->isVisible() && !arm->isShowing());
+
+    beginTest("Re-entering Live honours the idle preference and keeps keyboard focus in Live");
+    root.openLive();
+    expect(root.live() && root.live()->isParentOf(button) && !button->isVisible());
+    prefs.setBool(UiPrefs::kShowRecorderControl, true);
+    LiveScenario::focus(*button);
+    expect(live.key(juce::KeyPress::returnKey));
+    expect(LiveScenario::until([&] { return arm->isShowing(); }));
+    prefs.setBool(UiPrefs::kShowRecorderControl, false);
+    expect(!button->isVisible() && !arm->isShowing());
+    expect(LiveScenario::focused() == drive::buttonNamed(root, "Edit setlists"));
+    root.closeLive();
+    expect(LiveScenario::until([&] { return !root.live(); }));
+    expect(button->getParentComponent() == originalTools && !button->isVisible());
+    expect(tuner->getParentComponent()->getBounds() == toolbar && tuner->getBounds() == tunerAtRest);
   }
 };
 RecordingButtonTests recordingButtonTests;

@@ -2,6 +2,7 @@
 // and Tab paths in performance mode. The normal tuner opens above it.
 #pragma once
 
+#include "RecordingButton.h"
 #include "services/LiveSet.h"
 #include "services/Services.h"
 #include "widgets/AccessibleGroup.h"
@@ -13,7 +14,7 @@ namespace t3k::ui {
 
 class LiveView : public juce::Component, private MeterStore::Listener, private ChainStore::Listener {
 public:
-  explicit LiveView(Services&);
+  LiveView(Services&, RecordingButton&);
   ~LiveView() override;
 
   std::function<void()> onTuner, onClose;
@@ -45,6 +46,7 @@ private:
   void confirmDelete(bool);
 
   Services& services_;
+  RecordingButton& recorder_;
   LiveSet set_;
   using Style = PillButton::Style;
   PillButton edit_{"Edit setlists", Style::outline}, exit_{"Exit Live", Style::outline};

@@ -51,11 +51,7 @@ PluginHeader::PluginHeader(Services& services)
     if (onToggleTuner) onToggleTuner(!tunerShown_);
   };
   tools_.addAndMakeVisible(tuner_);
-  tools_.addChildComponent(recording_);
-  recording_.onVisibilityChanged = [this](bool returnFocus) {
-    resized();
-    if (returnFocus) focusTunerButton();
-  };
+  restoreRecorder();
 
   undo_.setHelpText(help::text(help::Key::undo));
   undo_.onClick = [this] {
@@ -103,6 +99,16 @@ PluginHeader::PluginHeader(Services& services)
 PluginHeader::~PluginHeader() {
   services_.session.removeListener(this);
   services_.chain.removeListener(this);
+}
+
+void PluginHeader::restoreRecorder() {
+  tools_.addChildComponent(recording_);
+  recording_.setSize(tuner_.getWidth(), tuner_.getHeight());
+  recording_.onVisibilityChanged = [this](bool returnFocus) {
+    resized();
+    if (returnFocus) focusTunerButton();
+  };
+  if (!getLocalBounds().isEmpty()) resized();
 }
 
 void PluginHeader::sessionChanged() {
@@ -155,11 +161,12 @@ void PluginHeader::resized() {
   int x = place(account_, area.getRight()) - kGroupGap;
   x = place(redo_, x) - kPairGap;
   x = place(undo_, x) - kGroupGap;
-  if (recording_.isVisible()) x = place(recording_, x) - kPairGap;
+  const bool inToolbar = recording_.getParentComponent() == &tools_;
+  if (inToolbar && recording_.isVisible()) x = place(recording_, x) - kPairGap;
   x = place(tuner_, x) - kGroupGap;
   // fitToChildren includes hidden children. Reserve no slot in the
   // toolbar's accessibility bounds while the recorder is hidden.
-  if (!recording_.isVisible()) recording_.setTopLeftPosition(tuner_.getPosition());
+  if (inToolbar && !recording_.isVisible()) recording_.setTopLeftPosition(tuner_.getPosition());
   x = place(stereo_, x) - kGroupGap;
   tools_.fitToChildren();
   place(presetBar_, x);

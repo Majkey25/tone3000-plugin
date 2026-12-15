@@ -25,11 +25,16 @@ void label(PillButton& button, const juce::String& text) {
 }
 }  // namespace
 
-LiveView::LiveView(Services& services)
-    : services_(services), set_(services.backend, services.chain, services.presets, services.prefs) {
+LiveView::LiveView(Services& services, RecordingButton& recorder)
+    : services_(services), recorder_(recorder), set_(services.backend, services.chain, services.presets, services.prefs) {
   setOpaque(true);
   setMouseClickGrabsKeyboardFocus(false);
   a11y::makeGroup(*this, "Live mode");
+  addChildComponent(recorder_);
+  recorder_.onVisibilityChanged = [this](bool returnFocus) {
+    repaint(0, 0, getWidth(), design::kHeaderHeight);
+    if (returnFocus && edit_.isShowing()) edit_.grabKeyboardFocus();
+  };
   for (auto* b : {&edit_, &exit_, &previous_, &next_, &tuner_, &clear_}) addAndMakeVisible(b);
   for (auto* b : {&previous_, &next_, &tuner_}) b->setMetrics({24, 14, 24, 12});
   edit_.setLeadingIcon(Icon::Pencil, 16);
@@ -153,6 +158,7 @@ LiveView::LiveView(Services& services)
 }
 
 LiveView::~LiveView() {
+  recorder_.onVisibilityChanged = nullptr;
   services_.chain.removeListener(this);
   services_.meters.removeListener(this);
 }
@@ -359,6 +365,8 @@ void LiveView::resized() {
   exit_.setBounds(top.removeFromRight(112));
   top.removeFromRight(12);
   edit_.setBounds(top.removeFromRight(144));
+  top.removeFromRight(12);
+  recorder_.setBounds(top.removeFromRight(top.getHeight()));
 
   auto footer = area.removeFromBottom(kMonitorHeight);
   clear_.setBounds(footer.removeFromRight(112).withSizeKeepingCentre(112, 38));
@@ -500,7 +508,8 @@ void LiveView::paint(juce::Graphics& g) {
   Brand::drawLogo(g, header.removeFromLeft(160).toFloat().withSizeKeepingCentre(160, 24));
   header.removeFromLeft(24);
   paint::text(g, "LIVE", header.removeFromLeft(72), Fonts::mono(18, true), theme::kBrandYellow);
-  paint::text(g, set_.lists()[set_.selected()].name, header.withRight(edit_.getX() - 20),
+  const int controlsStart = recorder_.isVisible() ? recorder_.getX() : edit_.getX();
+  paint::text(g, set_.lists()[set_.selected()].name, header.withRight(controlsStart - 20),
               Fonts::sans(20, true), theme::kWhite);
   paint::hairlineH(g, 0, getWidth(), design::kHeaderHeight - 1, theme::kBorder);
 
