@@ -1,5 +1,7 @@
 #include "LiveView.h"
 
+#include <utility>
+
 #include "core/Brand.h"
 #include "core/Design.h"
 #include "core/Fonts.h"
@@ -151,6 +153,7 @@ LiveView::LiveView(Services& services, RecordingButton& recorder)
     };
   }
   services_.chain.addListener(this);
+  juce::Desktop::getInstance().addFocusChangeListener(this);
   services_.meters.addListener(this);
   inputClipped_ = services_.meters.clipped("input");
   outputClipped_ = services_.meters.clipped("output");
@@ -159,6 +162,7 @@ LiveView::LiveView(Services& services, RecordingButton& recorder)
 }
 
 LiveView::~LiveView() {
+  juce::Desktop::getInstance().removeFocusChangeListener(this);
   recorder_.onPanelChange(nullptr);
   recorder_.onVisibilityChanged = nullptr;
   services_.chain.removeListener(this);
@@ -177,8 +181,13 @@ void LiveView::SceneButton::paintButton(juce::Graphics& g, bool hover, bool down
   }
   if (hasKeyboardFocus(false)) paint::border(g, box.reduced(3), radius, ink, 2);
   auto row = getLocalBounds().reduced(16, 0);
-  if (active) Icons::draw(g, Icon::Check, row.removeFromLeft(22).toFloat().withSizeKeepingCentre(16, 16), ink);
-  paint::text(g, getButtonText(), row, Fonts::sans(17, true), ink, juce::Justification::centred);
+  const auto font = Fonts::sans(17, true);
+  if (active) {
+    const int width = 22 + juce::roundToInt(Fonts::width(font, getButtonText()));
+    row = row.withSizeKeepingCentre(std::min(row.getWidth(), width), row.getHeight());
+    Icons::draw(g, Icon::Check, row.removeFromLeft(22).toFloat().withSizeKeepingCentre(16, 16), ink);
+  }
+  paint::text(g, getButtonText(), row, font, ink, juce::Justification::centred);
 }
 
 void LiveView::chainChanged(const ChainState& state) {
@@ -197,6 +206,34 @@ void LiveView::chainChanged(const ChainState& state) {
   }
   resized();
   repaint();
+}
+
+bool LiveView::handleShortcut(const juce::KeyPress& key) {
+  if (editing_) return false;
+  // Printable keys belong to the host until a Live control has focus.
+  if (key == juce::KeyPress('T') && hasKeyboardFocus(true)) {
+    tuner_.onClick();
+    return true;
+  }
+  if (key != juce::KeyPress::leftKey && key != juce::KeyPress::rightKey) return false;
+  const bool forward = key == juce::KeyPress::rightKey;
+  auto& button = forward ? next_ : previous_;
+  if (!button.isEnabled()) return false;
+  // Key repeat must never run through a setlist. A separate press of the
+  // other arrow can still change direction before this one comes up.
+  auto& held = forward ? nextHeld_ : previousHeld_;
+  if (!std::exchange(held, true)) button.onClick();
+  return true;
+}
+
+void LiveView::releaseStepKeys() {
+  if (previousHeld_ && !juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::leftKey)) previousHeld_ = false;
+  if (nextHeld_ && !juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::rightKey)) nextHeld_ = false;
+}
+
+void LiveView::globalFocusChanged(juce::Component*) {
+  // The host can take focus and receive the release instead of the editor.
+  if (getPeer() == nullptr || !getPeer()->isFocused()) previousHeld_ = nextHeld_ = false;
 }
 
 void LiveView::message(const juce::String& text) {
@@ -324,6 +361,9 @@ juce::String LiveView::checkLabel() const {
 void LiveView::sync() {
   if (editing_) updateEditor();
   chainChanged(services_.chain.state());
+  previous_.setHelpText(editing_ ? juce::String{} : help::text(help::Key::livePrevious));
+  next_.setHelpText(editing_ ? juce::String{} : help::text(help::Key::liveNext));
+  tuner_.setHelpText(editing_ ? juce::String{} : help::text(help::Key::liveTuner));
   previous_.setEnabled(set_.size() > 0);
   next_.setEnabled(set_.size() > 0);
   const auto& active = services_.chain.state().preset;
@@ -359,7 +399,7 @@ void LiveView::updateMonitors() {
     return meters.clipped(id) ? juce::String("clipped") : juce::String(meters.level(id), 1) + " dB";
   };
   clear_.setDescription("Input " + signal("input") + ". Output " + signal("output") +
-                        ". DSP " + juce::String(meters.cpuPercent(), 1) + " percent.");
+                        ". CPU " + juce::String(meters.cpuPercent(), 1) + " percent.");
   repaint(monitors_);
 }
 
@@ -383,9 +423,13 @@ void LiveView::resized() {
 
   if (showScenes_) {
     auto row = area.removeFromBottom(60);
-    const auto width = row.getWidth() / static_cast<int>(sceneButtons_.size());
-    for (auto& button : sceneButtons_)
-      button.setBounds(row.removeFromLeft(width).removeFromTop(44).reduced(6, 0));
+    int remaining = static_cast<int>(sceneButtons_.size());
+    for (auto& button : sceneButtons_) {
+      const auto width = (row.getWidth() - (remaining - 1) * form::kControlGap) / remaining;
+      button.setBounds(row.removeFromLeft(width).removeFromTop(44));
+      row.removeFromLeft(form::kControlGap);
+      --remaining;
+    }
   }
   readout_ = area.reduced(0, 20);
   // Stretch the gaps between rows with the window, keeping the title
@@ -437,7 +481,7 @@ void LiveView::paintMonitors(juce::Graphics& g) const {
   }
   const auto cpu = meters.cpuPercent();
   Icons::draw(g, Icon::Gauge, row.removeFromLeft(28).toFloat().withSizeKeepingCentre(20, 20), theme::kMuted);
-  paint::text(g, "DSP " + juce::String(cpu, 1) + "%", row.withTrimmedLeft(6), Fonts::mono(15, true),
+  paint::text(g, "CPU " + juce::String(cpu, 1) + "%", row.withTrimmedLeft(6), Fonts::mono(15, true),
               cpu >= 100 ? theme::kBrandYellow : theme::kWhite);
 }
 

@@ -28,6 +28,8 @@ enum class Key {
   // Top bar
   tuner, recording, recordingWindow, recordingStart, recordingSave, recordingClear,
   undo, redo, settings, account, accountWithLive, monoMode, stereoMode,
+  // Live performance
+  livePrevious, liveNext, liveTuner,
   // Presets
   presetPrev, presetNext, presetBrowse, presetSave, presetNew, presetRename, presetDelete,
   presetReorder, presetDrag, presetPcToggle, presetPc,

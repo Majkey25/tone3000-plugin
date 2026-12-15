@@ -445,6 +445,7 @@ bool PluginRoot::FocusPolicy::keyPressed(const juce::KeyPress& key, juce::Compon
   }
   if (focused != nullptr) return false;
   if (windowKey && sceneShortcut(key)) return true;
+  if (windowKey && root_.liveShortcut(key)) return true;
   // A screen opened with the mouse leaves nothing focused, so its Escape
   // arrives here rather than through PluginRoot::keyPressed.
   if (key == juce::KeyPress::escapeKey) return root_.closeFrontScreen();
@@ -486,7 +487,8 @@ bool PluginRoot::FocusPolicy::sceneShortcut(const juce::KeyPress& key) {
   return sceneKeysDown_[slot];
 }
 
-bool PluginRoot::FocusPolicy::keyStateChanged([[maybe_unused]] bool isKeyDown, juce::Component*) {
+bool PluginRoot::FocusPolicy::keyStateChanged(bool isKeyDown, juce::Component*) {
+  if (!isKeyDown && root_.live_) root_.live_->releaseStepKeys();
 #if JUCE_MAC
   // On macOS JUCE synthesises a release immediately after each Command
   // press. The next modifier change or a different key also updates us.
@@ -540,6 +542,14 @@ bool PluginRoot::keysBelongElsewhere(const juce::Component& focused) const {
   return false;
 }
 
+bool PluginRoot::liveShortcut(const juce::KeyPress& key) {
+  if (!live_ || settings_ || !live_->isShowing() || isCurrentlyBlockedByAnotherModalComponent() ||
+      getPeer() == nullptr || !getPeer()->isFocused()) return false;
+  for (auto* child : overlay_.getChildren())
+    if (child->isVisible() && dynamic_cast<Popover*>(child) != nullptr) return false;
+  return live_->handleShortcut(key);
+}
+
 bool PluginRoot::moveToGroup(bool forward) {
   auto* settings = settingsInFront();
   auto* group = a11y::moveToGroup(settings != nullptr ? static_cast<juce::Component&>(*settings) : *this, forward);
@@ -560,6 +570,7 @@ bool PluginRoot::keyPressed(const juce::KeyPress& key) {
   if (focused == nullptr || !isParentOf(focused)) return false;
   const bool screenKeys = !keysBelongElsewhere(*focused);
   if (screenKeys && focusPolicy_.sceneShortcut(key)) return true;
+  if (screenKeys && live_ && live_->isParentOf(focused) && liveShortcut(key)) return true;
   bool forward = true;
   if (a11y::isGroupKey(key, forward)) return screenKeys && moveToGroup(forward);
   if (key != juce::KeyPress::escapeKey) return false;
