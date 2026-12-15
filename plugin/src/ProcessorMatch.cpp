@@ -235,7 +235,7 @@ TONE3000Processor::CompareSlot TONE3000Processor::captureCompareSlot() const {
   juce::String presetName;
   {
     juce::ScopedLock lock(chainMutex);
-    slot.settings = captureChainSnapshot(false);
+    slot.settings = captureChainSnapshot();
     appendScenes(slot.settings);
     for (const auto& l : lanes) {
       for (const auto& live : l) {
@@ -295,7 +295,7 @@ bool TONE3000Processor::compareSlotIsCurrent(const CompareSlot& slot) const {
   juce::String presetId, presetName;
   {
     juce::ScopedLock lock(chainMutex);
-    live = captureChainSnapshot(false);
+    live = captureChainSnapshot();
     appendScenes(live);
     presetId = activePresetId;
     presetName = activePresetName;

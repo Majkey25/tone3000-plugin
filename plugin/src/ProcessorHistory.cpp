@@ -45,7 +45,7 @@ juce::ValueTree TONE3000Processor::captureChainSnapshot(PendingArtwork* artwork)
     snapshot.appendChild(tree, nullptr);
   }
 
-  if (includeModelData)
+  if (artwork != nullptr)
     appendScenes(snapshot);  // undo shares the immutable bank separately
   return snapshot;
 }
