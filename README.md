@@ -428,7 +428,7 @@ restores any edits you made before switching. **Save Preset** writes the
 scenes and the current sound to the preset file. A DAW project remembers
 both.
 
-With the signal chain in view and the plugin window focused, press **Ctrl+1**
+With the signal chain or Live performance screen focused, press **Ctrl+1**
 through **Ctrl+4** (**Command+1** through **Command+4** on Mac) to recall
 scenes A through D. Close any open panel or text field first. Empty slots
 leave the shortcut to the host. Some DAWs reserve these keys.
@@ -586,7 +586,7 @@ setting off during a take, the button stays until you save or clear it.
    fails, the yellow save icon offers **Retry save** or **Discard take**.
    Start recording again for the next take.
 
-With the editor focused on the main chain, press **Ctrl+Shift+R** to start
+With the main chain or Live performance screen focused, press **Ctrl+Shift+R** to start
 and **Ctrl+Shift+S** to save. On Apple keyboards use **Command** instead
 of **Ctrl**. Close menus and panels first. Your DAW may reserve these keys.
 

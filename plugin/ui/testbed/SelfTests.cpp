@@ -2680,6 +2680,27 @@ struct RecordingButtonTests : juce::UnitTest {
     expect(button->getParentComponent() == originalTools && !button->isVisible());
     expect(tuner->getParentComponent()->getBounds() == toolbar && tuner->getBounds() == tunerAtRest);
 
+    beginTest("Recorder shortcuts work on stage and leave setlist editing alone");
+    prefs.setBool(UiPrefs::kShowRecorderControl, true);
+    root.openLive();
+    edit = drive::buttonNamed(root, "Edit setlists");
+    expect(edit != nullptr);
+    if (!edit) return;
+    LiveScenario::focus(*edit);
+    expect(live.key('R', mods));
+    live.peer->handleKeyUpOrDown(false);
+    expectEquals(live.backend->recordingWindow, 15);
+    live.backend->recordedMs = 500;
+    expect(live.key('S', mods));
+    live.peer->handleKeyUpOrDown(false);
+    expect(root.services().toast.message().contains("No audio to save"));
+    root.services().toast.clear();
+    live.backend->clearRecording();
+    click(*edit);
+    expect(!live.key('R', mods));
+    root.closeLive();
+    expect(LiveScenario::until([&] { return !root.live(); }));
+
     beginTest("Recorder shortcuts stay out of text, other screens and host key combinations");
     prefs.setBool(UiPrefs::kShowRecorderControl, true);
     {
@@ -4143,6 +4164,20 @@ struct SceneAccessibilityTests : juce::UnitTest {
     expect(LiveScenario::focused() == presets);
     live.peer->handleKeyUpOrDown(false);
     live.key(juce::KeyPress::escapeKey);
+
+    beginTest("Live uses the stage buttons for stored scenes and leaves empty slots to the host");
+    root.services().prefs.setBool(UiPrefs::kShowLiveMode, true);
+    root.openLive();
+    expect(root.live() != nullptr);
+    expect(live.key('3', command));
+    live.peer->handleKeyUpOrDown(false);
+    expectEquals(state.activeScene, 2);
+    expect(!live.key('4', command));
+    expect(live.key('1', command));
+    live.peer->handleKeyUpOrDown(false);
+    expectEquals(state.activeScene, 0);
+    root.closeLive();
+    expect(LiveScenario::until([&] { return !root.live(); }));
 
     beginTest("the tuner, tone browser, settings and a knob's text entry keep their keys");
     root.setTunerShown(true);

@@ -20,6 +20,8 @@ public:
 
   std::function<void()> onTuner, onClose;
   bool finishEditing();
+  bool performing() const { return isShowing() && !editing_; }
+  bool triggerScene(size_t slot);
   bool handleShortcut(const juce::KeyPress&);
   void releaseStepKeys();
   void focusTuner() { tuner_.grabKeyboardFocus(); }

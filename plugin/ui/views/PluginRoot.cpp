@@ -473,7 +473,8 @@ bool PluginRoot::FocusPolicy::sceneShortcut(const juce::KeyPress& key) {
   const auto slot = static_cast<size_t>(key.getKeyCode()) - '1';
   if (slot >= sceneKeysDown_.size() || key.getModifiers() != juce::ModifierKeys::commandModifier)
     return false;
-  if (root_.settings_ || !root_.main_.chainScreen().gallery().isShowing() ||
+  if (root_.settings_ || root_.tunerShown() ||
+      !(root_.live_ ? root_.live_->performing() : root_.main_.chainScreen().gallery().isShowing()) ||
       root_.isCurrentlyBlockedByAnotherModalComponent())
     return false;
   // A click can drop focus inside a still-open menu. Keep the menu in
@@ -484,7 +485,8 @@ bool PluginRoot::FocusPolicy::sceneShortcut(const juce::KeyPress& key) {
   if (sceneKeysDown_[slot]) return true;
   // A MIDI preset change can have landed since the last UI clock tick.
   root_.services_.chain.refresh();
-  sceneKeysDown_[slot] = root_.header_.presetBar().recallScene(slot);
+  sceneKeysDown_[slot] = root_.live_ ? root_.live_->triggerScene(slot)
+                                     : root_.header_.presetBar().recallScene(slot);
   return sceneKeysDown_[slot];
 }
 
@@ -560,7 +562,8 @@ bool PluginRoot::recorderShortcut(const juce::KeyPress& key) {
   const bool start = key == juce::KeyPress('R', mods, 0);
   if (!start && key != juce::KeyPress('S', mods, 0)) return false;
   auto& recorder = header_.recorder();
-  if (!recorder.isShowing() || !main_.chainScreen().gallery().isShowing() || settings_ ||
+  if (!recorder.isShowing() || settings_ || tunerShown() ||
+      !(live_ ? live_->performing() : main_.chainScreen().gallery().isShowing()) ||
       frontModal() || isCurrentlyBlockedByAnotherModalComponent() ||
       getPeer() == nullptr || !getPeer()->isFocused()) return false;
   // A mouse-opened menu can still be up with no control focused.

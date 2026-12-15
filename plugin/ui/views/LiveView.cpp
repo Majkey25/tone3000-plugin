@@ -211,6 +211,12 @@ void LiveView::chainChanged(const ChainState& state) {
   repaint();
 }
 
+bool LiveView::triggerScene(size_t slot) {
+  if (!performing() || slot >= sceneButtons_.size() || !sceneButtons_[slot].isShowing()) return false;
+  sceneButtons_[slot].onClick();
+  return true;
+}
+
 bool LiveView::handleShortcut(const juce::KeyPress& key) {
   if (editing_) return false;
   // Printable keys belong to the host until a Live control has focus.
