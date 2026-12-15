@@ -34,6 +34,7 @@
 #include <gtest/gtest.h>
 #include <juce_events/juce_events.h>
 
+#include <limits>
 #include <thread>
 
 namespace {
@@ -289,9 +290,6 @@ TEST(HostProgramTest, RejectedStatePreservesTheCurrentRigAndUndoHistory) {
   TONE3000Processor proc;
   proc.setPresetStoreForTesting(tmp.dir);
   setToneBass(proc, 2.0f);
-  // Empty banks intentionally write v1. Exercise the latest supported
-  // schema before constructing the first unsupported one below.
-  ASSERT_TRUE(proc.storeScene(0, "Intro"));
   juce::MemoryBlock saved;
   proc.getStateInformation(saved);
   ASSERT_GT(saved.getSize(), 4u);
@@ -322,7 +320,9 @@ TEST(HostProgramTest, RejectedStatePreservesTheCurrentRigAndUndoHistory) {
   juce::ValueTree preset("T3KPreset");
   preset.appendChild(snapshot.createCopy(), nullptr);
   reject("legacy preset, same magic", frameSession(preset));
-  tree.setProperty("schemaVersion", static_cast<int>(tree["schemaVersion"]) + 1, nullptr);
+  // A writer may choose an older compatible schema for a simple rig.
+  // ProcessorTest separately checks the first unsupported version.
+  tree.setProperty("schemaVersion", std::numeric_limits<int>::max(), nullptr);
   reject("future schema", frameSession(tree));
   tree.setProperty("schemaVersion", "1.0", nullptr);
   reject("malformed schema", frameSession(tree));
