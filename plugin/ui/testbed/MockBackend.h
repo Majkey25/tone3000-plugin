@@ -101,6 +101,8 @@ public:
   void setLiveStep(std::function<bool(int, int)> step) override { liveStep = std::move(step); }
   std::function<bool(int, int)> liveStep;
   int lastLiveScene = -1;
+  bool forwardsMidiPrograms = true;
+  bool receivesMidiPrograms() const override { return forwardsMidiPrograms; }
   void setLiveProgram(std::function<bool(int, int)> program) override { liveProgram = std::move(program); }
   std::function<bool(int, int)> liveProgram;
   bool renamePreset(const juce::String&, const juce::String&) override { return true; }

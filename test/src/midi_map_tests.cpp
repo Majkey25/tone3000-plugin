@@ -504,6 +504,8 @@ TEST(MidiMapperTest, ProgramChangeDeliversProgramNumber) {
 
   std::vector<int> positions;
   int requested = -1;
+  int directScene = -1;
+  proc.midiMapper.onSceneRecall = [&](int scene) { directScene = scene; };
   proc.midiMapper.onLiveProgram = [&](int pc, int scene) {
     requested = scene;
     positions.push_back(pc);
@@ -521,6 +523,7 @@ TEST(MidiMapperTest, ProgramChangeDeliversProgramNumber) {
   pumpMessages();
   EXPECT_EQ(positions, std::vector<int>{127});
   EXPECT_EQ(requested, 2);
+  EXPECT_EQ(directScene, -1);
   EXPECT_EQ(programs.size(), 1u);
   EXPECT_EQ(steps, 0);
 

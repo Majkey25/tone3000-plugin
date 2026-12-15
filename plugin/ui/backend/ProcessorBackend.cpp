@@ -187,6 +187,10 @@ bool ProcessorBackend::playLivePreset(const juce::String& id, int scene) {
 void ProcessorBackend::setLiveStep(std::function<bool(int, int)> step) {
   processor_.midiMapper.onLiveStep = std::move(step);
 }
+bool ProcessorBackend::receivesMidiPrograms() const {
+  // JUCE's VST3 wrapper delivers Program Change as setCurrentProgram.
+  return processor_.wrapperType != juce::AudioProcessor::wrapperType_VST3;
+}
 void ProcessorBackend::setLiveProgram(std::function<bool(int, int)> program) {
   processor_.midiMapper.onLiveProgram = std::move(program);
 }

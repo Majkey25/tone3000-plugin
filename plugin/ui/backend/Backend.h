@@ -110,6 +110,8 @@ public:
   virtual void prepareLivePreset(const juce::String& id, std::function<void(juce::Result)> done) = 0;
   virtual bool playLivePreset(const juce::String& id, int scene) = 0;
   virtual void setLiveStep(std::function<bool(int, int)> step) = 0;
+  // Host programs use the library even if a setlist claims raw MIDI.
+  virtual bool receivesMidiPrograms() const = 0;
   virtual void setLiveProgram(std::function<bool(int, int)> program) = 0;
   virtual bool renamePreset(const juce::String& presetId, const juce::String& newName) = 0;
   virtual bool deletePreset(const juce::String& presetId) = 0;
