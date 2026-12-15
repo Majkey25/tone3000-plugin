@@ -27,7 +27,7 @@ install, load tones, and use it.
   preset (Plugin Settings → Presets opens the folder), so they can be backed
   up or copied between machines.
 - **Switch sounds inside a preset.** Store four named [scenes](#preset-scenes)
-  and recall them from the top bar or a MIDI footswitch.
+  and recall them from the top bar, a keyboard shortcut or a MIDI footswitch.
 - **Keep a riff after playing it.** [Retrospective recording](#retrospective-recording)
   keeps a rolling history in memory while armed. Save the clean DI, processed
   audio and a portable snapshot of the current tone together.
@@ -427,6 +427,11 @@ Undo and redo work on all four actions, including recall. Undoing a recall
 restores any edits you made before switching. **Save Preset** writes the
 scenes and the current sound to the preset file. A DAW project remembers
 both.
+
+With the signal chain in view and the plugin window focused, press **Ctrl+1**
+through **Ctrl+4** (**Command+1** through **Command+4** on Mac) to recall
+scenes A through D. Close any open panel or text field first. Empty slots
+leave the shortcut to the host. Some DAWs reserve these keys.
 
 In **Plugin Settings → MIDI Mapping**, learn a CC or note for **Scene A**
 through **Scene D**. The mapping follows the letter across presets. A press
