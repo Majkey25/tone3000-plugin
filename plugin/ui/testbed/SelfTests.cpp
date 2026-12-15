@@ -2406,6 +2406,18 @@ struct LiveScenario {
       at(pos, true);
       at(pos, false);
     }
+    bool clickTarget(juce::Component& target) {
+      if (!live.until([&] {
+            return live.peer->getComponent().getComponentAt(live.centre(target).roundToInt()) == &target;
+          })) return false;
+      // Pumping native mouse movement between these two injected events
+      // can move the pointer off a small control before its release.
+      const auto pos = live.centre(target);
+      send(pos, false);
+      send(pos, true);
+      send(pos, false);
+      return true;
+    }
   };
   Pointer mouse() { return Pointer{*this}; }
   // A finger, or nothing where the platform has no touch input source
@@ -3278,7 +3290,7 @@ struct SplitTests : juce::UnitTest {
       // A real click: the button sits in the branch dot's tall hit zone and
       // must take its own clicks.
       auto mouse = live.mouse();
-      mouse.click(live.centre(*button));
+      expect(mouse.clickTarget(*button));
       expect(LiveScenario::until([&] { return shownOf<SplitPanel>(live.root()) != nullptr; }), "the panel opens");
       auto* panel = shownOf<SplitPanel>(live.root());
       auto* power = dynamic_cast<ChromeIconButton*>(shownWithHint(live.root(), "Split:"));
@@ -3292,7 +3304,7 @@ struct SplitTests : juce::UnitTest {
       expect(panel->getComponentAt(power->getBounds().getCentre()) == power,
              "the power button is the hit target at its own centre");
 
-      mouse.click(live.centre(*power));
+      expect(mouse.clickTarget(*power));
       expect(LiveScenario::until([&] { return chain.state().branch && chain.state().branch->crossover; }));
       expect(LiveScenario::until([&] { return button->crossover(); }));
       expect(power->isOn());
@@ -3345,7 +3357,7 @@ struct SplitTests : juce::UnitTest {
       expect(shownWithHint(live.root(), "Bands:") == nullptr);
       expectEquals(left->getTitle(), juce::String("Left chain"));
       expect(panel->getComponentAt(power->getBounds().getCentre()) == power);
-      mouse.click(live.centre(*power));
+      expect(mouse.clickTarget(*power));
       expect(LiveScenario::until([&] { return chain.state().branch && chain.state().branch->crossover; }),
              "a click on the power while the split is off turns it on");
       expect(live.key(juce::KeyPress::escapeKey));
