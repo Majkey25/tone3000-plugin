@@ -17,29 +17,25 @@ jobs:
       matrix:
         platform: [ubuntu-24.04]
         target:
-          - { name: combined, sha: '4b04a13ae08755faf14cf433e122de973fb2bac6' }
-          - { name: host, sha: '160be19c882fc51f9beb7c3171227190b1f40fe8' }
-          - { name: PR-389, sha: '2f2e4ea1d024894c00a992a214bf5122b478439a' }
-          - { name: PR-390, sha: '5fdd6db981d80fc3ffa87c2a48f8e56fee1c72de' }
-          - { name: PR-391, sha: '4e577a8c79046af114f4f78b69967fc9b4b6836c' }
-          - { name: PR-392, sha: '8d07e901a052f29bb55c6aca0ced21bbc0cd11ba' }
-          - { name: PR-393, sha: '5502519f980fdd2ab958e463930317ee1b2b35f6' }
-          - { name: PR-394, sha: '828cffd579446b7d46d09de662cc080c5ed6fc61' }
+          - { name: combined, sha: '1588ee13095c1e8c5d5c5a358c3f11ca28e53254' }
+          - { name: PR-390, sha: '6bb8e93186220fc46120fab7ba670c6db08b73da' }
+          - { name: PR-391, sha: 'dd310127565e46cee99eb61a11c0e0ec24aa28a0' }
+          - { name: PR-392, sha: '07e09d122fe2914d23c464f396eed2e66badf88a' }
         include:
           - platform: windows-2025
-            target: { name: PR-390, sha: '5fdd6db981d80fc3ffa87c2a48f8e56fee1c72de' }
+            target: { name: PR-390, sha: '6bb8e93186220fc46120fab7ba670c6db08b73da' }
           - platform: windows-2025
-            target: { name: PR-393, sha: '5502519f980fdd2ab958e463930317ee1b2b35f6' }
+            target: { name: PR-392, sha: '07e09d122fe2914d23c464f396eed2e66badf88a' }
           - platform: windows-2025
-            target: { name: combined, sha: '4b04a13ae08755faf14cf433e122de973fb2bac6' }
+            target: { name: combined, sha: '1588ee13095c1e8c5d5c5a358c3f11ca28e53254' }
           - platform: ubuntu-24.04-arm
-            target: { name: combined, sha: '4b04a13ae08755faf14cf433e122de973fb2bac6' }
+            target: { name: combined, sha: '1588ee13095c1e8c5d5c5a358c3f11ca28e53254' }
           - platform: ios
-            target: { name: combined, sha: '4b04a13ae08755faf14cf433e122de973fb2bac6' }
+            target: { name: combined, sha: '1588ee13095c1e8c5d5c5a358c3f11ca28e53254' }
           - platform: macos-26
-            target: { name: combined, sha: '4b04a13ae08755faf14cf433e122de973fb2bac6' }
+            target: { name: combined, sha: '1588ee13095c1e8c5d5c5a358c3f11ca28e53254' }
           - platform: macos-15-intel
-            target: { name: combined, sha: '4b04a13ae08755faf14cf433e122de973fb2bac6' }
+            target: { name: combined, sha: '1588ee13095c1e8c5d5c5a358c3f11ca28e53254' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
@@ -72,7 +68,7 @@ jobs:
           sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends build-essential pkg-config libgtk-3-dev \
             libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev \
             libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev \
-            xvfb xauth lilv-utils liblilv-dev lv2-dev meson
+            xvfb xauth lilv-utils liblilv-dev lv2-dev meson sordi
       - name: Compile iPad app with embedded AUv3
         if: matrix.platform == 'ios'
         run: |
@@ -223,7 +219,11 @@ jobs:
           auval -a > "$RUNNER_TEMP/final-au.txt"
           grep 'T3K0.*TFTF' "$RUNNER_TEMP/final-au.txt"
           pluginval --strictness-level 10 --timeout-ms 600000 --validate "$HOME/Library/Audio/Plug-Ins/Components/TONE3000.component"
-      - name: LV2 discovery and validation
+      - name: LV2 metadata
+        if: "!cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux'"
+        run: |
+          lv2_validate build/plugin/TONE3000_artefacts/Release/LV2/*.lv2/*.ttl
+      - name: LV2 discovery and direct checks without process tracing
         if: "!cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux'"
         run: |
           export LV2_PATH="$PWD/build/plugin/TONE3000_artefacts/Release/LV2"
@@ -233,13 +233,12 @@ jobs:
             git init "$d"
             git -C "$d" fetch --depth 1 https://github.com/amsynth/lv2lint.git ec29cfed3193a89a8091a4c18e22bb36e6b43b24
             git -C "$d" checkout --detach FETCH_HEAD
-            meson setup "$d/out" "$d" --prefix "$d/tools" -Donline-tests=disabled
+            # The stock tracer also stalls on the official 0.0.14 release.
+            # Compare direct validation with the baseline workflow on this fork.
+            printf '#undef ENABLE_WRAP_TESTS\n#undef ENABLE_PTRACE_TESTS\n' > "$d/direct.h"
+            CFLAGS="-include $d/direct.h" meson setup "$d/out" "$d" --prefix "$d/tools" -Donline-tests=disabled
             meson install -C "$d/out"
             export PATH="$d/tools/bin:$PATH"
             command -v lv2lint
-            if [ "${{ matrix.target.name }}" = host ] || [ "${{ matrix.target.name }}" = combined ]; then
-              timeout -k 10s 120s xvfb-run -a bash script/validate-plugin.sh LV2
-            else
-              timeout -k 10s 120s xvfb-run -a lv2lint https://www.tone3000.com/plugin
-            fi
+            timeout -k 5s 45s xvfb-run -a env GDB='stdbuf -oL -eL' lv2lint -d -S all https://www.tone3000.com/plugin
           fi
