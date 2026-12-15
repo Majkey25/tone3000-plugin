@@ -1,0 +1,7 @@
+{
+  "sampleRate": 48000,
+  "channels": 2,
+  "frames": 525824,
+  "latencySamplesAtSave": 0,
+  "presetAtSave": "At save.t3kpreset"
+}
