@@ -232,6 +232,11 @@ TEST(MidiMapperTest, PresetStepTargetsDeliverCoalescedDeltas) {
   pumpMessages();
   EXPECT_EQ(liveSteps, -1);
   EXPECT_EQ(liveScene, 1);
+  ASSERT_TRUE(proc.midiMapper.setCcMapping("sceneC", 32));
+  proc.midiMapper.processMidi(ccEvent(32, 127));
+  pumpMessages();
+  EXPECT_EQ(liveSteps, -1);
+  EXPECT_EQ(liveScene, 2);
   EXPECT_EQ(deltas.size(), 1u);
   proc.midiMapper.onLiveStep = {};
   proc.midiMapper.processMidi(ccEvent(26, 127));
@@ -320,6 +325,7 @@ TEST(MidiMapperTest, SceneAndProgramStayPairedAcrossOverlappingPedalPresses) {
     current = program;
     if (program == 1)
       press(2, 32);  // the next buffer arrives while the first program loads
+    return true;
   };
   mapper.onSceneRecall = [&](int index) { recalls.emplace_back(current, index); };
   press(1, 31);
@@ -344,7 +350,10 @@ TEST(MidiMapperTest, ProgramChangeDeliversProgramNumber) {
   // PresetManager tests pin that user presets lead that list).
   TONE3000Processor proc;
   std::vector<int> programs;
-  proc.midiMapper.onProgramChange = [&programs](int program) { programs.push_back(program); };
+  proc.midiMapper.onProgramChange = [&programs](int program) {
+    programs.push_back(program);
+    return true;
+  };
 
   juce::MidiBuffer midi;
   midi.addEvent(juce::MidiMessage::programChange(1, 5), 0);

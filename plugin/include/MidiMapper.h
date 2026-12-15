@@ -100,8 +100,9 @@ public:
       editor forwards it to the UI (Backend::Listener::midiMapChanged) so the
       settings page refreshes without polling. */
   std::function<void()> onChanged;
-  /** Program change n arrived (post channel filter). */
-  std::function<void(int program)> onProgramChange;
+  /** Return true if the preset request was accepted. A rejected program
+      must not send its paired scene to the previous preset. */
+  std::function<bool(int program)> onProgramChange;
   /** A mapped block-power control fired for the given chain position
       (rightLane = the Right lane's Nth tone block, stereo mode only). */
   std::function<void(int blockIndex, bool rightLane)> onBlockPowerToggle;
@@ -113,6 +114,7 @@ public:
   /** Scene A..D in the current preset, coalesced to the last press. */
   std::function<void(int index)> onSceneRecall;
   // While the performance view is open, relative steps walk its setlist.
+  // A zero delta delivers a separate scene press to the pending or current rig.
   // Absolute program numbers continue to address the host's preset list.
   std::function<void(int delta, int scene)> onLiveStep;
   /** A mapped tuner control fired (net of parity coalescing). Set by the

@@ -264,8 +264,7 @@ void MidiMapper::handleAsyncUpdate() {
     scene = pendingScene.exchange(-1);
     steps = pendingPresetSteps.exchange(0);
   }
-  if (program >= 0 && onProgramChange)
-    onProgramChange(program);
+  const bool programAccepted = program < 0 || (onProgramChange && onProgramChange(program));
 
   auto toggles = pendingBlockToggles.exchange(0);
   for (int index = 0; toggles != 0; ++index, toggles >>= 1)
@@ -283,13 +282,13 @@ void MidiMapper::handleAsyncUpdate() {
   if (pendingTunerToggles.exchange(0) % 2 != 0 && onTunerToggle)
     onTunerToggle();
 
-  if (steps != 0 && onLiveStep) {
-    // The destination may still be preparing. Let Live commit the pair.
-    onLiveStep(steps, pendingProgram.load() < 0 ? scene : -1);
+  const int destinationScene = programAccepted && pendingProgram.load() < 0 ? scene : -1;
+  if (onLiveStep && (steps != 0 || (program < 0 && destinationScene >= 0))) {
+    // A scene pedal can arrive a buffer later, while the rig is still staging.
+    onLiveStep(steps, destinationScene);
   } else {
     if (steps != 0 && onPresetStep) onPresetStep(steps);
-    if (scene >= 0 && pendingProgram.load() < 0 && onSceneRecall)
-      onSceneRecall(scene);
+    if (destinationScene >= 0 && onSceneRecall) onSceneRecall(destinationScene);
   }
 
   // 3. Tell the UI, but only when the map/learn state actually moved;

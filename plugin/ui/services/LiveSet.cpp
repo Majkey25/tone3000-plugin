@@ -23,7 +23,10 @@ LiveSet::LiveSet(Backend& backend, ChainStore& chain, PresetStore& presets, UiPr
   for (const auto& p : presets.presets()) lists_.front().slots.push_back({p.id, p.name});
   load();
   chain_.addListener(this);
-  backend_.setLiveStep([this](int delta, int scene) { step(delta, scene); });
+  backend_.setLiveStep([this](int delta, int scene) {
+    if (delta != 0) step(delta, scene);
+    else if (scene >= 0) recallScene(scene);
+  });
   reset();
 }
 
@@ -235,6 +238,12 @@ void LiveSet::prepare(int index, bool playOnReady) {
     }
   });
   notify();
+}
+
+bool LiveSet::recallScene(int scene) {
+  if (!switching_) return chain_.recallScene(scene);
+  requestedScene_ = scene;
+  return true;
 }
 
 void LiveSet::step(int delta, int scene) {

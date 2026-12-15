@@ -28,6 +28,7 @@ public:
   bool ready() const { return ready_; }
   bool checking() const { return checking_; }
   bool switching() const { return switching_; }
+  bool recallScene(int scene);
   bool missed() const { return missed_; }
   const juce::String& error(int index) const { return errors_[index]; }
   int failed() const;

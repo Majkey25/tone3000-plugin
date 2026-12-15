@@ -4079,6 +4079,15 @@ struct LivePerformanceTests : juce::UnitTest {
     live.backend->liveStep(1, 1);
     expect(LiveScenario::until([&] { return playing("user-1"); }));
     expectEquals(live.backend->lastLiveScene, 1);
+    live.backend->liveStep(-1, -1);
+    // A separate MIDI dispatch before the background reply still belongs
+    // to the incoming slot, including when a later pedal overrides it.
+    live.backend->liveStep(0, 3);
+    live.backend->liveStep(0, 2);
+    expect(LiveScenario::until([&] { return live.backend->lastLiveScene == 2; }));
+    expectEquals(live.backend->lastLiveScene, 2);
+    live.backend->liveStep(1, -1);
+    expect(LiveScenario::until([&] { return playing("user-1"); }));
     // An external reload of the same program invalidates its staged cue
     // without changing the preset id observed by the setlist.
     expect(LiveScenario::until([&] { return root.live()->getDescription().contains("Offline ready"); }));

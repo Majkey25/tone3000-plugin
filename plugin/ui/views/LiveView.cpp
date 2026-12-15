@@ -140,7 +140,7 @@ LiveView::LiveView(Services& services)
     button.setToggleable(true);
     button.setMouseCursor(juce::MouseCursor::PointingHandCursor);
     button.onClick = [this, i] {
-      if (!services_.chain.recallScene(static_cast<int>(i)))
+      if (!set_.recallScene(static_cast<int>(i)))
         message("Could not recall scene. Check the preset in the editor.");
     };
   }
