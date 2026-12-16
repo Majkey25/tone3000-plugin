@@ -56,6 +56,7 @@ public:
 
   // Keys shared by more than one component.
   static constexpr const char* kShowHints = "t3k.showHints";
+  static constexpr const char* kAdvancedTools = "t3k.advancedTools";
   static constexpr const char* kShowBlockNormalizeControl = "t3k.showBlockNormalizeControl";
   static constexpr const char* kShowBlockSizeControl = "t3k.showBlockSizeControl";
   // Faceplate effect groups (view only; a powered effect shows regardless).

@@ -23,6 +23,12 @@ constexpr float kAccidentalEm = 0.35f, kAccidentalTopEm = 0.05f;
 constexpr float kSubPx = 13;
 constexpr int kSubLift = 6;
 constexpr int kTriangleFadeMs = 90;
+// Lucide Minus, which the icon set here does not carry.
+constexpr const char* kMinusSvg =
+    R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>)svg";
+
+juce::String referenceLabel(int hz) { return "A4 = " + juce::String(hz) + " Hz"; }
+juce::String referenceSpoken(int hz) { return "Tuning reference " + juce::String(hz) + " hertz"; }
 
 // Bars lit per side: flat lights the left, sharp the right, in tune both blues.
 struct Lit {
@@ -77,7 +83,8 @@ private:
 TunerView::TunerView(Services& services)
     : backend_(services.backend),
       prefs_(services.prefs),
-      feed_(services.backend, services.clock),
+      feed_(services.backend, services.clock, pitch::parseReferenceHz(services.prefs.get(kReferencePref))),
+      lower_(kMinusSvg, kCloseBox, kCloseGlyph),
       up_(std::make_unique<Triangle>(true)), down_(std::make_unique<Triangle>(false)) {
   setOpaque(true);
   // A Tab stop for screen readers; a click never focuses it, so the host's
@@ -96,13 +103,84 @@ TunerView::TunerView(Services& services)
   };
   addAndMakeVisible(mute_);
   setMuted(prefs_.getBool(UiPrefs::kTunerMuted, false));
+  lower_.setName("Lower tuning reference");
+  lower_.onClick = [this] { stepReference(-1); };
+  raise_.setName("Raise tuning reference");
+  raise_.onClick = [this] { stepReference(1); };
+  reset_.setName("Reset tuning reference to " + juce::String(pitch::kReferenceDefaultHz) + " hertz");
+  reset_.onClick = [this] { commitReference(pitch::kReferenceDefaultHz); };
+  addChildComponent(lower_);
+  addChildComponent(raise_);
+  addChildComponent(reset_);
   addAndMakeVisible(*up_);
   addAndMakeVisible(*down_);
   feed_.onChange = [this] { feedChanged(); };
   feedChanged();
+  applyReference(referenceHz());
+  prefs_.addListener(this);
 }
 
-TunerView::~TunerView() = default;
+TunerView::~TunerView() { prefs_.removeListener(this); }
+
+// Settings toggling Advanced Tools, or another editor moving the reference.
+void TunerView::prefChanged(const juce::String& key) {
+  if (key == kReferencePref || key == UiPrefs::kAdvancedTools)
+    applyReference(pitch::parseReferenceHz(prefs_.get(kReferencePref)));
+}
+
+bool TunerView::referenceAdjustable() const { return prefs_.getBool(UiPrefs::kAdvancedTools, false); }
+
+void TunerView::applyReference(int hz) {
+  feed_.setReferenceHz(hz);
+  // A button hidden or disabled while focused hands the keyboard to its
+  // parent (juce::Component), which is the reading.
+  const bool adjustable = referenceAdjustable();
+  lower_.setVisible(adjustable);
+  raise_.setVisible(adjustable);
+  reset_.setVisible(referenceMoved());
+  lower_.setEnabled(referenceHz() > pitch::kReferenceMinHz);
+  raise_.setEnabled(referenceHz() < pitch::kReferenceMaxHz);
+  layoutReference();
+}
+
+void TunerView::commitReference(int hz) {
+  hz = pitch::clampReferenceHz(hz);
+  if (hz == referenceHz()) return;
+  applyReference(hz);
+  // The default is no key at all, as on a machine that never moved it.
+  if (hz == pitch::kReferenceDefaultHz) prefs_.remove(kReferencePref);
+  else prefs_.set(kReferencePref, juce::String(hz));
+  a11y::valueChanged(*this);
+  help::announce(referenceSpoken(hz));
+}
+
+void TunerView::stepReference(int delta) {
+  const int next = pitch::clampReferenceHz(referenceHz() + delta);
+  if (next != referenceHz()) commitReference(next);
+  else help::announce(referenceSpoken(next) + (delta < 0 ? ", lowest" : ", highest"));
+}
+
+// Left to right from the margin: lower, label, raise, reset, each only while
+// it shows, so a moved reference without Advanced Tools is label + reset.
+void TunerView::layoutReference() {
+  const auto before = referenceBox_;
+  const int y = getLocalBounds().getY() + kCloseTop;
+  int x = getLocalBounds().getX() + kReferenceLeft;
+  auto place = [&](IconButton& button) {
+    if (!button.isVisible()) return;
+    button.setBounds(x, y, kCloseBox, kCloseBox);
+    x += kCloseBox + kMuteGap;
+  };
+  place(lower_);
+  referenceBox_ = {};
+  if (referenceAdjustable() || referenceMoved()) {
+    referenceBox_ = {x, y, kReferenceLabelW, kCloseBox};
+    x += kReferenceLabelW + kMuteGap;
+  }
+  place(raise_);
+  place(reset_);
+  repaint(before.getUnion(referenceBox_));
+}
 
 void TunerView::setMuted(bool muted) {
   muted_ = muted;
@@ -154,6 +232,7 @@ void TunerView::resized() {
   const auto area = getLocalBounds();
   close_.setBounds(area.getRight() - kCloseRight - kCloseBox, area.getY() + kCloseTop, kCloseBox, kCloseBox);
   mute_.setBounds(close_.getX() - kMuteGap - kCloseBox, close_.getY(), kCloseBox, kCloseBox);
+  layoutReference();
 
   const int x0 = area.getX() + (area.getWidth() - kRowW) / 2;
   const int y0 = area.getY() + (area.getHeight() - kColumnH) / 2;
@@ -176,6 +255,21 @@ void TunerView::paint(juce::Graphics& g) {
   if (clip.intersects(leftRow_)) paintBars(g, Side::left, leftRow_, lit.left);
   if (clip.intersects(rightRow_)) paintBars(g, Side::right, rightRow_, lit.right);
   if (s.hasSignal && clip.intersects(readoutArea())) paintReadout(g, noteBox_);
+  if (clip.intersects(referenceBox_)) paintReference(g);
+}
+
+// "A4 = 440 Hz" centred in its box on the buttons' row: GRAY at concert
+// pitch, BRAND_YELLOW (the armed colour) once moved.
+void TunerView::paintReference(juce::Graphics& g) const {
+  const auto text = referenceLabel(referenceHz());
+  const auto font = Fonts::mono(kReferencePx);
+  const int lineH = Fonts::normalLineHeight(font);
+  const float top = static_cast<float>(referenceBox_.getY() + (referenceBox_.getHeight() - lineH) / 2);
+  juce::GlyphArrangement glyphs;
+  glyphs.addLineOfText(font, text, static_cast<float>(referenceBox_.getCentreX()) - Fonts::width(font, text) / 2,
+                       top + Fonts::cssBaseline(font, static_cast<float>(lineH)));
+  g.setColour(referenceMoved() ? theme::kBrandYellow : theme::kGray);
+  glyphs.draw(g);
 }
 
 void TunerView::paintBars(juce::Graphics& g, Side side, juce::Rectangle<int> row, int litCount) const {
@@ -230,13 +324,16 @@ void TunerView::paintReadout(juce::Graphics& g, juce::Rectangle<int> box) const 
 
 juce::String TunerView::accessibleReading() const {
   const auto& s = feed_.state();
-  if (!s.hasSignal) return "No signal. Play one note.";
-  const auto note = pitch::fromFrequency(s.frequency);
+  // Only a moved reference is read out: at concert pitch nothing is added.
+  const auto reference = referenceMoved() ? referenceSpoken(referenceHz()) : juce::String();
+  if (!s.hasSignal) return "No signal. Play one note." + (reference.isEmpty() ? reference : " " + reference + ".");
+  const auto note = pitch::fromFrequency(s.frequency, referenceHz());
   const int cents = juce::roundToInt(std::abs(s.cents));
   const auto direction = std::abs(s.cents) <= pitch::kInTuneCents ? juce::String("in tune")
       : juce::String(cents) + (s.cents < 0 ? " cents flat, tune up" : " cents sharp, tune down");
   return s.note.replace(juce::String::fromUTF8("\xe2\x99\xaf"), " sharp") + " " + juce::String(note.octave)
-      + ", " + juce::String(s.frequency, 1) + " hertz, " + direction;
+      + ", " + juce::String(s.frequency, 1) + " hertz, " + direction
+      + (reference.isEmpty() ? reference : ", " + reference.toLowerCase());
 }
 void TunerView::focusGained(FocusChangeType) {
   if (!announcedSignal_) {
@@ -249,6 +346,13 @@ bool TunerView::keyPressed(const juce::KeyPress& key) {
   if (key == juce::KeyPress::returnKey || key.getTextCharacter() == 'r' || key.getTextCharacter() == 'R') {
     help::announce(accessibleReading()); return true;
   }
+  // Without Advanced Tools the arrows stay the host's, as they always were.
+  if (referenceAdjustable() && (key == juce::KeyPress::upKey || key == juce::KeyPress::downKey)) {
+    stepReference(key == juce::KeyPress::upKey ? 1 : -1); return true;
+  }
+  if (referenceMoved() && (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)) {
+    commitReference(pitch::kReferenceDefaultHz); return true;
+  }
   return false;
 }
 std::unique_ptr<juce::AccessibilityHandler> TunerView::createAccessibilityHandler() {
@@ -256,7 +360,12 @@ std::unique_ptr<juce::AccessibilityHandler> TunerView::createAccessibilityHandle
   spec.role = juce::AccessibilityRole::staticText;
   spec.value = [this] { return accessibleReading(); };
   // Spoken only: the keys.
-  spec.help = a11y::fixed("Play one note. Enter or R repeats the reading. Escape closes the tuner.");
+  spec.help = [this] {
+    juce::String keys = "Play one note. Enter or R repeats the reading.";
+    if (referenceAdjustable()) keys << " Up and Down move the tuning reference.";
+    if (referenceMoved()) keys << " Delete resets the tuning reference.";
+    return keys + " Escape closes the tuner.";
+  };
   return a11y::handler(*this, std::move(spec));
 }
 

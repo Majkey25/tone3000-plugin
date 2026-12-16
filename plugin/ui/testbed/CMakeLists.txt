@@ -44,6 +44,7 @@ target_sources(UiTestbed PRIVATE
     Scenarios.cpp
     SelfTests.h
     SelfTests.cpp
+    TunerReferenceTests.cpp
 )
 
 target_compile_definitions(UiTestbed PRIVATE
