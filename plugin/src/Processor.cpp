@@ -702,17 +702,6 @@ void TONE3000Processor::refreshIrTailLength() {
   irTailBaseSamples.store(maxSamples);
 }
 
-// Peak absolute sample across the buffer's first `numChannels` channels.
-static float bufferPeak(const juce::AudioBuffer<float>& buffer, int numChannels, int numSamples) {
-  float peak = 0.0f;
-  for (int ch = 0; ch < numChannels; ++ch) {
-    const auto* data = buffer.getReadPointer(ch);
-    for (int i = 0; i < numSamples; ++i)
-      peak = std::max(peak, std::abs(data[i]));
-  }
-  return peak;
-}
-
 // Main-stage level as a linear gain: 0.5 = unity, full range ±24 dB.
 static float mainStageGain(float level) {
   return juce::Decibels::decibelsToGain((level - 0.5f) * 48.0f);
@@ -1231,6 +1220,15 @@ void TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
   const int numSamples = buffer.getNumSamples();
   const int numChannels = buffer.getNumChannels();
 
+  // JUCE advances the ramp once per frame across all channels and uses a
+  // vector multiply once settled. Skip unity only after the ramp lands.
+  const auto applyGain = [&buffer, numSamples](juce::LinearSmoothedValue<float>& smoother,
+                                               float gain) {
+    smoother.setTargetValue(gain);
+    if (smoother.isSmoothing() || smoother.getTargetValue() != 1.0f)
+      smoother.applyGain(buffer, numSamples);
+  };
+
   // Blocks ahead of this index have an enabled+loaded NAM downstream. Used twice: a stereo IR
   // is only worth processing in true stereo when there is no NAM downstream to collapse the
   // image back to mono, and NAM blocks *before* this index hand off at calibrated output level
@@ -1288,30 +1286,15 @@ void TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
     // reads the post-gain signal (what the model actually receives).
     {
       const float inputGainDbBlock = (block->inputGainNormalized - 0.5f) * 48.0f;
-      block->inputGainSmoother.setTargetValue(juce::Decibels::decibelsToGain(inputGainDbBlock));
-
-      float blockInputPeak = 0.0f;
-      auto* left = buffer.getWritePointer(0);
-      auto* right = numChannels > 1 ? buffer.getWritePointer(1) : nullptr;
-      for (int i = 0; i < numSamples; ++i) {
-        const float g = block->inputGainSmoother.getNextValue();
-        left[i] *= g;
-        blockInputPeak = std::max(blockInputPeak, std::abs(left[i]));
-        if (right) {
-          right[i] *= g;
-          blockInputPeak = std::max(blockInputPeak, std::abs(right[i]));
-        }
-      }
+      applyGain(block->inputGainSmoother, juce::Decibels::decibelsToGain(inputGainDbBlock));
 
       // EQ in the PRE position: between the block's input gain and its model,
       // shaping what drives the amp/IR. Skipped entirely when flat/bypassed
       // (or in the default post position; see the POST stage below).
-      if (block->eq.isPre() && block->eq.isActive()) {
+      if (block->eq.isPre() && block->eq.isActive())
         block->eq.process(buffer);
-        // Re-measure so the input meter still reads what the model receives.
-        blockInputPeak = bufferPeak(buffer, numChannels, numSamples);
-      }
 
+      const float blockInputPeak = buffer.getMagnitude(0, numSamples);
       const float blockInputDb =
           blockInputPeak > 0.0f ? juce::Decibels::gainToDecibels(blockInputPeak) : -60.0f;
       block->inputMeterDb.store(std::max(-60.0f, blockInputDb));
@@ -1399,17 +1382,7 @@ void TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
           }
           blockGain = juce::Decibels::decibelsToGain(targetLufs - modelLoudnessDb);
         }
-        block->namNormalizationSmoother.setTargetValue(blockGain);
-
-        // Apply per-block normalization / hand-off gain to the buffer
-        auto* left = buffer.getWritePointer(0);
-        auto* right = numChannels > 1 ? buffer.getWritePointer(1) : nullptr;
-
-        for (int i = 0; i < numSamples; ++i) {
-          const float g = block->namNormalizationSmoother.getNextValue();
-          left[i] *= g;
-          if (right) right[i] *= g;
-        }
+        applyGain(block->namNormalizationSmoother, blockGain);
       } catch (const std::exception&) {
         // RT-safe failure path: disable the block (stops it re-throwing every
         // block) and flag it; the message thread writes the log line when it
@@ -1460,14 +1433,8 @@ void TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
         // real information, hence NAM's normalize toggle). Attenuation-only;
         // smoother is prepared in prepareChain / model apply, only the
         // target moves on the RT path.
-        block->irNormalizationSmoother.setTargetValue(
-            juce::jlimit(0.0f, 1.0f, block->irNormalizationGainLinear));
-        for (int i = 0; i < numSamples; ++i) {
-          const float g = block->irNormalizationSmoother.getNextValue();
-          for (int ch = 0; ch < numChannels; ++ch) {
-            buffer.getWritePointer(ch)[i] *= g;
-          }
-        }
+        applyGain(block->irNormalizationSmoother,
+                  juce::jlimit(0.0f, 1.0f, block->irNormalizationGainLinear));
       } catch (const std::exception& e) {
         DBG("Error in IR processing for block " << block->id << ": " << e.what());
       }
