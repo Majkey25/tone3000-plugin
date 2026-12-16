@@ -48,6 +48,25 @@ A six-second synthetic plucked-string phrase with decaying harmonics went into b
 
 The default delay's first repeat starts 18,000 samples after its source. Before WAV encoding, the first two 375 ms windows matched the expected dry and first-repeat gains within 0.00001 in linear sample value.
 
+## Render the four WAVs
+
+The [optional listening test](render.cpp) makes the input from eight plucked notes. It drives the normal processor callback and writes four six-second, little-endian float files. It does not use a sound card. The test only runs when selected explicitly.
+
+1. In a disposable checkout of [the effects branch at 95b6deb](https://github.com/Majkey25/tone3000-plugin/tree/95b6debb547f7622b443b3c2c8bcf77a7c804cd9), configure a Release build as described in the project README.
+2. Download [render.cpp](render.cpp) and append its contents to the end of `test/src/time_effects_processor_tests.cpp`, after the closing namespace. Rebuild the `DspTests` target. This changes only the test translation unit in your checkout.
+3. From an empty directory, run the following commands with the built test executable and FFmpeg on your path. The test refuses to overwrite an existing `time-effects-demo` directory. The loop uses a POSIX shell.
+
+```sh
+DspTests --gtest_also_run_disabled_tests --gtest_filter=TimeEffectsDemo.DISABLED_Render
+cd time-effects-demo
+for pass in dry flanger delay both
+do
+  ffmpeg -n -f f32le -ar 48000 -ac 1 -i "$pass.f32" -c:a pcm_s24le "$pass.wav"
+done
+```
+
+I repeated the render on Windows at `95b6deb` after adding the tuner and alignment fixes. All four raw float files and all four WAVs were byte-identical to the original run on the same machine. On other builds, compare sample counts and timing first. Floating-point rounding and WAV metadata can vary.
+
 ## Reproduce the checks
 
 - Run `DspTests --gtest_filter=TimeEffects*`. This covers bypass, interpolation, stereo isolation, timing, rapid changes, old sessions, MIDI, the tuner and the alignment probe. The processor comparison checks the full wet waveform against a delayed dry reference at 44.1, 48 and 96 kHz in mono and stereo. A single-sample stimulus can fall between decimation phases at 96 kHz. The final regression uses a raised cosine.
