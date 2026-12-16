@@ -21,6 +21,7 @@
 // Oversampling parameter changes are applied via a re-prepare, exactly like
 // a host would (the live-toggle path is an AsyncUpdater that needs a running
 // message pump; prepareToPlay resolves the same parameters synchronously).
+#include "BlockMeterSnapshot.h"
 #include "Processor.h"
 #include "test_helpers.h"
 #include "chain_test_helpers.h"
@@ -28,6 +29,8 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -414,6 +417,143 @@ TEST(ProcessorTest, TailReportCoversDcBlockerWithEmptyChain) {
   // (2 s), so hosts don't truncate render tails.
   TONE3000Processor proc;
   EXPECT_DOUBLE_EQ(proc.getTailLengthSeconds(), 2.0);
+}
+
+
+// ####################
+// METER SNAPSHOT
+// ####################
+// getMeterLevels copies the block readings under chainMutex into a
+// BlockMeterSnapshot and builds the var payload after releasing it. The
+// capture must never allocate while the lock is held once the snapshot fits
+// the chain, and must still be complete when it does not.
+
+TEST(BlockMeterSnapshotTest, OverflowReportsWhatTheCaptureNeeded) {
+  BlockMeterSnapshot snapshot;
+  const std::string a(36, 'a'), b(40, 'b');
+  snapshot.clear();
+  EXPECT_FALSE(snapshot.add(a, -1.0f, -2.0f, -3.0f));
+  EXPECT_FALSE(snapshot.add(b, -4.0f, -5.0f, -6.0f));
+  EXPECT_TRUE(snapshot.overflowed());
+  EXPECT_EQ(snapshot.size(), 0u);
+  EXPECT_EQ(snapshot.neededCount(), 2u);
+  EXPECT_EQ(snapshot.neededIdLength(), 40u);
+
+  snapshot.reserve(snapshot.neededCount(), snapshot.neededIdLength());
+  snapshot.clear();
+  EXPECT_TRUE(snapshot.add(a, -1.0f, -2.0f, -3.0f));
+  EXPECT_TRUE(snapshot.add(b, -4.0f, -5.0f, -6.0f));
+  EXPECT_FALSE(snapshot.overflowed());
+  ASSERT_EQ(snapshot.size(), 2u);
+  EXPECT_EQ(snapshot[0].id, a);
+  EXPECT_EQ(snapshot[1].id, b);
+  EXPECT_FLOAT_EQ(snapshot[1].inDb, -4.0f);
+  EXPECT_FLOAT_EQ(snapshot[1].outDbL, -5.0f);
+  EXPECT_FLOAT_EQ(snapshot[1].outDbR, -6.0f);
+}
+
+// Steady state: a capture writes into the same entry array and the same id
+// buffers as the previous one (no allocation while the lock is held).
+TEST(BlockMeterSnapshotTest, SteadyStateCaptureReusesItsBuffers) {
+  BlockMeterSnapshot snapshot;
+  snapshot.reserve(3, 64);
+  auto capture = [&](char fill) {
+    snapshot.clear();
+    for (int i = 0; i < 3; ++i)
+      EXPECT_TRUE(snapshot.add(std::string(36, static_cast<char>(fill + i)), -10.0f * i, -1.0f,
+                               -2.0f));
+  };
+
+  capture('a');
+  ASSERT_EQ(snapshot.size(), 3u);
+  const BlockMeterSnapshot::Entry* entries = snapshot.begin();
+  std::vector<const char*> idBuffers;
+  for (const auto& entry : snapshot)
+    idBuffers.push_back(entry.id.data());
+
+  capture('k');
+  ASSERT_EQ(snapshot.size(), 3u);
+  EXPECT_EQ(snapshot.begin(), entries) << "the entry array was reallocated";
+  for (size_t i = 0; i < snapshot.size(); ++i) {
+    EXPECT_EQ(snapshot[i].id.data(), idBuffers[i]) << "id " << i << " was reallocated";
+    EXPECT_EQ(snapshot[i].id, std::string(36, static_cast<char>('k' + i)));
+  }
+}
+
+// The last-resort path completes an undersized capture (and still flags it
+// so the caller reserves more next time).
+TEST(BlockMeterSnapshotTest, AddGrowingCompletesAnUndersizedCapture) {
+  BlockMeterSnapshot snapshot;
+  snapshot.reserve(1, 8);
+  snapshot.clear();
+  const std::string ids[] = {std::string(36, 'x'), "short", std::string(100, 'y')};
+  for (const auto& id : ids)
+    snapshot.addGrowing(id, -1.0f, -2.0f, -3.0f);
+  ASSERT_EQ(snapshot.size(), 3u);
+  for (size_t i = 0; i < 3; ++i)
+    EXPECT_EQ(snapshot[i].id, ids[i]);
+  EXPECT_TRUE(snapshot.overflowed());
+  EXPECT_EQ(snapshot.neededCount(), 3u);
+  EXPECT_EQ(snapshot.neededIdLength(), 100u);
+}
+
+TEST(BlockMeterSnapshotTest, ReserveNeverShrinks) {
+  BlockMeterSnapshot snapshot;
+  snapshot.reserve(4, 64);
+  snapshot.reserve(1, 8);
+  EXPECT_EQ(snapshot.capacity(), 4u);
+  EXPECT_EQ(snapshot.idCapacity(), 64u);
+}
+
+// The payload is unchanged by the snapshot path: every tone block of every
+// lane, keyed by id in lane order, with in / out / outLR. Polled first from a
+// fresh thread, whose snapshot starts empty, so the poll goes through the
+// grow-outside-the-lock-and-retry path (more blocks than the headroom, and
+// an id longer than the default id reservation).
+TEST(ProcessorTest, MeterLevelsListEveryToneBlockAcrossLanes) {
+  ChainTestProcessor proc;
+  proc.setPlayConfigDetails(2, 2, kFs, 512);
+  proc.prepareToPlay(kFs, 512);
+
+  std::vector<juce::String> left, right, expected;
+  for (int i = 0; i < 10; ++i) {
+    left.push_back("blk-left-" + juce::String(i));
+    right.push_back("blk-right-" + juce::String(i));
+  }
+  right.push_back("blk-" + juce::String::repeatedString("long", 30));
+  expected.insert(expected.end(), left.begin(), left.end());
+  expected.insert(expected.end(), right.begin(), right.end());
+  seedStereoChains(proc, left, right);
+  ASSERT_TRUE(waitForChainLoaded(proc));
+  processThrough(proc, makeSine(8 * 512, 1000.0, 0.25f), 512);
+
+  auto check = [&](const juce::var& meters, const char* who) {
+    SCOPED_TRACE(who);
+    const auto* blocks = meters["blocks"].getDynamicObject();
+    ASSERT_NE(blocks, nullptr);
+    const auto& props = blocks->getProperties();
+    ASSERT_EQ(props.size(), static_cast<int>(expected.size()));
+    for (int i = 0; i < props.size(); ++i) {
+      EXPECT_EQ(props.getName(i).toString().toStdString(),
+                expected[static_cast<size_t>(i)].toStdString());
+      const juce::var& levels = props.getValueAt(i);
+      ASSERT_TRUE(levels.hasProperty("in"));
+      const auto* lr = levels["outLR"].getArray();
+      ASSERT_NE(lr, nullptr);
+      ASSERT_EQ(lr->size(), 2);
+      EXPECT_FLOAT_EQ(static_cast<float>(levels["out"]),
+                      std::max(static_cast<float>((*lr)[0]), static_cast<float>((*lr)[1])));
+    }
+    EXPECT_TRUE(meters.hasProperty("correlation"));
+    EXPECT_NE(meters["input"].getArray(), nullptr);
+    EXPECT_NE(meters["output"].getArray(), nullptr);
+  };
+
+  juce::var fromFreshThread;
+  std::thread([&] { fromFreshThread = proc.getMeterLevels(); }).join();
+  check(fromFreshThread, "first poll on a fresh thread");
+  check(proc.getMeterLevels(), "poll on the test thread");
+  check(proc.getMeterLevels(), "repeat poll (steady state)");
 }
 
 }  // namespace
