@@ -106,7 +106,7 @@ In the [25 dry measurements](latency.csv), the reported host offset matched the 
 
 ## Each PR on its own
 
-These Linux x64 runs each built one PR against the same upstream base. Follow the counts to see the unabridged logs. The numbers count GoogleTests. Each job also ran editor tests, then played audio through VST3 and LV2 at 48 kHz in Ardour 9 and reloaded a VST3 session. Passing those steps does not imply a green workflow. See [Limits](#limits) for the validator results.
+These Linux x64 runs each built one PR against the same upstream base. The #396 row covers the earlier Linux revision. See the [subsequent Windows checks](host.md#test-coverage) for the MIDI Learn and restart changes. Follow the counts to see the unabridged logs. The numbers count GoogleTests. Each job also ran editor tests, then played audio through VST3 and LV2 at 48 kHz in Ardour 9 and reloaded a VST3 session. Passing those steps does not imply a green workflow. See [Limits](#limits) for the validator results.
 
 | Change | Source | GoogleTests |
 | --- | --- | ---: |

@@ -2,6 +2,8 @@
 
 Each pull request targets [upstream main at 39e0060](https://github.com/tone-3000/tone3000-plugin/tree/39e00606870ef0532c8020a029fde9e1d922106f). Pick any one directly. None requires another PR, this branch, a new runtime dependency or a change to the plugin identifiers.
 
+For the latest [pairwise merge table](COMBINING.md) and [host reactivation tests](integration/reactivation/README.md), use the newer #396 revision there. The seven-PR example below is pinned to the original tested revisions.
+
 ## Start with one change
 
 | PR | Source | First check | What persists |

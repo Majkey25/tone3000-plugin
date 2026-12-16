@@ -1,6 +1,10 @@
 # TONE3000 contributions
 
-Each PR targets `main` independently. [Hear Delay before and after the amp](time-effects/compare.mp4) in 30 seconds, [watch a four-bar take](integration/bars.mp4) or [compare the two editor runs](editor-refresh/README.md). For more than one change, check the [pairwise merge table](COMBINING.md) first.
+Each PR targets `main` independently. To combine changes, start with the [merge table](COMBINING.md).
+
+**With sound** · [Delay before and after an amp, 30 s](time-effects/compare.mp4) · [All twelve effects, 72 s](time-effects/library.mp4) · [Count in and record four bars, 16 s](integration/bars.mp4)
+
+The other videos are silent walkthroughs. Use the WAV links alongside them for direct audio comparisons. [Compare the two editor runs](editor-refresh/README.md) to see how window reuse affects the test suite.
 
 ## Focused fixes
 
@@ -8,7 +12,7 @@ Each PR targets `main` independently. [Hear Delay before and after the amp](time
 | --- | --- | --- |
 | [#399 Balance](https://github.com/tone-3000/tone3000-plugin/pull/399) | Scroll through 0 dB in either direction. A drag still snaps to centre. | [Video](balance/wheel.mp4) · [Wheel values](balance/README.md) · [Tests](https://github.com/Majkey25/tone3000-plugin/blob/8d5de5afc5b13b5c58d43a83349f154cf0abb52d/plugin/ui/testbed/SelfTests.cpp#L1498) |
 | [#398 Profiler](https://github.com/tone-3000/tone3000-plugin/pull/398) | The offline Python report separates callbacks by frame count and exact deadline, even when two deadlines round to the same value. | [Compare reports](profiler/README.md) · [Test cases](https://github.com/Majkey25/tone3000-plugin/blob/a0a2abead7d19483ee99c2319e2c04633c888dbf/script/test_profile_report.py) |
-| [#396 Host compatibility](https://github.com/tone-3000/tone3000-plugin/pull/396) | At 96 kHz the reported delay matches the measured 45 samples. CLAP rejects a damaged session without replacing the rig. | [Reproduction steps](integration/host.md) · [Measurements](integration/latency.csv) |
+| [#396 Host compatibility](https://github.com/tone-3000/tone3000-plugin/pull/396) | At 96 kHz the reported delay matches the measured 45 samples. Restoring a project cancels pending MIDI Learn. CLAP rejects a damaged session without replacing the rig. | [Reproduction steps](integration/host.md) · [Measurements](integration/latency.csv) · [70 VST3 restart checks](integration/reactivation/README.md) |
 | [#401 Editor refresh](https://github.com/tone-3000/tone3000-plugin/pull/401) | Keep keyboard focus, reuse unchanged artwork and reduce window churn during tests. | [Full runs and counts](editor-refresh/README.md) · [GIF](editor-refresh/editor.gif) |
 
 ## Player workflows
@@ -30,4 +34,4 @@ Each PR targets `main` independently. [Hear Delay before and after the amp](time
 
 ## Reading the results
 
-The [editor gallery](integration/README.md) identifies the combined build behind each demo. The [Gate walkthrough](optional-tools/README.md#verification-notes) uses its own branch. Audio examples use synthetic inputs. Each PR lists its checks and remaining gaps. The [conflict table](COMBINING.md) lists the exact revision of each PR. See the [merge guide](INTEGRATION.md) for the original seven PRs, including conflicts and preset compatibility.
+The [editor gallery](integration/README.md) identifies the combined build behind each demo. The [Gate walkthrough](optional-tools/README.md#verification-notes) uses its own branch. Audio examples use synthetic inputs. Each PR lists its checks and remaining gaps. The [conflict table](COMBINING.md) lists all 66 pairs and the exact revision of each PR. [Three tested patches](COMBINING.md#reproduce-the-three-host-integrations) show how to combine the host fixes with Recorder, Scenes or T3K FX. [One six-PR combination](COMBINING.md#six-changes-without-manual-resolution) built without conflict resolution. See the [merge guide](INTEGRATION.md) for the original seven PRs, including conflicts and preset compatibility.

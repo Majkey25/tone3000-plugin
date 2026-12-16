@@ -88,9 +88,9 @@ The [build and test run](https://github.com/Majkey25/tone3000-plugin/actions/run
 | [macOS 26 ARM](https://github.com/Majkey25/tone3000-plugin/actions/runs/49843009429/job/153581392983) | 464 processor tests passed. AU and VST3 passed pluginval. AAX built. | The picker test checked a setting before JUCE delivered its queued click. One assertion failed. I reproduced this on Windows, then fixed the test to wait for the setting to change. |
 | [iOS simulator](https://github.com/Majkey25/tone3000-plugin/actions/runs/49843009429/job/153581393091) | The standalone app and AUv3 compiled for the ARM64 simulator. | Build only. |
 
-GitHub could not assign a runner for the [macOS 26 ARM](https://github.com/Majkey25/tone3000-plugin/actions/runs/49850997672/job/153609913410) and [macOS 15 ARM](https://github.com/Majkey25/tone3000-plugin/actions/runs/49853796451/job/153619960824) UI retries. [macOS 26 Intel](https://github.com/Majkey25/tone3000-plugin/actions/runs/49854416024/job/153622160009) checks the updated UI test on c1fadb5.
+GitHub could not assign a runner for the [macOS 26 ARM](https://github.com/Majkey25/tone3000-plugin/actions/runs/49850997672/job/153609913410) and [macOS 15 ARM](https://github.com/Majkey25/tone3000-plugin/actions/runs/49853796451/job/153619960824) UI retries. [macOS 26 Intel](https://github.com/Majkey25/tone3000-plugin/actions/runs/49854416024/job/153622160009) passed all 318 editor groups on c1fadb5. The updated picker test also passed all 15 assertions in each of three fresh processes.
 
-CLAP reported the existing warning for invalid state on Windows, macOS and Linux. A [separate Windows build with #396](../COMBINING.md#host-fixes-with-t3k-fx) passed 467 processor tests and removed that warning. These checks do not cover a physical pedal, a real instrument through an interface, an iPad, AAX or a commercial DAW.
+CLAP reported the existing warning for invalid state on Windows, macOS and Linux. A [separate Windows build with #396](../COMBINING.md#host-fixes-with-t3k-fx) passed 471 processor tests, 318 UI groups and 34 CLAP checks with 10 skips and no warnings. All 301 VST3 comparison rows matched the FX-only run. These checks do not cover a physical pedal, a real instrument through an interface, an iPad, AAX or a commercial DAW.
 
 ## Review the routing and state
 

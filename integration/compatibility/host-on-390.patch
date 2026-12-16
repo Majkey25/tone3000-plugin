@@ -1,0 +1,17 @@
+diff --git a/plugin/src/MidiMapper.cpp b/plugin/src/MidiMapper.cpp
+index aacf65fe5f5fb960d15c6a39b1f175e96cfd6e13..96acd4d825c019d40cd2326aed121437f5e145ab 100644
+--- a/plugin/src/MidiMapper.cpp
++++ b/plugin/src/MidiMapper.cpp
+@@ -362,6 +362,12 @@ void MidiMapper::restoreFromValueTree(const juce::ValueTree& tree) {
+     learnTargetId.clear();
+     capturedNumber = -1;
+     mappings = std::move(restored);
++    // Drop queued edits for the old rig. The tuner is independent of it.
++    pendingProgram.store(-1);
++    pendingPresetSteps.store(0);
++    pendingBlockToggles.store(0);
++    pendingRightBlockToggles.store(0);
++    pendingStereoToggles.store(0);
+   }
+   notifyChanged();
+ }
