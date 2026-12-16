@@ -2236,17 +2236,18 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
   // Stay inside the rig-change fade. Once silent, don't let an alignment
   // sweep, a muted tuning note or a half-built rig reappear as an echo.
-  const bool tuningSilently = outputGainSmoother.getCurrentValue() == 0.0f && tunerMuteActive();
-  const bool splicing = chainEditFadePending.load() && chainEditFadeDone.load();
+  const bool muteTuner = tunerMuteActive();
+  const bool wasMuted = outputGainSmoother.getCurrentValue() == 0.0f;
+  const bool editPending = chainEditFadePending.load();
+  const bool splicing = editPending && chainEditFadeDone.load();
   const bool measuring = rtMergeProbeBypass || alignment == AutoOffset::State::Captured ||
                          alignment == AutoOffset::State::Analyzing;
-  if (measuring || tuningSilently || splicing) {
+  // A large callback can contain both the fade to zero and a muted note.
+  // Drop that history even if mute was already released between callbacks.
+  if (wasMuted || measuring || splicing || (resetTimeEffects.load() && resetTimeEffects.exchange(false)))
     timeEffects.reset();
-  } else {
-    if (resetTimeEffects.load() && resetTimeEffects.exchange(false))
-      timeEffects.reset();
+  if (!measuring && !splicing && !(wasMuted && muteTuner))
     timeEffects.process(buffer, cacheTimeEffects);
-  }
 
   // ##########
   // Chain-edit fade (see ChainEditFade): structural edits that can't be
@@ -2267,7 +2268,6 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   //    throughout the hold, so release ramps in an already-centered signal.
   // ##########
   {
-    const bool editPending = chainEditFadePending.load();
     const float fadeTarget = editPending ? 0.0f : 1.0f;
     if (fadeTarget != chainEditFadeGain.getTargetValue()) {
       // The fade changes direction: take this session's ramp length (see
@@ -2306,7 +2306,12 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   // applied (see AutoOffset.h). Sits before the output stage so the meters
   // show the mute honestly. Idle cost: one atomic load.
   // ##########
-  autoOffset.applyOutputGain(buffer);
+  // A cancel or resume can arrive mid-block. Never ramp up a block that
+  // carried the probe or skipped the effects while waiting for analysis.
+  if (measuring)
+    buffer.clear();
+  else
+    autoOffset.applyOutputGain(buffer);
 
   // ###########
   // Output gain (level ±24 dB, same on both channels; the balance trim
@@ -2316,7 +2321,7 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   // ###########
   {
     // The tuner mute rides the same glide: only honoured while the tuner is open.
-    outputGainSmoother.setTargetValue(tunerMuteActive() ? 0.0f : mainStageGain(cacheOutputLevel));
+    outputGainSmoother.setTargetValue(muteTuner ? 0.0f : mainStageGain(cacheOutputLevel));
 
     float peakL = 0.0f, peakR = 0.0f;
     auto* l = buffer.getWritePointer(0);

@@ -46,7 +46,7 @@ flowchart LR
 ```
 
 - Both effects run at the host sample rate. Channels have independent audio histories and a common modulation phase. The flanger moves around 3 ms, sweeping up to 2.5 ms each way with four-point interpolation.
-- Delay time changes crossfade between two fixed taps over 25 ms. A change during a fade waits for it to finish. The next fade goes to the most recent target. Turning off an effect fades it out and retires its history. Set its Mix to zero instead if you want to keep feeding it.
+- Delay time changes crossfade between two fixed taps over 25 ms. A change during a fade waits for it to finish. The next fade goes to the most recent target. Turning off an effect retires its history when the 25 ms fade finishes. Turning it back on during that fade keeps the current history. Set its Mix to zero instead if you want to keep feeding it.
 - Histories are allocated during audio preparation, about 752 KiB per instance at 48 kHz. Dry latency is unchanged. The reported tail includes the first repeat and a decay allowance to −80 dB. At 2,000 ms and 90% feedback, the delay alone adds 178 seconds. A host that uses this allowance can export a long tail.
 - Presets and host state store the nine parameters. They do not store audio in the lines. Rig replacement, transport reset, a bypass callback, muted tuning and probe capture discard history. A host that simply stops sending callbacks without notifying the plugin can resume with the earlier history intact.
 - Tests live in [the DSP suite](../../test/src/time_effects_tests.cpp), [the processor suite](../../test/src/time_effects_processor_tests.cpp) and the **Time effects** editor self-tests. The **chrome-time-effects** scenario shows the controls in context.

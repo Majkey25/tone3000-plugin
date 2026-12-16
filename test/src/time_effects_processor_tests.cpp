@@ -134,6 +134,82 @@ TEST(TimeEffectsProcessorTest, AutoAlignCannotRecordTheSweepOrTheMutedAnalysisIn
   }
 }
 
+TEST(TimeEffectsProcessorTest, UnmutingAfterOneLargeCallbackCannotReplayATuningNote) {
+  constexpr int block = 2048;
+  TONE3000Processor proc;
+  proc.setPlayConfigDetails(2, 2, 48000, block);
+  set(proc, "gateEnabled", 0);
+  set(proc, "delayEnabled", 1);
+  set(proc, "delayTime", 100);
+  set(proc, "delayMix", 1);
+  proc.prepareToPlay(48000, block);
+  juce::AudioBuffer<float> audio(2, block);
+  juce::MidiBuffer midi;
+  audio.clear();
+  proc.processBlock(audio, midi);
+
+  // The 20 ms fade ends at frame 960. Release mute before the next callback.
+  proc.setTunerEnabled(true);
+  proc.setTunerMuted(true);
+  audio.clear();
+  for (int c = 0; c < 2; ++c)
+    audio.setSample(c, 1300, 0.5f);
+  proc.processBlock(audio, midi);
+  proc.setTunerEnabled(false);
+  // Only the fresh note should return, 4800 frames after release.
+  for (int i = 0; i < 3; ++i) {
+    audio.clear();
+    if (i == 0)
+      for (int c = 0; c < 2; ++c)
+        audio.setSample(c, 0, 0.5f);
+    proc.processBlock(audio, midi);
+    if (i == 2)
+      EXPECT_GT(audio.getMagnitude(0, block), 0.2f);
+    else
+      EXPECT_LT(audio.getMagnitude(0, block), 0.001f);
+  }
+}
+
+TEST(TimeEffectsProcessorTest, CancellingACapturedProbeCannotExposeADryBlock) {
+  constexpr int block = 256;
+  TONE3000Processor proc;
+  proc.setPlayConfigDetails(2, 2, 48000, block);
+  proc.setStereoMode(true);
+  set(proc, "gateEnabled", 0);
+  set(proc, "delayEnabled", 1);
+  set(proc, "delayTime", 100);
+  set(proc, "delayMix", 1);
+  proc.prepareToPlay(48000, block);
+  juce::AudioBuffer<float> audio(2, block);
+  juce::MidiBuffer midi;
+  proc.startAutoOffset();
+  for (int i = 0; i < 100; ++i) {
+    audio.clear();
+    proc.processBlock(audio, midi);
+  }
+
+  // Losing stereo cancels alignment inside the next callback. The first
+  // audible block must have passed through the fully wet delay.
+  proc.setStereoMode(false);
+  audio.clear();
+  for (int c = 0; c < 2; ++c)
+    audio.setSample(c, 200, 0.5f);
+  proc.processBlock(audio, midi);
+  EXPECT_LT(audio.getMagnitude(0, block), 0.001f);
+
+  for (int i = 0; i < 20; ++i) {
+    audio.clear();
+    if (i == 0)
+      for (int c = 0; c < 2; ++c)
+        audio.setSample(c, 200, 0.5f);
+    proc.processBlock(audio, midi);
+    if (i == 19)
+      EXPECT_GT(audio.getMagnitude(0, block), 0.2f);
+    else
+      EXPECT_LT(audio.getMagnitude(0, block), 0.001f);
+  }
+}
+
 TEST(TimeEffectsProcessorTest, CcChangesFeedbackAndPowersTheDelay) {
   TONE3000Processor proc;
   proc.setPlayConfigDetails(2, 2, 48000, 64);
