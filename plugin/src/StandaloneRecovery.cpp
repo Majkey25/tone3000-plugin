@@ -146,8 +146,6 @@ void StandaloneRecovery::setIssue(Issue next) {
 }
 
 void StandaloneRecovery::checkpoint() {
-  if (getTimerInterval() > 0 && getTimerInterval() != kIntervalMs)
-    startTimer(kIntervalMs);
   if (isTimerRunning() && !pending_.isValid() && !writing())
     observe(!observed_.isValid());
 }
@@ -164,14 +162,10 @@ void StandaloneRecovery::observe(bool baseline) {
   bool atDefault = false;
   auto blocked = Issue::none;
   {
-    // As for undo, capture only settings under the chain lock. Never read
-    // artwork or copy model caches here. A single busy callback should
-    // not cost another 15 seconds, especially on the initial observation.
-    juce::ScopedTryLock lock(owner_.chainMutex);
-    if (!lock.isLocked()) {
-      startTimer(100);
-      return;
-    }
+    // Take the baseline before returning to the editor. Deferring a busy
+    // baseline until the next tick would absorb the player's first edit.
+    // As for undo, only snapshot settings here. Model I/O runs on the worker.
+    juce::ScopedLock lock(owner_.chainMutex);
     if (owner_.pendingPresetId.isNotEmpty())
       blocked = Issue::loading;
     for (const auto& lane : owner_.lanes)
