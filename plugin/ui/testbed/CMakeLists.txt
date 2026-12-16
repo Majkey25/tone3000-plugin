@@ -45,6 +45,7 @@ target_sources(UiTestbed PRIVATE
     SelfTests.h
     SelfTests.cpp
     TunerReferenceTests.cpp
+    GateLearnTests.cpp
     MidiExpressionTests.cpp
 )
 

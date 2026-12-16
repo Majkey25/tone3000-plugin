@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "../../include/GateLearn.h"
 namespace t3k::ui {
 
 class Backend {
@@ -144,6 +145,7 @@ public:
                                 bool reverse, bool pickup) = 0;
 
   // Meters / tuner / auto-measure
+  virtual GateLearn* gateLearn() { return nullptr; }
   virtual juce::var getMeterLevels() = 0;
   virtual void setTunerEnabled(bool enabled) = 0;
   virtual void setTunerMuted(bool muted) = 0;
