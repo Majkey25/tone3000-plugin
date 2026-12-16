@@ -99,6 +99,8 @@ public:
   virtual juce::var getPresetList() = 0;
   virtual juce::var savePreset(const juce::String& name) = 0;
   virtual bool loadPreset(const juce::String& presetId) = 0;
+  virtual bool isPresetModified(const juce::String&) { return false; }
+  virtual bool revertPreset(const juce::String&) { return false; }
   virtual bool renamePreset(const juce::String& presetId, const juce::String& newName) = 0;
   virtual bool deletePreset(const juce::String& presetId) = 0;
   virtual bool movePreset(const juce::String& presetId, int delta) = 0;

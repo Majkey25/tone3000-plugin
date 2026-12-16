@@ -305,13 +305,23 @@ bool TONE3000Processor::undoChain() {
   // needs chainMutex to run the fade down.
   ChainEditFade editFade(*this);
 
+  juce::ValueTree params;
   Lane retired;  // destroyed after the lock; see restoreChainSnapshot
   {
     juce::ScopedLock lock(chainMutex);
     if (!chainHistory.canUndo())
       return false;
-    retired = restoreChainSnapshot(chainHistory.undo(captureChainSnapshot()));
+    auto current = captureChainSnapshot();
+    const auto previous = chainHistory.undo(current);
+    // Revert and recovery include a Params child. The redo stack now holds
+    // this same ValueTree, so add the reciprocal values only on that edge.
+    params = previous.getChildWithName("Params");
+    if (params.isValid())
+      current.appendChild(capturePresetParameters(), nullptr);
+    retired = restoreChainSnapshot(previous);
   }
+  if (params.isValid())
+    applyPresetParameters(params);  // notify the host outside chainMutex, still under the fade
   DBG("Chain undo applied");
 
   // The restore may have queued background reloads (undone model/tone
@@ -334,13 +344,21 @@ bool TONE3000Processor::redoChain() {
   // See undoChain: mute-splice the restore.
   ChainEditFade editFade(*this);
 
+  juce::ValueTree params;
   Lane retired;  // destroyed after the lock; see restoreChainSnapshot
   {
     juce::ScopedLock lock(chainMutex);
     if (!chainHistory.canRedo())
       return false;
-    retired = restoreChainSnapshot(chainHistory.redo(captureChainSnapshot()));
+    auto current = captureChainSnapshot();
+    const auto next = chainHistory.redo(current);
+    params = next.getChildWithName("Params");
+    if (params.isValid())
+      current.appendChild(capturePresetParameters(), nullptr);
+    retired = restoreChainSnapshot(next);
   }
+  if (params.isValid())
+    applyPresetParameters(params);
   DBG("Chain redo applied");
 
   // See undoChain: hold the mute through any queued reloads.

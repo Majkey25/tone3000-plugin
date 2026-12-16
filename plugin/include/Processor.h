@@ -532,6 +532,8 @@ public:
   juce::var getPresetList() const;    // { presets: [{ id, name, factory }] }
   juce::var savePreset(const juce::String& name);  // { id, name } or void var on failure
   bool loadPreset(const juce::String& presetId);   // undoable (chain part)
+  bool isPresetModified(const juce::String& presetId);
+  bool revertPreset(const juce::String& presetId);
   bool renamePreset(const juce::String& presetId, const juce::String& newName);
   bool deletePreset(const juce::String& presetId);
   // Move a preset by `delta` steps within its browser section (negative =
@@ -1022,7 +1024,10 @@ private:
   // tone, so they stay out of presets. (Per-block normalization rides the
   // chain snapshot itself.)
   static const std::vector<juce::String>& presetParameterIds();
-  void setActivePreset(const juce::String& id, const juce::String& name);
+  struct PresetBaseline;
+  std::shared_ptr<const PresetBaseline> presetBaseline;
+  juce::ValueTree capturePresetParameters() const;
+  bool startPresetLoad(const juce::String& presetId, bool revert);
   // True when nothing distinguishes the state from a fresh instance: no
   // active preset, mono mode, no tone blocks, every preset-managed parameter
   // at its default. Ships as getChainState's `atDefault`, which greys the
@@ -1205,6 +1210,7 @@ private:
     PreparedBlockModel prepared;
   };
   struct StagedPreset {
+    std::shared_ptr<const PresetBaseline> revert;
     int generation = 0;
     juce::String presetId;
     juce::ValueTree preset;

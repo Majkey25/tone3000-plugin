@@ -33,6 +33,14 @@ bool PresetStore::load(const juce::String& id) {
   return run([&] { return backend_.loadPreset(id); });
 }
 
+bool PresetStore::modified(const juce::String& id) const {
+  return backend_.isPresetModified(id);
+}
+
+bool PresetStore::revert(const juce::String& id) {
+  return run([&] { return backend_.revertPreset(id); });
+}
+
 bool PresetStore::rename(const juce::String& id, const juce::String& name) {
   return run([&] { return backend_.renamePreset(id, name); });
 }

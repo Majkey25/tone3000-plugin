@@ -400,6 +400,7 @@ void TONE3000Processor::setStateInformation(const void* data, int sizeInBytes) {
 
     pendingAddSide = ChainSide::Left;
     activePresetId = state.getProperty("activePresetId").toString();
+    presetBaseline.reset();
     activePresetName = state.getProperty("activePresetName").toString();
     // A project/state load replaces the whole session; undoing across it
     // would resurrect chains the user never saw in this session.

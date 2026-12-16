@@ -5079,6 +5079,66 @@ struct TunerMuteTests : juce::UnitTest {
   }
 };
 
+struct PresetEditTests : juce::UnitTest {
+  PresetEditTests() : juce::UnitTest("Preset edits", "ui") {}
+
+  struct BackendWithEdits : MockBackend {
+    using MockBackend::MockBackend;
+    bool modified = true;
+    int checks = 0;
+    juce::String reverted;
+    bool isPresetModified(const juce::String&) override {
+      ++checks;
+      return modified;
+    }
+    bool revertPreset(const juce::String& id) override {
+      reverted = id;
+      modified = false;
+      return true;
+    }
+  };
+
+  void runTest() override {
+    beginTest("the default editor leaves the whole preset pill for browsing");
+    const Scenario scenario{"preset-edit", juce::var(new juce::DynamicObject())};
+    BackendWithEdits backend(scenario.data);
+    const auto id = backend.savePreset("Clean")["id"].toString();
+    ScaledHost host(backend, scenario, {});
+    auto& root = host.pluginRoot();
+    auto& prefs = root.services().prefs;
+    auto* name = drive::find(root, [](juce::Component& c) { return c.getTitle() == "Presets: Clean"; });
+    const auto revert = [&] { return drive::buttonNamed(root, "Revert to saved preset"); };
+    expect(name != nullptr && revert() == nullptr);
+    if (name == nullptr) return;
+    const auto full = name->getBounds();
+    expectEquals(backend.checks, 0);
+
+    beginTest("advanced mode adds a visible, named action inside the same pill");
+    prefs.setBool(UiPrefs::kAdvancedTools, true);
+    auto* action = revert();
+    expect(action != nullptr);
+    if (action == nullptr) return;
+    expectEquals(name->getTitle(), juce::String("Presets: Clean, modified"));
+    expect(name->getWidth() > 0 && action->getWidth() > 0);
+    expect(!name->getBounds().intersects(action->getBounds()));
+    expect(name->getBounds().getUnion(action->getBounds()) == full);
+    action->onClick();
+    expectEquals(backend.reverted, id);
+    expect(revert() == nullptr && name->getBounds() == full);
+
+    beginTest("automation alone can show the action and turning the feature off hides it");
+    backend.modified = true;  // no chain revision
+    for (int i = 0; i < 20 && revert() == nullptr; ++i) drive::wait(50);
+    expect(revert() != nullptr);
+    prefs.setBool(UiPrefs::kAdvancedTools, false);
+    expect(revert() == nullptr && name->getBounds() == full);
+    expectEquals(name->getTitle(), juce::String("Presets: Clean"));
+    const int checks = backend.checks;
+    drive::wait(250);
+    expectEquals(backend.checks, checks);
+  }
+};
+
 // The preset browser's "PC n" label gets a box at least as wide as its text;
 // a narrower one draws as "PC..." (issue #257).
 struct PresetPcLabelTests : juce::UnitTest {
@@ -5756,6 +5816,7 @@ IrImageTests irImageTests;
 MidiMapCommitTests midiMapCommitTests;
 TunerMuteTests tunerMuteTests;
 TunerMidiToggleTests tunerMidiToggleTests;
+PresetEditTests presetEditTests;
 PresetPcLabelTests presetPcLabelTests;
 KnobReadoutTests knobReadoutTests;
 FaceplateEffectsTests faceplateEffectsTests;

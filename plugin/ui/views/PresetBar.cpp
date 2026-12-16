@@ -112,10 +112,10 @@ public:
     setHelpText(help::text(help::Key::presetBrowse));
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
   }
-  void set(const juce::String& text, bool active) {
-    text_ = text;
+  void set(const juce::String& text, bool active, bool modified) {
+    text_ = modified ? "* " + text : text;
     active_ = active;
-    setTitle(active ? "Presets: " + text : juce::String("Presets"));
+    setTitle(active ? "Presets: " + text + (modified ? ", modified" : "") : juce::String("Presets"));
     repaint();
   }
   void paintButton(juce::Graphics& g, bool, bool) override {
@@ -126,6 +126,20 @@ public:
 private:
   juce::String text_;
   bool active_ = false;
+};
+
+class PresetBar::RevertButton : public Clickable {
+public:
+  RevertButton() : Clickable("Revert to saved preset") {
+    setHelpText("Reload the saved preset. Undo restores your edits.");
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+  }
+  void paintButton(juce::Graphics& g, bool highlighted, bool down) override {
+    if (highlighted || down)
+      paint::fill(g, getLocalBounds().reduced(0, 4).toFloat(), 4.0f, theme::kHighlight);
+    paint::text(g, "Revert", getLocalBounds(), Fonts::sans(12, true), theme::kBrandYellow,
+                juce::Justification::centred);
+  }
 };
 
 // Save popover
@@ -801,14 +815,17 @@ PresetBar::PresetBar(Services& services)
       prev_(std::make_unique<Chevron>(Icon::ChevronLeft, help::Key::presetPrev)),
       next_(std::make_unique<Chevron>(Icon::ChevronRight, help::Key::presetNext)),
       name_(std::make_unique<NameButton>()),
+      revert_(std::make_unique<RevertButton>()),
       savePanel_(std::make_unique<SavePanel>(*this)),
       browsePanel_(std::make_unique<BrowsePanel>(*this)) {
   a11y::makeGroup(*this, "Presets");
   prev_->onClick = [this] { step(-1); };
   next_->onClick = [this] { step(1); };
   name_->onClick = [this] { openBrowsePanel(); };
+  revert_->onClick = [this] { revert(); };
   addAndMakeVisible(*prev_);
   addAndMakeVisible(*name_);
+  addChildComponent(*revert_);
   addAndMakeVisible(*next_);
 
   save_.setCornerRadius(4);
@@ -831,6 +848,7 @@ PresetBar::PresetBar(Services& services)
 }
 
 PresetBar::~PresetBar() {
+  if (tracking_) services_.clock.removeListener(this);
   services_.prefs.removeListener(this);
   services_.chain.removeListener(this);
   services_.presets.removeListener(this);
@@ -849,14 +867,53 @@ void PresetBar::chainChanged(const ChainState&) {
 
 void PresetBar::prefChanged(const juce::String& key) {
   if (key == UiPrefs::kShowPresetPcNumbers) browsePanel_->presetsChanged();
+  if (key == UiPrefs::kAdvancedTools) refreshChrome();
+}
+
+void PresetBar::tick() {
+  // Continuous host automation can keep a chain revision deferred forever.
+  // Compare only the saved controls at 5 Hz on the existing visible UI clock.
+  if (++editTicks_ < UiClock::kHz / 5) return;
+  editTicks_ = 0;
+  refreshEditState(false);
+}
+
+void PresetBar::refreshEditState(bool force) {
+  const bool modified = tracking_ && active() && services_.presets.modified(active()->id);
+  if (modified != revert_->isVisible()) {
+    revert_->setVisible(modified);
+    resized();
+  } else if (!force) {
+    return;
+  }
+  name_->set(active() ? active()->name : juce::String("Presets"), active().has_value(), modified);
 }
 
 void PresetBar::refreshChrome() {
   const bool any = !presets().empty();
   prev_->setLit(any);
   next_->setLit(any);
-  name_->set(active() ? active()->name : juce::String("Presets"), active().has_value());
+  const bool track = active() && services_.prefs.getBool(UiPrefs::kAdvancedTools, false);
+  if (tracking_ != track) {
+    tracking_ = track;
+    if (track) services_.clock.addListener(this);
+    else services_.clock.removeListener(this);
+  }
+  refreshEditState(true);
   newButton_.setEnabled(!services_.chain.state().atDefault);
+}
+
+void PresetBar::revert() {
+  if (!tracking_ || !active() || !revert_->isVisible()) return;
+  const auto id = active()->id;
+  closePanels();
+  if (beforeLoad) beforeLoad();
+  if (services_.presets.revert(id)) {
+    help::announce("Reloading saved preset. Undo restores your edits.");
+  } else {
+    services_.toast.show("Could not revert preset");
+    help::announce("Could not revert preset");
+  }
 }
 
 void PresetBar::step(int direction) {
@@ -927,6 +984,7 @@ void PresetBar::resized() {
   auto pill = getLocalBounds().removeFromLeft(kPillWidth).reduced(4, 0);
   prev_->setBounds(pill.removeFromLeft(22));
   next_->setBounds(pill.removeFromRight(22));
+  if (revert_->isVisible()) revert_->setBounds(pill.removeFromRight(52));
   name_->setBounds(pill);
   save_.setBounds(kPillWidth + 8, (kHeight - 28) / 2, 28, 28);
   newButton_.setBounds(kPillWidth + 8 + 28 + 8, (kHeight - 28) / 2, 28, 28);

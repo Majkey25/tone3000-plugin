@@ -28,6 +28,8 @@ public:
   // the new preset, or nullopt.
   std::optional<PresetInfo> save(const juce::String& name);
   bool load(const juce::String& id);
+  bool modified(const juce::String& id) const;
+  bool revert(const juce::String& id);
   bool rename(const juce::String& id, const juce::String& name);
   bool remove(const juce::String& id);
   // N steps within the preset's section (negative = earlier).

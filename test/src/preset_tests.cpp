@@ -5,6 +5,7 @@
 // these pin the framing, the same-name-overwrite save path, the user/factory
 // split, readable filenames with in-file identity, and the custom ordering.
 #include "PresetManager.h"
+#include "chain_test_helpers.h"
 
 #include <gtest/gtest.h>
 #include <juce_core/juce_core.h>
@@ -609,6 +610,250 @@ TEST(PresetManagerTest, SaveWritesV2AndLegacyFilesUpgradeOnWrite) {
   EXPECT_EQ(header.id, uuid);
   EXPECT_FALSE(tmp.dir.getChildFile(withExt(uuid)).exists());
   EXPECT_TRUE(mgr.load("user:" + uuid).isValid());
+}
+
+// Use the same throwaway store as the file tests. These exercise the real
+// processor, including session restore, offline IRs and deferred switching.
+class PresetEditTest : public ::testing::Test {
+protected:
+  void SetUp() override {
+    proc.setPresetStoreForTesting(tmp.dir);
+    proc.setPlayConfigDetails(2, 2, kFs, 256);
+    proc.prepareToPlay(kFs, 256);
+  }
+
+  juce::String save(const juce::String& name) {
+    const auto id = proc.savePreset(name)["id"].toString();
+    EXPECT_TRUE(id.isNotEmpty());
+    return id;
+  }
+
+  void automate(const juce::String& id, float normalised) {
+    auto* p = proc.parameters.getParameter(id);
+    ASSERT_NE(p, nullptr);
+    p->setValueNotifyingHost(normalised);
+  }
+
+  float bass() const { return proc.parameters.getParameter("toneBass")->getValue(); }
+
+  // A recent callback makes loadPreset stage the embedded IR. Until the
+  // message loop runs the old rig stays live.
+  void startStagedRevert(const juce::String& id) {
+    ASSERT_TRUE(proc.removeChainBlock("cab"));
+    EXPECT_TRUE(proc.isPresetModified(id));
+    juce::AudioBuffer<float> audio(2, 256);
+    audio.clear();
+    juce::MidiBuffer midi;
+    proc.processBlock(audio, midi);
+    ASSERT_TRUE(proc.revertPreset(id));
+    EXPECT_FALSE(proc.revertPreset(id));
+  }
+
+  TempPresetDir tmp;
+  ChainTestProcessor proc;
+};
+
+TEST_F(PresetEditTest, AutomationCanReturnToSavedBetweenRevisions) {
+  const auto id = save("Original");
+  EXPECT_FALSE(proc.isPresetModified(id));
+  EXPECT_FALSE(proc.revertPreset(id));
+  EXPECT_FALSE(proc.undoChain());
+  automate("chainSoloLeft", 1.0f);
+  automate("targetLoudness", 0.1f);
+  automate("calibrateInput", 1.0f);
+  EXPECT_FALSE(proc.isPresetModified(id));
+  const float saved = bass();
+  for (int i = 1; i <= 20; ++i) {
+    automate("toneBass", static_cast<float>(i) / 100.0f);
+    EXPECT_TRUE(proc.isPresetModified(id));
+  }
+  automate("toneBass", saved);
+  EXPECT_FALSE(proc.isPresetModified(id));
+  automate("chainInvertRight", 1.0f);
+  EXPECT_TRUE(proc.isPresetModified(id));
+  EXPECT_FALSE(proc.isPresetModified({}));
+  EXPECT_FALSE(proc.revertPreset("user:unrelated"));
+  EXPECT_FALSE(proc.undoChain());
+}
+
+TEST_F(PresetEditTest, RenameSaveAsOverwriteAndDeletionUseStableIds) {
+  const auto first = save("First");
+  automate("toneBass", 0.8f);
+  ASSERT_TRUE(proc.renamePreset(first, "Renamed"));
+  EXPECT_TRUE(proc.isPresetModified(first));
+  EXPECT_FALSE(proc.savePreset("  ").isObject());
+  EXPECT_TRUE(proc.isPresetModified(first));
+  const auto second = save("Second");
+  EXPECT_NE(first, second);
+  EXPECT_FALSE(proc.isPresetModified(second));
+  EXPECT_FALSE(proc.revertPreset(first));
+  automate("toneBass", 0.3f);
+  EXPECT_TRUE(proc.isPresetModified(second));
+  EXPECT_EQ(save("Second"), second);
+  EXPECT_FALSE(proc.isPresetModified(second));
+  automate("toneBass", 0.8f);
+  ASSERT_TRUE(proc.revertPreset(second));
+  EXPECT_NEAR(bass(), 0.3f, 1.e-6f);
+  ASSERT_TRUE(proc.deletePreset(second));
+  EXPECT_FALSE(proc.isPresetModified(second));
+  EXPECT_FALSE(proc.revertPreset(second));
+}
+
+TEST_F(PresetEditTest, RevertAloneCapturesBothChainAndFaceplateOnUndoAndRedo) {
+  const auto id = save("Mono");
+  const float saved = bass();
+  proc.setStereoMode(true);
+  automate("toneBass", 0.9f);
+  ASSERT_TRUE(proc.revertPreset(id));
+  EXPECT_FALSE(proc.isStereoMode());
+  EXPECT_NEAR(bass(), saved, 1.e-6f);
+  EXPECT_FALSE(proc.isPresetModified(id));
+  ASSERT_TRUE(proc.undoChain());
+  EXPECT_TRUE(proc.isStereoMode());
+  EXPECT_NEAR(bass(), 0.9f, 1.e-6f);
+  EXPECT_TRUE(proc.isPresetModified(id));
+  ASSERT_TRUE(proc.redoChain());
+  EXPECT_FALSE(proc.isStereoMode());
+  EXPECT_NEAR(bass(), saved, 1.e-6f);
+  EXPECT_FALSE(proc.isPresetModified(id));
+  ASSERT_TRUE(proc.undoChain());
+  automate("toneBass", 0.2f);
+  ASSERT_TRUE(proc.undoChain());  // the original stereo toggle is still chain-only
+  EXPECT_FALSE(proc.isStereoMode());
+  EXPECT_NEAR(bass(), 0.2f, 1.e-6f);
+  EXPECT_FALSE(proc.undoChain());
+}
+
+TEST_F(PresetEditTest, ProjectRestoreComparesWithTheFileEvenForTheSameId) {
+  const auto id = save("Session");
+  juce::MemoryBlock project;
+  proc.getStateInformation(project);
+  automate("toneBass", 0.9f);
+  EXPECT_EQ(save("Session"), id);
+  proc.setStateInformation(project.getData(), static_cast<int>(project.getSize()));
+  EXPECT_TRUE(proc.isPresetModified(id));
+  ASSERT_TRUE(proc.revertPreset(id));
+  EXPECT_NEAR(bass(), 0.9f, 1.e-6f);
+  EXPECT_FALSE(proc.isPresetModified(id));
+  ASSERT_TRUE(proc.undoChain());
+  EXPECT_TRUE(proc.isPresetModified(id));
+
+  // The reference is cached between checks. If another instance deletes
+  // the file before a click, a failed reload must leave the sound intact.
+  ASSERT_TRUE(PresetManager(tmp.dir).remove(id));
+  EXPECT_TRUE(proc.isPresetModified(id));
+  const float before = bass();
+  EXPECT_FALSE(proc.revertPreset(id));
+  EXPECT_EQ(bass(), before);
+  EXPECT_FALSE(proc.undoChain());
+  proc.setStateInformation(project.getData(), static_cast<int>(project.getSize()));
+  EXPECT_FALSE(proc.isPresetModified(id));
+  EXPECT_FALSE(proc.revertPreset(id));
+}
+
+TEST_F(PresetEditTest, SparseLegacyFactoryPresetStartsCleanAndCanRevert) {
+  auto preset = makePreset("legacy");
+  preset.setProperty("name", "Old factory", nullptr);
+  juce::ValueTree snapshot("ChainSnapshot"), left("ChainBlocks");
+  snapshot.setProperty("stereoEnabled", true, nullptr);
+  snapshot.setProperty("branchAfterBlockId", "cab", nullptr);
+  snapshot.setProperty("branchSide", "left", nullptr);
+  left.appendChild(makeIrBlockTree("cab", 2, 22), nullptr);
+  snapshot.appendChild(left, nullptr);
+  preset.appendChild(snapshot, nullptr);
+  juce::ValueTree params("Params"), legacy("Param");
+  legacy.setProperty("id", "transposeEnabled", nullptr);
+  legacy.setProperty("value", 1.0, nullptr);
+  params.appendChild(legacy, nullptr);
+  preset.appendChild(params, nullptr);
+  const auto factory = tmp.dir.getChildFile("Factory");
+  ASSERT_TRUE(factory.createDirectory().wasOk());
+  {
+    juce::FileOutputStream stream(factory.getChildFile(withExt("legacy")));
+    ASSERT_TRUE(stream.openedOk());
+    stream.write("T3KB", 4);
+    preset.writeToStream(stream);
+  }
+  const juce::String id("factory:legacy");
+  ASSERT_TRUE(proc.loadPreset(id));
+  ASSERT_TRUE(waitForChainLoaded(proc));
+  EXPECT_TRUE(proc.getChainState(-1)["branch"].isObject());
+  EXPECT_FALSE(proc.isPresetModified(id));
+  automate("pitchEnabled", 0.0f);
+  EXPECT_TRUE(proc.isPresetModified(id));
+  ASSERT_TRUE(proc.revertPreset(id));
+  EXPECT_FALSE(proc.isPresetModified(id));
+  EXPECT_FLOAT_EQ(proc.parameters.getParameter("pitchEnabled")->getValue(), 1.0f);
+}
+
+TEST_F(PresetEditTest, RoutingAndBlockChangesIncludeAllLanesAndEq) {
+  seedStereoChains(proc, {"head", "left", "tail"}, {"right"});
+  ASSERT_TRUE(waitForChainLoaded(proc));
+  const auto original = save("Unrouted");
+  ASSERT_TRUE(proc.setChainBranch("left", "head"));
+  EXPECT_TRUE(proc.isPresetModified(original));
+  ASSERT_TRUE(proc.setChainMerge("left", "left"));
+  const auto routed = save("Routed");
+  EXPECT_FALSE(proc.isPresetModified(routed));
+  for (const auto* block : {"head", "left", "right", "tail"}) {
+    ASSERT_TRUE(proc.setBlockParam(block, "mix", 0.7));
+    EXPECT_TRUE(proc.isPresetModified(routed));
+    ASSERT_TRUE(proc.undoChain());
+    EXPECT_FALSE(proc.isPresetModified(routed));
+  }
+  ASSERT_TRUE(proc.setBlockEqBand("tail", 2, eqBandVar("bell", 625, -4, 1)));
+  EXPECT_TRUE(proc.isPresetModified(routed));
+  ASSERT_TRUE(proc.revertPreset(routed));
+  EXPECT_FALSE(proc.isPresetModified(routed));
+  ASSERT_TRUE(proc.setBlockEqPre("head", true));
+  EXPECT_TRUE(proc.isPresetModified(routed));
+  ASSERT_TRUE(proc.undoChain());
+  ASSERT_TRUE(proc.setBlockIrStereo("right", false));
+  EXPECT_TRUE(proc.isPresetModified(routed));
+  ASSERT_TRUE(proc.undoChain());
+  EXPECT_FALSE(proc.isPresetModified(routed));
+  proc.setSpreadPre(true);
+  EXPECT_TRUE(proc.isPresetModified(routed));
+  ASSERT_TRUE(proc.undoChain());
+  EXPECT_FALSE(proc.isPresetModified(routed));
+}
+
+TEST_F(PresetEditTest, StagedRevertUsesTheEditsAtSpliceAndRejectsDuplicateClicks) {
+  seedStereoChains(proc, {"cab"}, {});
+  ASSERT_TRUE(waitForChainLoaded(proc));
+  const auto id = save("Cab");
+  const float saved = bass();
+  ASSERT_NO_FATAL_FAILURE(startStagedRevert(id));
+  automate("toneBass", 0.2f);
+  letAudioGoIdle();
+  const auto deadline = juce::Time::currentTimeMillis() + 10000;
+  while (juce::Time::currentTimeMillis() < deadline && std::abs(bass() - saved) > 1.e-6f)
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+  ASSERT_NEAR(bass(), saved, 1.e-6f);
+  ASSERT_TRUE(waitForChainLoaded(proc));
+  EXPECT_FALSE(proc.isPresetModified(id));
+  ASSERT_TRUE(proc.undoChain());
+  EXPECT_NEAR(bass(), 0.2f, 1.e-6f);
+  EXPECT_TRUE(proc.isPresetModified(id));
+}
+
+TEST_F(PresetEditTest, SavingOverTheSameIdSupersedesAStagedRevert) {
+  seedStereoChains(proc, {"cab"}, {});
+  ASSERT_TRUE(waitForChainLoaded(proc));
+  const auto id = save("Cab");
+  ASSERT_NO_FATAL_FAILURE(startStagedRevert(id));
+  automate("toneBass", 0.2f);
+  EXPECT_EQ(save("Cab"), id);
+  automate("toneBass", 0.3f);
+  letAudioGoIdle();
+  const auto deadline = juce::Time::currentTimeMillis() + 10000;
+  while (juce::Time::currentTimeMillis() < deadline && !proc.isPresetModified(id))
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+  EXPECT_TRUE(proc.isPresetModified(id));  // old build retired, edits visible again
+  EXPECT_NEAR(bass(), 0.3f, 1.e-6f);
+  ASSERT_TRUE(proc.revertPreset(id));
+  EXPECT_NEAR(bass(), 0.2f, 1.e-6f);
+  EXPECT_FALSE(proc.isPresetModified(id));
 }
 
 }  // namespace

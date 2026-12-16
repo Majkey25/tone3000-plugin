@@ -20,6 +20,7 @@ namespace t3k::ui {
 class PresetBar : public juce::Component,
                   private PresetStore::Listener,
                   private ChainStore::Listener,
+                  private UiClock::Listener,
                   private UiPrefs::Listener {
 public:
   std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override { return a11y::groupHandler(*this); }
@@ -53,20 +54,27 @@ private:
   class BrowsePanel;
   class Chevron;
   class NameButton;
+  class RevertButton;
 
   void presetsChanged(const std::vector<PresetInfo>&) override;
   void chainChanged(const ChainState&) override;
   void prefChanged(const juce::String& key) override;
+  void tick() override;
 
   const std::optional<ActivePreset>& active() const { return services_.chain.state().preset; }
   const std::vector<PresetInfo>& presets() const { return services_.presets.presets(); }
   void step(int direction);
   void loadAndClose(const juce::String& id);
+  void revert();
+  void refreshEditState(bool force);
   void refreshChrome();
 
   Services& services_;
   std::unique_ptr<Chevron> prev_, next_;
   std::unique_ptr<NameButton> name_;
+  std::unique_ptr<RevertButton> revert_;
+  bool tracking_ = false;
+  int editTicks_ = 0;
   IconButton save_{Icon::Save, 28};
   IconButton newButton_{Icon::Plus, 28};
   std::unique_ptr<SavePanel> savePanel_;

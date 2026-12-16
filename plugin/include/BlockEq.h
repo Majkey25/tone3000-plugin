@@ -86,6 +86,7 @@ public:
       different signal point. */
   void setPre(bool shouldBePre);
   bool isPre() const { return pre; }
+  const std::array<Band, kNumBands>& getBands() const { return bands; }
 
   bool isActive() const { return enabled && anyBandActive; }
 

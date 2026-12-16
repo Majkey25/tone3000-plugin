@@ -71,6 +71,8 @@ public:
   juce::var getPresetList() override;
   juce::var savePreset(const juce::String& name) override;
   bool loadPreset(const juce::String& presetId) override;
+  bool isPresetModified(const juce::String& id) override { return processor_.isPresetModified(id); }
+  bool revertPreset(const juce::String& id) override { return processor_.revertPreset(id); }
   bool renamePreset(const juce::String& presetId, const juce::String& newName) override;
   bool deletePreset(const juce::String& presetId) override;
   bool movePreset(const juce::String& presetId, int delta) override;
