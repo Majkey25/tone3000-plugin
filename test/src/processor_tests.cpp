@@ -507,7 +507,7 @@ TEST(BlockMeterSnapshotTest, ReserveNeverShrinks) {
 
 // The payload is unchanged by the snapshot path: every tone block of every
 // lane, keyed by id in lane order, with in / out / outLR. Polled first from a
-// fresh thread, whose snapshot starts empty, so the poll goes through the
+// fresh thread with an empty processor snapshot, so the poll goes through the
 // grow-outside-the-lock-and-retry path (more blocks than the headroom, and
 // an id longer than the default id reservation).
 TEST(ProcessorTest, MeterLevelsListEveryToneBlockAcrossLanes) {
