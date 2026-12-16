@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="527" viewBox="0 0 900 527" role="img" aria-labelledby="title description">
+<title id="title">How long did a callback take?</title><desc id="description">Median of three run-level 99th percentiles. The buffer deadline was 666.7 µs. 96 kHz · 64 samples · parallel NAM and IR paths · 9,000 calls per run · see CSV for outliers</desc>
+<rect width="100%" height="100%" fill="#141416" rx="18"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="26" y="38" font-size="25" fill="#ffffff" font-weight="700" text-anchor="start">How long did a callback take?</text>
+<text x="26" y="66" font-size="16" fill="#c7c7ce" font-weight="400" text-anchor="start">Median of three run-level 99th percentiles. The buffer deadline was 666.7 µs.</text>
+<path d="M204 88v348" stroke="#36363b"/><text x="204" y="458" font-size="14" fill="#bdbdc6" font-weight="400" text-anchor="middle">0</text>
+<path d="M325 88v348" stroke="#36363b"/><text x="325" y="458" font-size="14" fill="#bdbdc6" font-weight="400" text-anchor="middle">30</text>
+<path d="M446 88v348" stroke="#36363b"/><text x="446" y="458" font-size="14" fill="#bdbdc6" font-weight="400" text-anchor="middle">60</text>
+<path d="M567 88v348" stroke="#36363b"/><text x="567" y="458" font-size="14" fill="#bdbdc6" font-weight="400" text-anchor="middle">90</text>
+<path d="M688 88v348" stroke="#36363b"/><text x="688" y="458" font-size="14" fill="#bdbdc6" font-weight="400" text-anchor="middle">120</text>
+<path d="M809 88v348" stroke="#36363b"/><text x="809" y="458" font-size="14" fill="#bdbdc6" font-weight="400" text-anchor="middle">150</text>
+<text x="26" y="116" font-size="16" fill="#f2f2f5" font-weight="600" text-anchor="start">Main</text><rect x="204" y="102" width="219.81666666666666" height="18" rx="4" fill="#ffed00"/><text x="432.81666666666666" y="116" font-size="16" fill="#ffed00" font-weight="600" text-anchor="start">54.5</text>
+<text x="26" y="165" font-size="16" fill="#f2f2f5" font-weight="600" text-anchor="start">Match off</text><rect x="204" y="151" width="231.91666666666663" height="18" rx="4" fill="#ffed00"/><text x="444.91666666666663" y="165" font-size="16" fill="#ffed00" font-weight="600" text-anchor="start">57.5</text>
+<text x="26" y="214" font-size="16" fill="#f2f2f5" font-weight="600" text-anchor="start">Match · trim</text><rect x="204" y="200" width="269.0233333333333" height="18" rx="4" fill="#ffed00"/><text x="482.0233333333333" y="214" font-size="16" fill="#ffed00" font-weight="600" text-anchor="start">66.7</text>
+<text x="26" y="263" font-size="16" fill="#f2f2f5" font-weight="600" text-anchor="start">Match · measure</text><rect x="204" y="249" width="220.62333333333333" height="18" rx="4" fill="#ffed00"/><text x="433.62333333333333" y="263" font-size="16" fill="#ffed00" font-weight="600" text-anchor="start">54.7</text>
+<text x="26" y="312" font-size="16" fill="#f2f2f5" font-weight="600" text-anchor="start">Combined · off</text><rect x="204" y="298" width="212.55666666666667" height="18" rx="4" fill="#ffed00"/><text x="425.5566666666667" y="312" font-size="16" fill="#ffed00" font-weight="600" text-anchor="start">52.7</text>
+<text x="26" y="361" font-size="16" fill="#f2f2f5" font-weight="600" text-anchor="start">Combined · trim</text><rect x="204" y="347" width="512.6366666666667" height="18" rx="4" fill="#ffed00"/><text x="725.6366666666667" y="361" font-size="16" fill="#ffed00" font-weight="600" text-anchor="start">127.1</text>
+<text x="26" y="410" font-size="16" fill="#f2f2f5" font-weight="600" text-anchor="start">Combined · measure</text><rect x="204" y="396" width="208.92666666666668" height="18" rx="4" fill="#ffed00"/><text x="421.9266666666667" y="410" font-size="16" fill="#ffed00" font-weight="600" text-anchor="start">51.8</text>
+<text x="849" y="489" font-size="14" fill="#c7c7ce" font-weight="400" text-anchor="end">microseconds</text>
+<text x="26" y="512" font-size="14" fill="#bcbcc7" font-weight="400" text-anchor="start">96 kHz · 64 samples · parallel NAM and IR paths · 9,000 calls per run · see CSV for outliers</text>
+</g></svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="306" viewBox="0 0 900 306" role="img" aria-labelledby="title description">
+<title id="title">Where was a gap measurable?</title><desc id="description">Longest quiet interval of at least 1 ms. Scenes in yellow and whole-preset bursts in grey. Paced CLAP render · 12 scene changes and 24 bursts per rate · threshold −120 dBFS</desc>
+<rect width="100%" height="100%" fill="#141416" rx="18"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="26" y="38" font-size="25" fill="#ffffff" font-weight="700" text-anchor="start">Where was a gap measurable?</text>
+<text x="26" y="66" font-size="16" fill="#c7c7ce" font-weight="400" text-anchor="start">Longest quiet interval of at least 1 ms. Scenes in yellow and whole-preset bursts in grey.</text>
+<path d="M204 88v127" stroke="#36363b"/><text x="204" y="237" font-size="14" fill="#bdbdc6" font-weight="400" text-anchor="middle">0</text>
+<path d="M304.8333333333333 88v127" stroke="#36363b"/><text x="304.8333333333333" y="237" font-size="14" fill="#bdbdc6" font-weight="400" text-anchor="middle">5</text>
+<path d="M405.66666666666663 88v127" stroke="#36363b"/><text x="405.66666666666663" y="237" font-size="14" fill="#bdbdc6" font-weight="400" text-anchor="middle">10</text>
+<path d="M506.5 88v127" stroke="#36363b"/><text x="506.5" y="237" font-size="14" fill="#bdbdc6" font-weight="400" text-anchor="middle">15</text>
+<path d="M607.3333333333333 88v127" stroke="#36363b"/><text x="607.3333333333333" y="237" font-size="14" fill="#bdbdc6" font-weight="400" text-anchor="middle">20</text>
+<path d="M708.1666666666667 88v127" stroke="#36363b"/><text x="708.1666666666667" y="237" font-size="14" fill="#bdbdc6" font-weight="400" text-anchor="middle">25</text>
+<path d="M809 88v127" stroke="#36363b"/><text x="809" y="237" font-size="14" fill="#bdbdc6" font-weight="400" text-anchor="middle">30</text>
+<text x="26" y="124" font-size="16" fill="#f2f2f5" font-weight="600" text-anchor="start">48 kHz / 128</text><circle cx="204" cy="110" r="3" fill="#ffed00"/><text x="213" y="116" font-size="16" fill="#ffed00" font-weight="600" text-anchor="start">0</text><rect x="204" y="124" width="578.9446666666666" height="14" rx="4" fill="#acadb8"/><text x="791.9446666666666" y="138" font-size="16" fill="#acadb8" font-weight="600" text-anchor="start">28.708</text>
+<text x="26" y="185" font-size="16" fill="#f2f2f5" font-weight="600" text-anchor="start">96 kHz / 64</text><circle cx="204" cy="171" r="3" fill="#ffed00"/><text x="213" y="177" font-size="16" fill="#ffed00" font-weight="600" text-anchor="start">0</text><rect x="204" y="185" width="417.83316666666667" height="14" rx="4" fill="#acadb8"/><text x="630.8331666666667" y="199" font-size="16" fill="#acadb8" font-weight="600" text-anchor="start">20.719</text>
+<text x="849" y="268" font-size="14" fill="#c7c7ce" font-weight="400" text-anchor="end">milliseconds</text>
+<text x="26" y="291" font-size="14" fill="#bcbcc7" font-weight="400" text-anchor="start">Paced CLAP render · 12 scene changes and 24 bursts per rate · threshold −120 dBFS</text>
+</g></svg>

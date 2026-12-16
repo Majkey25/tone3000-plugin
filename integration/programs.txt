@@ -1,0 +1,11 @@
+Windows x64 Release, combined branch at 7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4
+SDK host, two saved library presets, no audio device
+
+Factory, audio component, edit controller, HWND editor and 128 programs PASS
+Program 1 matches active preset in actual state PASS
+Program 0 matches active preset in actual state PASS
+Program 1 matches active preset in actual state PASS
+Program 0 matches active preset in actual state PASS
+Unused library slot 2 retains rig PASS
+Unused library slot 127 retains rig PASS
+Clean shutdown PASS

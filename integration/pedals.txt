@@ -1,0 +1,13 @@
+Windows x64 Release, combined branch at 7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4
+Selected lines from three separate runs in the isolated editor.
+
+Recorder panel, CC79 and CC78
+Start + early Keep + deactivation + Keep + blocked Start PASS
+
+Live tuner open, CC79 and CC78
+Start + early Keep + deactivation + Keep + blocked Start PASS
+
+Windows folder picker, CC79, four bars at 120 BPM
+Selected folder matches the isolated target PASS
+MIDI to automatic folder export PASS frames=384000
+Downbeat DI exact, monitor minus processed confined to 16 beat windows PASS
