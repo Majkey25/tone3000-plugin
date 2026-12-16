@@ -17,7 +17,12 @@ jobs:
       matrix:
         platform: [ubuntu-24.04, macos-26, windows-2025, ios]
         target:
-          - { name: tools, sha: '6a5ee45a10e828c0a51b1c8254b12ec2be068bd2' }
+          - { name: combined, sha: '51aba27408e1c7f446ec0c50bfe58c9216cecffb' }
+        include:
+          - platform: ubuntu-24.04
+            target: { name: upstream, sha: '39e00606870ef0532c8020a029fde9e1d922106f' }
+          - platform: macos-26
+            target: { name: balance, sha: '8d5de5afc5b13b5c58d43a83349f154cf0abb52d' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
@@ -131,12 +136,14 @@ jobs:
           cmd=()
           if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); else ui="$ui.app/Contents/MacOS/UiTestbed"; fi
           "${cmd[@]}" "$ui" --capture shots/default main-empty main-stereo-branch-merge settings-plugin main-tuner-intune
-          "${cmd[@]}" "$ui" --capture shots/advanced --advanced main-tuner-intune settings-plugin settings-midi-picker chrome-gate-deck
+          if [ "${{ matrix.target.name }}" = combined ]; then
+            "${cmd[@]}" "$ui" --capture shots/advanced --advanced main-tuner-intune settings-plugin settings-midi-picker chrome-gate-deck
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled() && steps.build.outcome == 'success'"
         with:
           name: ui-${{ matrix.target.name }}-${{ matrix.platform }}
-          path: shots/*.png
+          path: shots/**/*.png
           retention-days: 3
           if-no-files-found: error
       - name: Ardour 9 session smoke and reload
