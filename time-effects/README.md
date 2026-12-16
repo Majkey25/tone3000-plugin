@@ -1,6 +1,6 @@
 # T3K FX
 
-[Player guide and control ranges](https://github.com/Majkey25/tone3000-plugin/blob/dd35a47eca515bea540018a725b665ac66345e6e/plugin/docs/chain-effects.md) · [Watch the 30-second placement test](compare.mp4) · [Hear all twelve effects](library.mp4)
+[Player guide and control ranges](https://github.com/Majkey25/tone3000-plugin/blob/90145d581af415cd5cfe0ec6846b36b52f7db3f4/plugin/docs/chain-effects.md) · [CPU and memory](#oversampling-cost) · [Watch the 30-second placement test](compare.mp4) · [Hear all twelve effects](library.mp4)
 
 **What happens if you move a delay in front of a driven amp?** The repeats hit the amp together with the next attack. Put the delay after the amp and it echoes the already distorted note. The second and third clips below let you hear the difference using the same phrase, model and gain.
 
@@ -82,6 +82,22 @@ ffmpeg -f f32le -ar 48000 -ac 2 -i before.f32 -c:a pcm_s24le before.wav
 3. Repeat the last command for each render. Each file contains 288,000 stereo frames. The amp plays half a second of silence before the six-second phrase to settle the rig. The gate is off. The test moves the same type of block with the normal chain reorder operation.
 
 The [first run on dd35a47](callback-final.csv) and [repeat run](callback-repeat.csv) each cover 4,500 calls per pass at 48 kHz and 64 frames per call. The single-buffer budget is 1,333 μs. Times include the full rig. All 67,500 calls in each run finished within that budget. The longest call took 1,284.2 μs in the first run, while other test activity was in progress, and 467.8 μs in the repeat. These are elapsed times from an unpaced offline run and include scheduling delays. They cannot establish a safe live buffer size on another machine.
+
+### Oversampling cost
+
+The [timings and memory samples](profile.csv) cover 52 separate Windows Release processes on a Ryzen 5 3600. Each played the same six-second phrase without an amp or audio device. I tested an empty rig and each of the twelve effects at all four settings. Each measurement includes the whole processor callback. Pitch Pedal was at 75% and Harmonizer used a 50/50 voice blend. The gate was off.
+
+![Median callback duration at each oversampling setting. With oversampling off, Delay took 4.2 microseconds and Harmonizer 23.7. At 8× the same rigs took 37 and 98.8 microseconds.](oversampling.png)
+
+All 234,000 calls returned within 1,333 μs in this unpaced run. The slowest took 783.9 μs. Every render had finite, audible output and reported zero host latency at 48 kHz. Live playing also depends on the audio driver, scheduling, other blocks and host load. Check your busiest preset on your own rig.
+
+**How to read memory.** The three byte counts are Windows private committed memory for the whole test process. I sampled it with the empty rig warmed up, after adding the effect and warming up again, and after the phrase. The last two readings matched in every process. Sampling these points cannot catch short-lived allocations. Adding one Delay changed private commit by about 0.83 MiB with oversampling off and 5.97 MiB at 8×. The [player guide](https://github.com/Majkey25/tone3000-plugin/blob/90145d581af415cd5cfe0ec6846b36b52f7db3f4/plugin/docs/chain-effects.md#cpu-and-memory) lists the buffer size alone.
+
+**Repeat on Windows.** In the disposable checkout used above, append [profile.cpp](profile.cpp) below [render.cpp](render.cpp) and rebuild the Release tests. From this demo directory, run the [driver](profile_fx.py) with Python 3.9 or later and a fresh CSV filename. It starts a new process for each configuration.
+
+```bat
+python profile_fx.py "C:\work\tone3000-plugin\build\test\DspTests_artefacts\Release\DspTests.exe" results.csv
+```
 
 ### Verify playback in a VST3 host
 
