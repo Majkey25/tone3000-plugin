@@ -93,7 +93,7 @@ private:
     cancel_.setVisible(request_ != 0);
     primary_.setVisible(action.isNotEmpty());
     resized();
-    if (focused && !hasKeyboardFocus(true) && isShowing())
+    if (focused && (preview || !hasKeyboardFocus(true)) && isShowing())
       (primary_.isVisible() ? primary_ : cancel_).grabKeyboardFocus();
     if (speak) help::announce(title_ + ". " + detail_);
     repaint();

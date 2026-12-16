@@ -83,6 +83,9 @@ private:
       options.millisecondsBeforeSaving = -1;
       return options;
     }()};
+    // A process-wide file needs a process-wide listener list. Otherwise a
+    // write from another editor is already in memory when the next sync runs.
+    UiPrefs preferences{&file, &lock};
   };
 
   // Release-level bring-up trace (GitHub issue #132: a host crashed on
@@ -133,7 +136,7 @@ private:
   ProcessorBackend backend_;
   // Owned here rather than in Services: the session persists its tokens in
   // the prefs, and Services needs the session.
-  UiPrefs prefs_;
+  UiPrefs& prefs_;
   std::unique_ptr<StandaloneRecovery> recovery_;
   HttpClient http_;
   Tone3000Session session_;
