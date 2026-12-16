@@ -2107,7 +2107,8 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   // mirror in the chain-stage loop feeds the probe to the Right lane);
   // losing the mode mid-run cancels (the atomic flip is audio-thread safe).
   // #########################
-  if (autoOffset.state() != AutoOffset::State::Idle && !stereoEnabled.load())
+  const auto alignment = autoOffset.state();
+  if (alignment != AutoOffset::State::Idle && !stereoEnabled.load())
     autoOffset.cancel();
   rtMergeProbeBypass = autoOffset.renderProbeInput(buffer.getWritePointer(0), numSamples);
   if (rtMergeProbeBypass && numChannels > 1)
@@ -2233,12 +2234,19 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     dcBlocker.process(context);
   }
 
-  // At host rate after the stereo image, inside the existing rig-change
-  // fade. The alignment sweep must never return as a delayed echo.
-  if (rtMergeProbeBypass || (resetTimeEffects.load() && resetTimeEffects.exchange(false)))
+  // Stay inside the rig-change fade. Once silent, don't let an alignment
+  // sweep, a muted tuning note or a half-built rig reappear as an echo.
+  const bool tuningSilently = outputGainSmoother.getCurrentValue() == 0.0f && tunerMuteActive();
+  const bool splicing = chainEditFadePending.load() && chainEditFadeDone.load();
+  const bool measuring = rtMergeProbeBypass || alignment == AutoOffset::State::Captured ||
+                         alignment == AutoOffset::State::Analyzing;
+  if (measuring || tuningSilently || splicing) {
     timeEffects.reset();
-  if (!rtMergeProbeBypass)
+  } else {
+    if (resetTimeEffects.load() && resetTimeEffects.exchange(false))
+      timeEffects.reset();
     timeEffects.process(buffer, cacheTimeEffects);
+  }
 
   // ##########
   // Chain-edit fade (see ChainEditFade): structural edits that can't be

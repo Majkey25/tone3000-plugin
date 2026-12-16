@@ -217,7 +217,9 @@ flowchart LR
     RS2 --> IMAGE["Spread * (mono; or\nbefore the chain, Pre) /\nAlign * (stereo)"]
     IMAGE --> PAN["Balance + Pan *\n(per-chain trim, then\nconstant-power blend)"]
     PAN --> DCB["DC Blocker\n(~5 Hz HPF)"]
-    DCB --> TS["Tone Stack *"]
+    DCB --> FL["Flanger *"]
+    FL --> DL["Digital delay *"]
+    DL --> TS["Tone Stack *"]
     TS --> OG["Output Level"]
     OG --> OUT([Out])
 ```
@@ -246,6 +248,10 @@ flowchart LR
   Stereo SUM. Switching mode on a mono chain rebuilds its NAM engines from the
   model cache under the same edit fade a chain edit uses, so the change is
   a short mute rather than a click.
+- **[Flanger and digital delay](plugin/docs/time-effects.md)** run after
+  the rig. In Plugin Settings, enable **Show time effects**, open **FX**
+  beside Output, then switch on either effect. Both start off. The switches
+  and seven knobs support MIDI Learn, automation and preset recall.
 - **Noise gate**: a downward expander on the input with a band-passed
   sidechain and 5 dB of hysteresis, so pickup hum never chatters the gate.
   The faceplate exposes the threshold; right-clicking the Gate group

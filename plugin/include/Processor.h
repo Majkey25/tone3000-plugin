@@ -45,10 +45,16 @@ public:
 
   void prepareToPlay(double sampleRate, int samplesPerBlock) override;
   void releaseResources() override;
+  void reset() override { resetTimeEffects.store(true); }
 
   bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
 
   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+  using juce::AudioProcessor::processBlockBypassed;
+  void processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
+    resetTimeEffects.store(true);
+    juce::AudioProcessor::processBlockBypassed(audio, midi);
+  }
   using AudioProcessor::processBlock;
 
   juce::AudioProcessorEditor* createEditor() override;

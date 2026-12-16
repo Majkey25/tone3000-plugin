@@ -27,6 +27,7 @@ TEST(TimeEffectsProcessorTest, WetImpulseUsesHostTimeWithoutMovingDryLatency) {
       EXPECT_EQ(value(proc, "flangerEnabled"), 0);
       EXPECT_EQ(value(proc, "delayEnabled"), 0);
       EXPECT_DOUBLE_EQ(proc.getTailLengthSeconds(), 2.0);
+      set(proc, "gateEnabled", 0);
       set(proc, "delayTime", 100.0f);
       set(proc, "delayFeedback", 0.0f);
       set(proc, "delayMix", 1.0f);
@@ -56,6 +57,69 @@ TEST(TimeEffectsProcessorTest, WetImpulseUsesHostTimeWithoutMovingDryLatency) {
       EXPECT_NEAR(peakAt, rate / 10 + latency, 1);
       EXPECT_EQ(proc.getLatencySamples(), latency);
     }
+  }
+}
+
+TEST(TimeEffectsProcessorTest, TransportResetBypassAndMutedTuningLeaveNoDelayedNote) {
+  enum class Interrupt { reset, bypass, tune };
+  for (auto action : {Interrupt::reset, Interrupt::bypass, Interrupt::tune}) {
+    const bool tuning = action == Interrupt::tune;
+    SCOPED_TRACE(static_cast<int>(action));
+    TONE3000Processor proc;
+    proc.setPlayConfigDetails(2, 2, 48000, 64);
+    set(proc, "gateEnabled", 0);
+    set(proc, "delayTime", 100);
+    set(proc, "delayMix", 1);
+    set(proc, "delayEnabled", 1);
+    proc.prepareToPlay(48000, 64);
+    proc.setTunerEnabled(tuning);
+    proc.setTunerMuted(tuning);
+
+    juce::AudioBuffer<float> audio(2, 64);
+    juce::MidiBuffer midi;
+    for (int i = -32; i < 100; ++i) {
+      if (i == 16) {
+        if (tuning)
+          proc.setTunerEnabled(false);
+        else if (action == Interrupt::bypass)
+          proc.processBlockBypassed(audio, midi);
+        else
+          proc.reset();
+      }
+      audio.clear();
+      if (i == 0) {
+        audio.setSample(0, 0, 0.5f);
+        audio.setSample(1, 0, 0.5f);
+      }
+      proc.processBlock(audio, midi);
+      if (i >= 74)
+        EXPECT_LT(audio.getMagnitude(0, 64), 0.001f);
+    }
+  }
+}
+
+TEST(TimeEffectsProcessorTest, AutoAlignCannotRecordTheSweepOrTheMutedAnalysisInterval) {
+  TONE3000Processor proc;
+  proc.setPlayConfigDetails(2, 2, 48000, 256);
+  proc.setStereoMode(true);
+  set(proc, "gateEnabled", 0);
+  set(proc, "delayTime", 750);
+  set(proc, "delayMix", 1);
+  set(proc, "delayEnabled", 1);
+  proc.prepareToPlay(48000, 256);
+  juce::AudioBuffer<float> audio(2, 256);
+  juce::MidiBuffer midi;
+  proc.startAutoOffset();
+  for (int i = 0; i < 300; ++i) {
+    audio.clear();
+    // At 533 ms capture has ended but the UI has not analysed the sweep.
+    if (i == 100)
+      for (int c = 0; c < 2; ++c) audio.setSample(c, 0, 0.5f);
+    if (i == 120)
+      ASSERT_NE(proc.pollAutoOffset()["state"].toString(), "listening");
+    proc.processBlock(audio, midi);
+    if (i > 130)
+      EXPECT_LT(audio.getMagnitude(0, 256), 0.001f);
   }
 }
 
