@@ -281,10 +281,16 @@ TEST(BlockSpectrumTest, SwitchingToIndependentChannelsDropsTheStaleSecondChannel
   pushBlocks(spectrum, low, low, false);
   ASSERT_LT(levelAt(settle(*analyzer), kHighHz), kGoneDb);
   // Dual mono again, for less than one FFT window.
-  pushBlocks(spectrum, makeSine(1024, kLowHz, 0.5f), silence(1024), true);
+  // A half-filled FFT window contains the onset of the low tone, which
+  // leaks into other bins. Compare to exactly that onset in a fresh ring.
+  BlockSpectrum fresh;
+  fresh.prepare(kFs);
+  fresh.setEnabled(true);
+  for (auto* subject : {&spectrum, &fresh})
+    pushBlocks(*subject, makeSine(1024, kLowHz, 0.5f), silence(1024), true);
 
   const auto bins = settle(*analyzer);
-  EXPECT_LT(levelAt(bins, kHighHz), kGoneDb)
+  EXPECT_EQ(bins, settle(*fresh.share()))
       << "a stale take from an earlier dual-mono stretch reappeared";
   EXPECT_GT(levelAt(bins, kLowHz), kLoudDb);
 }
