@@ -1,0 +1,38 @@
+plugins {
+    id 'com.android.application' version '9.4.0'
+}
+
+// Keep this harness separate from the app. Compile the exact source under review.
+def documents = file(providers.gradleProperty('pluginRoot').get() +
+    '/android/app/src/main/java/com/TONE3000/TONE3000/PresetDocuments.java')
+if (!documents.isFile()) throw new GradleException("Missing source file " + documents)
+def copyDocuments = tasks.register('copyDocuments', Sync) {
+    from documents
+    into layout.buildDirectory.dir('generated/documents')
+}
+
+android {
+    namespace 'com.TONE3000.TONE3000'
+    compileSdk 36
+    defaultConfig {
+        minSdk 29
+        targetSdk 29
+    }
+    sourceSets.main.java.srcDir layout.buildDirectory.dir('generated/documents').get().asFile
+    testOptions.unitTests.all {
+        if (System.getProperty('robolectric.dependency.dir')) {
+            systemProperty 'robolectric.dependency.dir', System.getProperty('robolectric.dependency.dir')
+        }
+        testLogging {
+            events 'passed', 'failed', 'skipped'
+            exceptionFormat 'full'
+        }
+    }
+}
+
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn copyDocuments }
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.18'
+}

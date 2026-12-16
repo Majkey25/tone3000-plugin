@@ -1,6 +1,8 @@
 # TONE3000 contributions
 
-Each PR targets `main` independently. To combine changes, see the [merge table](COMBINING.md) and [current routing and update checks](ROUTING-AND-UPDATES.md).
+The desktop changes target `main` independently. To combine them, see the [merge table](COMBINING.md) and [current routing and update checks](ROUTING-AND-UPDATES.md).
+
+**Android tablets** · The [follow-up for local models and preset backups](android-documents/README.md) targets the existing [tablet port](https://github.com/tone-3000/tone3000-plugin/pull/403) on `feat-android`.
 
 **With sound** · [Delay before and after an amp, 30 s](time-effects/compare.mp4) · [All twelve effects, 72 s](time-effects/library.mp4) · [Count in and record four bars, 16 s](integration/bars.mp4)
 
