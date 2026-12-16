@@ -11,6 +11,7 @@
 
 #include "AccountSection.h"
 #include "MidiMapSection.h"
+#include "OutputMonitorSection.h"
 #include "PerformanceSection.h"
 #include "core/DelayedCall.h"
 #include "services/ParamBinding.h"
@@ -78,6 +79,7 @@ private:
   SelectField osRate_{"Oversampling rate"};
   ToggleRow multiCore_;
 
+  OutputMonitorSection monitor_;
   FieldRow midi_;
   MidiMapSection midiSection_;
 

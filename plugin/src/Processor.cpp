@@ -948,6 +948,7 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   // and a powered pitch shifter are the only latency sources at any factor.
   pitchShift.prepare(sampleRate, juce::jmax(1, samplesPerBlock));
   updateLatency();
+  if (isStandalone()) outputMonitor.prepare(sampleRate, samplesPerBlock, chainBoundaryLatency);
   DBG("Chain boundary " << (boundaryNeeded ? "engaged" : "bypassed")
       << " (latency: " << chainBoundaryLatency << " samples)");
 
@@ -1993,6 +1994,11 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
   gateLearn.process(buffer.getReadPointer(0), numChannels > 1 ? buffer.getReadPointer(1) : nullptr,
                     numSamples, hostSampleRate, inputGain);
+  if (isStandalone()) {
+    const int pitchDelay = cachePitchEnabled ? PitchShift::latencySamples(cachePitch.window, hostSampleRate) : 0;
+    outputMonitor.capture(buffer, chainBoundaryLatency + pitchDelay, standaloneMonoOutput.load());
+  }
+
   // Apply the input gain (vectorized).
   for (int ch = 0; ch < numChannels; ++ch)
     buffer.applyGain(ch, 0, numSamples, inputGain);
@@ -2212,6 +2218,10 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   // ##########
   processToneStack(buffer);
 
+  // The tuner mute and the auto-align probe apply to both monitor paths.
+  outputGainSmoother.setTargetValue(tunerMuteActive() ? 0.0f : mainStageGain(cacheOutputLevel));
+  if (isStandalone()) outputMonitor.process(buffer, outputGainSmoother);
+
   // ##########
   // Auto-align probe mute: fades the output before the probe starts, holds
   // silence through capture and analysis, ramps back after the result is
@@ -2227,9 +2237,6 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   // meters ride the same pass.
   // ###########
   {
-    // The tuner mute rides the same glide: only honoured while the tuner is open.
-    outputGainSmoother.setTargetValue(tunerMuteActive() ? 0.0f : mainStageGain(cacheOutputLevel));
-
     float peakL = 0.0f, peakR = 0.0f;
     auto* l = buffer.getWritePointer(0);
     auto* r = numChannels > 1 ? buffer.getWritePointer(1) : nullptr;

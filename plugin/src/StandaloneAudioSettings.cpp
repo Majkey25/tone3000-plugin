@@ -490,6 +490,8 @@ juce::var StandaloneAudioSettings::setHearYourself(bool hear) {
   auto* h = holder();
   if (h == nullptr)
     return makeResult("Audio settings are unavailable.");
+  if (auto* monitor = processor.standaloneMonitor())
+    monitor->setMonitoring(hear);
   h->getMuteInputValue().setValue(!hear);
   // A manual toggle pins the choice for the current device: mark this pair as
   // already handled so the auto policy won't fight it. Switching to a
@@ -924,6 +926,10 @@ void StandaloneAudioSettings::applyMonitoringPolicy() {
   lastMonitoringKey = key;
 
   const bool mute = computeFeedbackRisk();
+  // Mirror the decision even when JUCE already restored the same value.
+  // A muted input must also invalidate the monitor's latency history.
+  if (auto* monitor = processor.standaloneMonitor())
+    monitor->setMonitoring(!mute);
   auto& muteValue = h->getMuteInputValue();
   if (static_cast<bool>(muteValue.getValue()) != mute)
     muteValue.setValue(mute);

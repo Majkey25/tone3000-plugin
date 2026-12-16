@@ -14,6 +14,9 @@
 #include <vector>
 
 #include "../../include/GateLearn.h"
+
+class OutputMonitor;
+
 namespace t3k::ui {
 
 class Backend {
@@ -155,6 +158,7 @@ public:
     bool offline{};
   };
   virtual PerformanceSnapshot performanceSnapshot() { return {}; }
+  virtual OutputMonitor* standaloneMonitor() { return nullptr; }
   virtual GateLearn* gateLearn() { return nullptr; }
   virtual juce::var getMeterLevels() = 0;
   virtual void setTunerEnabled(bool enabled) = 0;

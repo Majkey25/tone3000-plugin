@@ -107,6 +107,7 @@ public:
                         bool reverse, bool pickup) override;
 
   PerformanceSnapshot performanceSnapshot() override;
+  OutputMonitor* standaloneMonitor() override { return processor_.standaloneMonitor(); }
   GateLearn* gateLearn() override { return &processor_.gateLearn; }
   juce::var getMeterLevels() override;
   void setTunerEnabled(bool enabled) override;

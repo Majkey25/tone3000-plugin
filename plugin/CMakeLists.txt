@@ -388,6 +388,7 @@ target_sources(${PROJECT_NAME}
         src/PresetBackup.cpp
         src/PresetManager.cpp
         include/Processor.h
+        src/OutputMonitor.cpp
         src/Processor.cpp
         include/MidiMapper.h
         src/MidiMapper.cpp

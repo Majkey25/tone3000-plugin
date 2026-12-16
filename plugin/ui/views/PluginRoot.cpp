@@ -1,4 +1,5 @@
 #include "PluginRoot.h"
+#include "settings/OutputMonitorSection.h"
 
 #include "core/Design.h"
 #include "core/Help.h"
@@ -69,6 +70,7 @@ PluginRoot::PluginRoot(Services& services)
   // the browser.
   services_.session.onAuthenticated = [this] { setBrowserShown(true); };
 
+  OutputMonitorSection::restore(services_);
   header_.onOpenSettings = [this] { openSettings(); };
 
   addAndMakeVisible(header_);
@@ -440,6 +442,7 @@ bool PluginRoot::FocusPolicy::keyPressed(const juce::KeyPress& key, juce::Compon
     return false;
   }
   if (focused != nullptr) return false;
+  if (OutputMonitorSection::handleKey(root_.services_, key)) return true;
   // A screen opened with the mouse leaves nothing focused, so its Escape
   // arrives here rather than through PluginRoot::keyPressed.
   if (key == juce::KeyPress::escapeKey) return root_.closeFrontScreen();
@@ -523,6 +526,7 @@ bool PluginRoot::keyPressed(const juce::KeyPress& key) {
   auto* focused = getCurrentlyFocusedComponent();
   if (focused == nullptr || !isParentOf(focused)) return false;
   const bool screenKeys = !keysBelongElsewhere(*focused);
+  if (screenKeys && OutputMonitorSection::handleKey(services_, key)) return true;
   bool forward = true;
   if (a11y::isGroupKey(key, forward)) return screenKeys && moveToGroup(forward);
   if (key != juce::KeyPress::escapeKey) return false;

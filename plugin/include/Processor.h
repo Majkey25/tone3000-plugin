@@ -26,6 +26,7 @@
 #include "MidiMapper.h"
 #include "NoiseGate.h"
 #include "GateLearn.h"
+#include "OutputMonitor.h"
 #include "PitchShift.h"
 #include "ImageGains.h"
 #include "Spread.h"
@@ -81,6 +82,7 @@ public:
   // sessions and the standalone's saved session alike.
   MidiMapper midiMapper{parameters};
   GateLearn gateLearn;
+  OutputMonitor* standaloneMonitor() { return isStandalone() ? &outputMonitor : nullptr; }
   // The host may re-prepare on a different thread while Settings is open.
   // Read rate and block size as one pair, without touching the audio lock.
   std::pair<double, int> callbackFormat() const {
@@ -625,6 +627,7 @@ public:
   static juce::PropertiesFile::Options uiPreferencesOptions();
 
 private:
+  OutputMonitor outputMonitor;
   // One lane of blocks. `lanes` (declared below) holds one per ChainSide.
   using Lane = std::vector<std::unique_ptr<ChainBlock>>;
 

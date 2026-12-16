@@ -48,8 +48,11 @@ target_sources(UiTestbed PRIVATE
     GateLearnTests.cpp
     MidiExpressionTests.cpp
     PerformanceTests.cpp
+    OutputMonitorTests.cpp
+    ../../src/OutputMonitor.cpp
 )
 
+target_include_directories(UiTestbed PRIVATE ../../include)
 target_compile_definitions(UiTestbed PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_WEBP=0
