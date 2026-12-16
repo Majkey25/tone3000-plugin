@@ -880,13 +880,14 @@ void PresetBar::tick() {
 
 void PresetBar::refreshEditState(bool force) {
   const bool modified = tracking_ && active() && services_.presets.modified(active()->id);
-  if (modified != revert_->isVisible()) {
+  const bool changed = modified != revert_->isVisible();
+  if (!changed && !force) return;
+  name_->set(active() ? active()->name : juce::String("Presets"), active().has_value(), modified);
+  if (changed) {
+    if (!modified && revert_->hasKeyboardFocus(false)) name_->grabKeyboardFocus();
     revert_->setVisible(modified);
     resized();
-  } else if (!force) {
-    return;
   }
-  name_->set(active() ? active()->name : juce::String("Presets"), active().has_value(), modified);
 }
 
 void PresetBar::refreshChrome() {
@@ -908,12 +909,9 @@ void PresetBar::revert() {
   const auto id = active()->id;
   closePanels();
   if (beforeLoad) beforeLoad();
-  if (services_.presets.revert(id)) {
-    help::announce("Reloading saved preset. Undo restores your edits.");
-  } else {
-    services_.toast.show("Could not revert preset");
-    help::announce("Could not revert preset");
-  }
+  // The splice may still be queued. ToastView also announces this once.
+  services_.toast.show(services_.presets.revert(id) ? "Reloading saved preset. Undo restores your edits."
+                                                   : "Could not revert preset");
 }
 
 void PresetBar::step(int direction) {

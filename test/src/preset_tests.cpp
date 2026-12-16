@@ -751,6 +751,42 @@ TEST_F(PresetEditTest, ProjectRestoreComparesWithTheFileEvenForTheSameId) {
   EXPECT_FALSE(proc.revertPreset(id));
 }
 
+TEST_F(PresetEditTest, TruncatedParamsLeaveEditsAndUndoIntactInEitherFraming) {
+  const auto id = save("Complete");
+  const auto file = tmp.dir.getChildFile(withExt("Complete"));
+  const auto preset = t3k::presetfile::read(file);
+  const auto params = preset.getChildWithName("Params");
+  ASSERT_GT(params.getNumChildren(), 1);
+  juce::MemoryOutputStream lastParam;
+  params.getChild(params.getNumChildren() - 1).writeToStream(lastParam);
+  automate("toneBass", 0.8f);
+
+  for (const bool legacy : {false, true}) {
+    juce::MemoryBlock bytes;
+    if (legacy) {
+      juce::MemoryOutputStream stream(bytes, false);
+      stream.write("T3KB", 4);
+      preset.writeToStream(stream);
+    } else {
+      ASSERT_TRUE(file.loadFileAsData(bytes));
+    }
+    ASSERT_TRUE(file.replaceWithData(bytes.getData(), bytes.getSize()));
+    ASSERT_TRUE(t3k::presetfile::read(file).isValid());
+    // Lose the entire last Param or just its final child count. In both
+    // cases JUCE can still return a valid root and ChainSnapshot.
+    for (const size_t cut : {lastParam.getDataSize(), size_t(1)}) {
+      ASSERT_LT(cut, bytes.getSize());
+      ASSERT_TRUE(file.replaceWithData(bytes.getData(), bytes.getSize() - cut));
+      EXPECT_EQ(t3k::presetfile::readHeader(file).valid, !legacy);
+      EXPECT_FALSE(t3k::presetfile::read(file).isValid());
+      EXPECT_FALSE(proc.revertPreset(id));
+      EXPECT_TRUE(proc.isPresetModified(id));
+      EXPECT_NEAR(bass(), 0.8f, 1.e-6f);
+      EXPECT_FALSE(proc.undoChain());
+    }
+  }
+}
+
 TEST_F(PresetEditTest, SparseLegacyFactoryPresetStartsCleanAndCanRevert) {
   auto preset = makePreset("legacy");
   preset.setProperty("name", "Old factory", nullptr);
@@ -783,6 +819,10 @@ TEST_F(PresetEditTest, SparseLegacyFactoryPresetStartsCleanAndCanRevert) {
   EXPECT_TRUE(proc.isPresetModified(id));
   ASSERT_TRUE(proc.revertPreset(id));
   EXPECT_FALSE(proc.isPresetModified(id));
+  EXPECT_FLOAT_EQ(proc.parameters.getParameter("pitchEnabled")->getValue(), 1.0f);
+  ASSERT_TRUE(t3k::presetfile::write(factory.getChildFile(withExt("legacy")), preset));
+  automate("pitchEnabled", 0.0f);
+  ASSERT_TRUE(proc.revertPreset(id));  // same sparse preset with a v2 header
   EXPECT_FLOAT_EQ(proc.parameters.getParameter("pitchEnabled")->getValue(), 1.0f);
 }
 

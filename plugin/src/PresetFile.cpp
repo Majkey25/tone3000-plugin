@@ -13,6 +13,21 @@ constexpr int kMaxHeaderBytes = 64 * 1024;
 
 enum class Framing { none, v1, v2 };
 
+// ValueTree can return a valid root and partial children at EOF. Track
+// short reads as we decode, so truncated Params cannot silently reset a
+// rig. Older, complete trees with fewer parameters remain valid.
+struct PresetInput final : juce::FileInputStream {
+  using juce::FileInputStream::FileInputStream;
+  bool truncated = false;
+
+  int read(void* destination, int requested) override {
+    const int count = juce::FileInputStream::read(destination, requested);
+    if (count != requested)
+      truncated = true;
+    return count;
+  }
+};
+
 Framing readMagic(juce::InputStream& in) {
   char magic[4]{};
   if (in.read(magic, 4) != 4)
@@ -50,7 +65,7 @@ Header readHeader(const juce::File& file) {
   Header header;
   if (!file.existsAsFile())
     return header;
-  juce::FileInputStream in(file);
+  PresetInput in(file);
   if (!in.openedOk())
     return header;
 
@@ -72,7 +87,7 @@ Header readHeader(const juce::File& file) {
     }
     case Framing::v1: {
       const juce::ValueTree tree = juce::ValueTree::readFromStream(in);
-      if (!tree.hasType(kTag))
+      if (in.truncated || !tree.hasType(kTag))
         return header;
       header.valid = true;
       header.legacy = true;
@@ -89,7 +104,7 @@ Header readHeader(const juce::File& file) {
 juce::ValueTree read(const juce::File& file) {
   if (!file.existsAsFile())
     return {};
-  juce::FileInputStream in(file);
+  PresetInput in(file);
   if (!in.openedOk())
     return {};
 
@@ -107,7 +122,7 @@ juce::ValueTree read(const juce::File& file) {
       return {};
   }
   const juce::ValueTree tree = juce::ValueTree::readFromStream(in);
-  return tree.hasType(kTag) ? tree : juce::ValueTree();
+  return !in.truncated && tree.hasType(kTag) ? tree : juce::ValueTree();
 }
 
 bool write(const juce::File& file, const juce::ValueTree& preset) {

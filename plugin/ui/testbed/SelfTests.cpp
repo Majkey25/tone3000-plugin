@@ -5113,7 +5113,10 @@ struct PresetEditTests : juce::UnitTest {
     const Scenario scenario{"preset-edit", juce::var(new juce::DynamicObject())};
     BackendWithEdits backend(scenario.data);
     const auto id = backend.savePreset("Clean")["id"].toString();
+    juce::DocumentWindow window("preset edits", juce::Colours::black, 0);
     ScaledHost host(backend, scenario, {});
+    window.setContentNonOwned(&host, true);
+    showTestWindow(window);
     auto& root = host.pluginRoot();
     auto& prefs = root.services().prefs;
     auto* name = drive::find(root, [](juce::Component& c) { return c.getTitle() == "Presets: Clean"; });
@@ -5132,9 +5135,20 @@ struct PresetEditTests : juce::UnitTest {
     expect(name->getWidth() > 0 && action->getWidth() > 0);
     expect(!name->getBounds().intersects(action->getBounds()));
     expect(name->getBounds().getUnion(action->getBounds()) == full);
+    auto* peer = host.getPeer();
+    if (peer != nullptr) peer->grabFocus();
+    const bool focused = peer != nullptr && LiveScenario::until([&] { return peer->isFocused(); }, 1000);
+    if (focused) {
+      action->grabKeyboardFocus();
+      expect(action->hasKeyboardFocus(false));
+    } else {
+      logMessage("the window could not take OS focus here; Revert focus not exercised");
+    }
     action->onClick();
     expectEquals(backend.reverted, id);
+    expect(root.services().toast.message().contains("Undo"));
     expect(revert() == nullptr && name->getBounds() == full);
+    if (focused) expect(name->hasKeyboardFocus(false));
 
     beginTest("automation alone can show the action and turning the feature off hides it");
     backend.modified = true;  // no chain revision
