@@ -27,8 +27,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <thread>
 
 namespace {
@@ -85,52 +87,140 @@ std::vector<float> renderLeft(juce::dsp::Convolution& convolver, const std::vect
   return out;
 }
 
-// Wall time to push `seconds` of audio through a one-IR-block chain in
-// kRealBlock callbacks, after the host prepared it with `promisedBlock`.
-double secondsToProcess(const char* irFile, const juce::String& gear, int promisedBlock,
-                        double seconds) {
-  ChainTestProcessor proc;
-  proc.setPlayConfigDetails(2, 2, kFs, promisedBlock);
-  proc.prepareToPlay(kFs, promisedBlock);
-
-  juce::ValueTree state("ChainSnapshot");
-  juce::ValueTree lane("ChainBlocks");
-  lane.appendChild(makeIrBlockTree("blk-ir", 1, 100, irFile, gear), nullptr);
-  state.appendChild(lane, nullptr);
-  proc.restoreFromTree(state);
-  EXPECT_TRUE(waitForChainLoaded(proc)) << irFile << " never finished loading";
-
-  const auto noise = makeNoise(kRealBlock, 99, 0.25f);
-  juce::AudioBuffer<float> buffer(2, kRealBlock);
+// Wall time for a fixed number of callbacks, excluding load and warm-up.
+double secondsToProcess(TONE3000Processor& proc, int frames, int calls) {
+  const auto noise = makeNoise(frames, 99, 0.25f);
+  juce::AudioBuffer<float> buffer(2, frames);
   juce::MidiBuffer midi;
-  auto pump = [&](int calls) {
-    for (int i = 0; i < calls; ++i) {
-      buffer.copyFrom(0, 0, noise.data(), kRealBlock);
-      buffer.copyFrom(1, 0, noise.data(), kRealBlock);
+  auto pump = [&](int count) {
+    for (int i = 0; i < count; ++i) {
+      buffer.copyFrom(0, 0, noise.data(), frames);
+      buffer.copyFrom(1, 0, noise.data(), frames);
       proc.processBlock(buffer, midi);
     }
   };
 
-  pump(static_cast<int>(0.25 * kFs / kRealBlock));  // warm-up
+  pump(static_cast<int>(0.25 * kFs / frames));  // warm-up
   const auto start = std::chrono::steady_clock::now();
-  pump(static_cast<int>(seconds * kFs / kRealBlock));
+  pump(calls);
   const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
 
-  float peak = 0.0f;
-  for (int ch = 0; ch < 2; ++ch)
-    peak = std::max(peak, buffer.getMagnitude(ch, 0, kRealBlock));
-  EXPECT_GT(peak, 1e-4f) << irFile << ": chain output is silent";
+  EXPECT_GT(buffer.getMagnitude(0, frames), 1e-4f) << "chain output is silent";
   return elapsed.count();
 }
 
 double fastestOf(int runs, const char* irFile, const juce::String& gear, int promisedBlock) {
   double best = 1e9;
-  for (int i = 0; i < runs; ++i)
-    best = std::min(best, secondsToProcess(irFile, gear, promisedBlock, 1.0));
+  for (int i = 0; i < runs; ++i) {
+    auto proc = makeIrProcessor(irFile, gear, promisedBlock);
+    best = std::min(best, secondsToProcess(*proc, kRealBlock, static_cast<int>(kFs / kRealBlock)));
+  }
   return best;
 }
 
 }  // namespace
+
+// Compare release builds with the same test file, using DspTests
+// --gtest_also_run_disabled_tests --gtest_filter=IrBlockSizeTest.DISABLED_CabCallbackBenchmark
+TEST(IrBlockSizeTest, DISABLED_CabCallbackBenchmark) {
+  for (const int frames : {64, 128, 512}) {
+    auto proc = makeIrProcessor("cab-ir-test.wav", "cab", frames);
+    const int calls = static_cast<int>(30 * kFs / frames);
+    std::array<double, 7> times{};
+    for (auto& t : times)
+      t = 1e6 * secondsToProcess(*proc, frames, calls) / calls;
+    std::sort(times.begin(), times.end());
+    std::printf("Mono cab, 2 channels, %.0f Hz, %d frames, median %.3f us/callback\n",
+                kFs, frames, times[times.size() / 2]);
+  }
+}
+
+TEST(IrBlockSizeTest, InputGainAndPreEqMatchScalarDriveOnBothChannels) {
+  // Drive the reference rig with the gain and PRE EQ already applied.
+  // An odd callback length puts the end of each 50 ms glide inside a block.
+  constexpr int frames = 127;
+  auto actual = makeIrProcessor("cab-ir-test.wav", "cab", frames);
+  auto reference = makeIrProcessor("cab-ir-test.wav", "cab", frames);
+  for (auto* proc : {actual.get(), reference.get()}) {
+    proc->setInputMode(TONE3000Processor::InputMode::DualMono);
+    proc->parameters.getParameter("gateEnabled")->setValueNotifyingHost(0.0f);
+    processStereo(*proc, std::vector<float>(64 * frames), frames);  // settle the load fade
+  }
+
+  const auto band = eqBandVar("bell", 1500.0, 12.0, 1.2);
+  ASSERT_TRUE(actual->setBlockEqBand("blk-ir", 2, band));
+  ASSERT_TRUE(actual->setBlockEqPre("blk-ir", true));
+  BlockEq eq;
+  eq.prepare(kFs);
+  ASSERT_TRUE(eq.setBandFromVar(2, band));
+
+  juce::LinearSmoothedValue<float> drive(1.0f);
+  drive.reset(kFs, 0.05);
+  const auto left = makeNoise(frames, 91, 0.03f);
+  const auto right = makeNoise(frames, 92, 0.15f);
+  juce::AudioBuffer<float> in(2, frames), expected(2, frames);
+  juce::MidiBuffer midi;
+  for (float knob : {0.25f, 0.5f, 0.75f}) {
+    SCOPED_TRACE(knob);
+    ASSERT_TRUE(actual->setBlockParam("blk-ir", "inputGain", knob));
+    drive.setTargetValue(juce::Decibels::decibelsToGain((knob - 0.5f) * 48.0f));
+    for (int n = 0; n < 24; ++n) {
+      in.copyFrom(0, 0, left.data(), frames);
+      in.copyFrom(1, 0, right.data(), frames);
+      for (int i = 0; i < frames; ++i) {
+        const float gain = drive.getNextValue();
+        expected.setSample(0, i, left[i] * gain);
+        expected.setSample(1, i, right[i] * gain);
+      }
+      eq.process(expected);
+      float peak = 0.0f;
+      for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < frames; ++i)
+          peak = std::max(peak, std::abs(expected.getSample(ch, i)));
+
+      actual->processBlock(in, midi);
+      reference->processBlock(expected, midi);
+      const auto meter = actual->getMeterLevels()["blocks"]["blk-ir"]["in"];
+      EXPECT_FLOAT_EQ(static_cast<float>(meter), juce::Decibels::gainToDecibels(peak));
+      for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < frames; ++i)
+          ASSERT_NEAR(in.getSample(ch, i), expected.getSample(ch, i), 1e-5f)
+              << "callback " << n << ", channel " << ch << ", frame " << i;
+    }
+  }
+}
+
+TEST(IrBlockSizeTest, MonoIrPreservesBothTailsAcrossDualMonoSwitches) {
+  // Equal input samples do not imply equal convolution history. Skipping
+  // the right channel also freezes its overlap and delayed tail, which
+  // would surface on the next split. Compare with two independent takes
+  // throughout, feeding identical audio whenever the tested rig folds.
+  using Mode = TONE3000Processor::InputMode;
+  auto actual = makeIrProcessor("reverb-ir-mono-test.wav", "space", kRealBlock);
+  auto reference = makeIrProcessor("reverb-ir-mono-test.wav", "space", kRealBlock);
+  reference->setInputMode(Mode::DualMono);
+  for (auto* proc : {actual.get(), reference.get()}) {
+    proc->setNonRealtime(true);
+    proc->parameters.getParameter("gateEnabled")->setValueNotifyingHost(0.0f);
+  }
+
+  const auto noise = makeNoise(128 * kRealBlock, 118, 0.1f);
+  const std::vector<float> silence(noise.size());
+  processStereo(*actual, noise, kRealBlock);
+  processStereo(*reference, noise, kRealBlock);
+  for (const auto mode : {Mode::DualMono, Mode::Stereo}) {
+    letAudioGoIdle();
+    actual->setInputMode(mode);
+    const auto& left = mode == Mode::DualMono ? noise : silence;
+    const auto [l, r] = processStereoLR(*actual, left, silence, kRealBlock);
+    const auto [refL, refR] = processStereoLR(*reference, left, silence, kRealBlock);
+    constexpr size_t settled = 2048;  // past the chain edit fade, still in the reverb
+    ASSERT_GT(settledMaxChannelDiff(refL, refR, settled), 1e-3f);
+    ASSERT_GT(settledMaxChannelDiff(refR, silence, settled), 1e-3f);
+    EXPECT_LT(settledMaxChannelDiff(l, refL, settled), 1e-5f);
+    EXPECT_LT(settledMaxChannelDiff(r, refR, settled), 1e-5f);
+  }
+}
 
 TEST(IrBlockSizeTest, ConvolverBlockSizeIsHostBlockCappedAtMax) {
   // The promise for honest hosts: at or below the cap the convolver is
