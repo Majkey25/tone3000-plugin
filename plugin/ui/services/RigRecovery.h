@@ -9,7 +9,7 @@ class RigRecovery : public juce::ChangeBroadcaster {
 public:
   static constexpr auto kAutoBackup = "t3k.autoBackup";
   enum class Copy { latest, previous };
-  enum class Issue { none, loading, failedModel, write };
+  enum class Issue { none, loading, failedModel, write, inUse };
   ~RigRecovery() override = default;
 
   virtual bool hasBackup(Copy copy) const = 0;

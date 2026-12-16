@@ -86,6 +86,9 @@ struct RecoveryTests : juce::UnitTest {
     recovery.problem = RigRecovery::Issue::write;
     recovery.sendSynchronousChangeMessage();
     expect(warning("Could not update the backup"));
+    recovery.problem = RigRecovery::Issue::inUse;
+    recovery.sendSynchronousChangeMessage();
+    expect(warning("Backups paused. Another window"));
     recovery.problem = RigRecovery::Issue::loading;
     recovery.sendSynchronousChangeMessage();
     expect(warning("Waiting for models"));

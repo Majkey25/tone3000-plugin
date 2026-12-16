@@ -62,6 +62,7 @@ void RecoverySection::sync() {
       case RigRecovery::Issue::loading: warning = "Waiting for models to load before backing up."; break;
       case RigRecovery::Issue::failedModel: warning = "Backups paused. Retry or remove the failed model."; break;
       case RigRecovery::Issue::write: warning = "Could not update the backup. Check model files and disk space."; break;
+      case RigRecovery::Issue::inUse: warning = "Backups paused. Another window is backing up its rig."; break;
       case RigRecovery::Issue::none: break;
     }
   }

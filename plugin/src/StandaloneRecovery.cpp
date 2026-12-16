@@ -1,5 +1,7 @@
 #include "StandaloneRecovery.h"
 
+#include <set>
+
 #include "AppData.h"
 #include "Processor.h"
 #include "RecoveryFile.h"
@@ -10,6 +12,9 @@ using t3k::ui::UiPrefs;
 using t3k::recovery::readRig;
 
 constexpr int kIntervalMs = 15000;
+
+// Message thread only. OS locks may be reentrant within one process.
+std::set<juce::File> writerRoots;
 
 bool modelsAvailable(const juce::ValueTree& rig, const juce::File& root) {
   for (const auto& lane : rig.getChildWithName("ChainSnapshot")) {
@@ -73,7 +78,8 @@ bool writeRig(const juce::File& root, const juce::ValueTree& rig, bool firstWrit
 
   // Keep the startup generation through every edit in this session. A
   // failed rotation must leave the startup file at its original path.
-  if (firstWrite && readRig(file).isValid()) {
+  const auto startup = firstWrite ? readRig(file) : juce::ValueTree{};
+  if (startup.isValid() && startup["session"] != rig["session"]) {
     juce::TemporaryFile previous(root.getChildFile(kPreviousFileName));
     if (!file.copyFileTo(previous.getFile()) || !readRig(previous.getFile()).isValid() ||
         generation.load() != request || !previous.overwriteTargetFileWithTemporary())
@@ -115,7 +121,31 @@ StandaloneRecovery::~StandaloneRecovery() {
   stopTimer();
   owner_.onRecoveryRecall = {};
   prefs_.removeListener(this);
-  writer_.reset();
+  releaseWriter();
+}
+
+bool StandaloneRecovery::claimWriter() {
+  if (writerLock_)
+    return true;
+  if (writerRoots.count(root_) != 0)
+    return false;
+  auto lock = std::make_unique<juce::InterProcessLock>(
+      "t3k-rig-writer-" + juce::String::toHexString(root_.getFullPathName().hashCode64()));
+  if (!lock->enter(0))
+    return false;
+  writerRoots.insert(root_);
+  writerLock_ = std::move(lock);
+  return true;
+}
+
+void StandaloneRecovery::releaseWriter() {
+  writer_.reset();  // Finish any active copy before a different session rotates it.
+  if (writerLock_) {
+    writerLock_->exit();
+    writerLock_.reset();
+    writerRoots.erase(root_);
+    wroteThisSession_ = false;
+  }
 }
 
 void StandaloneRecovery::prefChanged(const juce::String& key) {
@@ -134,9 +164,11 @@ void StandaloneRecovery::sync() {
   if (enabled) {
     startTimer(kIntervalMs);
     observe(true);
+    if (!claimWriter())
+      setIssue(Issue::inUse);
   } else {
     stopTimer();
-    writer_.reset();
+    releaseWriter();
   }
 }
 
@@ -146,14 +178,22 @@ void StandaloneRecovery::setIssue(Issue next) {
 }
 
 void StandaloneRecovery::checkpoint() {
-  if (isTimerRunning() && !pending_.isValid() && !writing())
-    observe(!observed_.isValid());
+  // A DAW in another process can disable either opt-in between ticks.
+  prefs_.sync();
+  if (!isTimerRunning() || pending_.isValid() || writing())
+    return;
+  if (!claimWriter()) {
+    setIssue(Issue::inUse);
+    return;
+  }
+  observe(false);
 }
 
 void StandaloneRecovery::observe(bool baseline) {
   const auto revision = owner_.getCurrentChainRevision();
   const auto params = owner_.capturePresetParameters();
-  if (!baseline && issue() == Issue::none && revision == revision_ &&
+  // Continuous MIDI changes defer the revision until the gesture settles.
+  if (!baseline && issue() == Issue::none && revision == revision_ && !owner_.pendingParamBumpAt.load() &&
       params.isEquivalentTo(observed_.getChildWithName("Params")))
     return;
 
@@ -204,6 +244,9 @@ void StandaloneRecovery::observe(bool baseline) {
 
   if (!writer_)
     writer_ = std::make_unique<juce::ThreadPool>(1, juce::Thread::osDefaultStackSize, juce::Thread::Priority::low);
+  // Re-enabling backups in this window keeps the previous generation
+  // unless another window took ownership and wrote a new file meanwhile.
+  rig.setProperty("session", session_.toString(), nullptr);
   rig.setProperty("savedAt", juce::Time::currentTimeMillis(), nullptr);
   writer_->addJob([this, rig, request = generation_.load()] {
     const bool saved = writeRig(root_, rig, !wroteThisSession_, generation_, request);

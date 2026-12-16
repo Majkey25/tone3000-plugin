@@ -33,16 +33,20 @@ private:
   void prefChanged(const juce::String& key) override;
   void sync();
   void observe(bool baseline);
+  bool claimWriter();
+  void releaseWriter();
   void setIssue(Issue next);
   juce::File fileFor(Copy copy) const;
 
   TONE3000Processor& owner_;
   t3k::ui::UiPrefs& prefs_;
   const juce::File root_;
+  const juce::Uuid session_;
   juce::ValueTree observed_, pending_;
   juce::uint32 revision_ = 0;
   std::atomic<Issue> issue_{Issue::none};
   std::atomic<unsigned> generation_{0};
-  bool wroteThisSession_ = false;  // worker only, across preference changes
+  std::unique_ptr<juce::InterProcessLock> writerLock_;
+  bool wroteThisSession_ = false;  // worker only while the writer owns this directory
   std::unique_ptr<juce::ThreadPool> writer_;
 };

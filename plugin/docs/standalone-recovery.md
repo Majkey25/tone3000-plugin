@@ -15,6 +15,13 @@ have no preset name. **Undo** returns to the previous chain and faceplate
 settings. Save a preset under a new name to keep the result. The normal
 standalone startup and shutdown behavior is unchanged.
 
+Only one standalone window can update a backup directory at a time.
+If another window owns it, Plugin Settings reports that backups are paused.
+You can still restore a copy. After the other window closes, the next check
+can save pending edits. An uninterrupted pedal adjustment is captured even
+before the gesture ends. Undoing a restore also reinstates a stereo input
+if the recovered branch forced it to Left.
+
 The TONE3000 application data folder beside `Presets` holds up to two files.
 `standalone-recovery.bin` tracks your latest edits. The first update in a
 new session copies the existing valid backup to

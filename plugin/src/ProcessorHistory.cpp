@@ -293,9 +293,10 @@ TONE3000Processor::Lane TONE3000Processor::restoreChainSnapshot(const juce::Valu
 // the saved sound, even when the file changes between restore and undo.
 struct TONE3000Processor::HistoryPreset final : juce::ReferenceCountedObject {
   explicit HistoryPreset(const TONE3000Processor& p)
-      : id(p.activePresetId), name(p.activePresetName), baseline(p.presetBaseline) {}
+      : id(p.activePresetId), name(p.activePresetName), baseline(p.presetBaseline), input(p.getInputMode()) {}
   juce::String id, name;
   std::shared_ptr<const PresetBaseline> baseline;
+  InputMode input;
 };
 
 void TONE3000Processor::captureHistoryRig(juce::ValueTree& snapshot, bool includeIdentity) const {
@@ -316,6 +317,10 @@ void TONE3000Processor::exchangeHistoryRig(juce::ValueTree& current, const juce:
     activePresetId = preset->id;
     activePresetName = preset->name;
     presetBaseline = preset->baseline;
+    // A branched recovery can force a stereo input to Left. Restore the
+    // displaced feed before restoreChainSnapshot reconciles engine voices.
+    if (branchNeedsMonoInput() && getInputMode() == InputMode::Left && isStereoFeed(preset->input))
+      inputMode.store(static_cast<int>(preset->input));
   }
 }
 

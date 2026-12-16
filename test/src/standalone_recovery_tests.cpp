@@ -167,6 +167,53 @@ TEST_F(StandaloneRecoveryTest, FailedRotationLeavesStartupBackupIntactAndRetries
   EXPECT_NE(bytes(backup), original);
 }
 
+TEST_F(StandaloneRecoveryTest, SecondWindowCannotOverwriteAnActiveWriterAndResumesWhenItCloses) {
+  enable();
+  edit(0.6f);
+  tick();
+  const auto first = bytes(backup);
+  ChainTestProcessor other;
+  other.setPlayConfigDetails(2, 2, kFs, 256);
+  other.prepareToPlay(kFs, 256);
+  StandaloneRecovery second(other, prefs, root);
+  EXPECT_EQ(second.issue(), Issue::inUse);
+  other.parameters.getParameter("toneBass")->setValueNotifyingHost(0.8f);
+  second.checkpoint();
+  EXPECT_FALSE(second.writing());
+  EXPECT_EQ(bytes(backup), first);
+  EXPECT_FALSE(previousBackup.exists());
+
+  recovery.reset();
+  second.checkpoint();
+  const auto started = juce::Time::getMillisecondCounter();
+  while (second.writing() && juce::Time::getMillisecondCounter() - started < 5000)
+    juce::Thread::sleep(5);
+  ASSERT_FALSE(second.writing());
+  EXPECT_EQ(second.issue(), Issue::none);
+  EXPECT_EQ(bytes(previousBackup), first);
+  EXPECT_NE(bytes(backup), first);
+}
+
+TEST_F(StandaloneRecoveryTest, UndoBranchedRecoveryRestoresDisplacedInputAndRedoUsesMono) {
+  using Mode = TONE3000Processor::InputMode;
+  enable();
+  proc.setStereoMode(true);
+  const auto state = proc.getChainState(-1);
+  const auto slot = (*state["chain"].getArray())[0]["blockId"].toString().toStdString();
+  ASSERT_TRUE(proc.setChainBranch("left", slot));
+  tick();
+  ASSERT_TRUE(proc.clearChainBranch());
+  proc.setInputMode(Mode::DualMono);
+  ASSERT_EQ(proc.getInputMode(), Mode::DualMono);
+  ASSERT_TRUE(recovery->prepareRestore(when).wasOk());
+  ASSERT_TRUE(recovery->confirmRestore().wasOk());
+  EXPECT_EQ(proc.getInputMode(), Mode::Left);
+  ASSERT_TRUE(proc.undoChain());
+  EXPECT_EQ(proc.getInputMode(), Mode::DualMono);
+  ASSERT_TRUE(proc.redoChain());
+  EXPECT_EQ(proc.getInputMode(), Mode::Left);
+}
+
 TEST_F(StandaloneRecoveryTest, MissingPresetDoesNotBlockNewEditsAfterSessionRestore) {
   const auto id = proc.savePreset("Gone")["id"].toString();
   ASSERT_TRUE(id.isNotEmpty());
@@ -323,8 +370,11 @@ TEST_F(StandaloneRecoveryTest, MissingLocalModelBlocksRestoreAndPreservesLastGoo
   proc.restoreFromTree(snapshot);
   ASSERT_TRUE(waitForChainLoaded(proc));
   enable();
-  edit(0.6f);
+  // No faceplate or immediate revision change. An expression pedal may
+  // still be moving when the next checkpoint falls.
+  ASSERT_TRUE(proc.setBlockParam("cab", "mix", 0.6, true));
   tick();
+  ASSERT_TRUE(backup.existsAsFile());
   const auto saved = bytes(backup);
   ASSERT_TRUE(recovery->prepareRestore(when).wasOk());
   ASSERT_TRUE(ir.deleteFile());
