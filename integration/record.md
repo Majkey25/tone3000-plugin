@@ -38,7 +38,13 @@ Pressing Keep Take during the count-in leaves the countdown running. Once audio 
 | --- | --- |
 | ![No audio yet, the countdown continues](early-keep.png) | ![Check timing before saving the held take](kept.png) |
 
-In the combined build, MIDI Start and Keep Take also work with the Live tuner open. The [test sequence](pedals.txt) sent CC79 and CC78, including a press and a release for each. The host stopped and restarted the processor at the same sample rate. The held take retained its timing warning and a second Start left the take untouched. These CC numbers are examples you can change in MIDI Mapping.
+In the combined build, MIDI Start and Keep Take also work with the Live tuner open. **Tuner mute silences the count-in and the processed signal.** DI continues to record. Close the tuner before starting if you want to hear the click and capture the full rig.
+
+![Starting a timed take with the Live tuner muted](tuner-count-in.png)
+
+The [combined Windows editor at 9e0073d](https://github.com/Majkey25/tone3000-plugin/tree/9e0073dfd38fee116288f2038f4327453a55fd09) shows the start and mute status below the tuning arrow. Here it detected a synthetic A at 110 Hz. The separate Recorder PR has no Live screen.
+
+The [test sequence](pedals.txt) sent CC79 and CC78, including a press and a release for each. The editor driver called `releaseResources()` and `prepareToPlay()` at the same sample rate. The held take retained its timing warning and a second Start left the take untouched. These CC numbers are examples you can change in MIDI Mapping.
 
 ```mermaid
 flowchart TD
@@ -58,7 +64,7 @@ If a write fails, check free space and choose **Retry save**. Closing loses unsa
 
 ## Timing and recovery
 
-Choose 1–64 bars, 20–300 quarter-note BPM, 1–12 beats over 4 or 8, and zero to two count-in bars. Tempo stays independent of the DAW. Channel-count changes restart timed capture. Sample-rate changes discard unfinished audio. Same-rate restarts can splice audio. Check `interrupted` in `Take.json` even when `complete` is true. Pauses without host deactivation can go undetected.
+Choose 1–64 bars, 20–300 quarter-note BPM, 1–12 beats over 4 or 8, and zero to two count-in bars. Tempo stays independent of the DAW. Channel-count changes restart timed capture. Sample-rate changes discard unfinished audio. Same-rate restarts can splice audio. For Bars, check `interrupted` in `Take.json` even when `complete` is true. History can span the same restart without a flag. Pauses without host deactivation can go undetected.
 
 ## Maintainer checks
 

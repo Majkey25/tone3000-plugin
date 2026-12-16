@@ -1,0 +1,14 @@
+Windows x64, combined 7542baa, private playtest data directory
+Live offline check, staged activation and audio processing
+48 kHz, stereo, 188 blocks of 256 frames for each peak measurement
+Both inputs: 0.035 sin(2 pi 110 t) + 0.015 sin(2 pi 220 t). Peaks are linear amplitudes.
+
+Ampeg Bass Drive peak=0.105005 preflight, recall and render PASS
+Bogner Fullstack peak=0.439489 preflight, recall and render PASS
+Dual Orange Merge peak=0.246674 preflight, recall and render PASS
+Dumble Spread peak=0.542615 preflight, recall and render PASS
+Marshall Bluesbreaker peak=0.251919 preflight, recall and render PASS
+Matchless Crunch peak=0.378672 preflight, recall and render PASS
+Mesa Pitch Shift peak=0.235932 preflight, recall and render PASS
+Stereo Crunch Verb peak=0.403618 preflight, recall and render PASS
+Stereo Fuzz peak=0.524116 preflight, recall and render PASS

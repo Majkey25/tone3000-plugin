@@ -29,13 +29,22 @@ Keep Live open. In **Settings → MIDI Mapping**, check the receive channel. For
 
 Navigation wraps. Holding a key moves once. Press Tab before T after opening Live by mouse. Performance shortcuts pause during editing and require host key forwarding.
 
-**VST3 uses library programs.** Its wrapper translates programs into host preset selection. The Program Change selector stays disabled. You can still pick a position manually or learn Next and Previous on notes or CCs. The saved position preference is preserved when you return to standalone.
+**VST3 uses library programs.** When the DAW maps a Program Change to the VST3 program parameter, JUCE selects a library preset. The Program Change selector stays disabled. You can still pick a position manually or learn Next and Previous on notes or CCs. The saved position preference is preserved when you return to standalone.
 
 ![The minimum-size VST3 editor with library routing locked](vst3-setlists.png)
 
-The Windows harness opened the production editor with JUCE's VST3 wrapper type and a setlist previously saved in position mode. It verified that the selector shows library routing, cannot open and stays out of the tab order. This exercises the editor's format check. Actual host program delivery depends on the DAW.
+The Windows harness opened the production editor with JUCE's VST3 wrapper type and a named setlist. It verified that the selector shows library routing, cannot open and stays out of the tab order. This exercises the editor's format check. The separate [editor regression test](https://github.com/Majkey25/tone3000-plugin/blob/932e300c6eaad32f684f92034e7e2847b595cfb9/plugin/ui/testbed/SelfTests.cpp#L3616) verifies that reopening a list in VST3 preserves its saved position mapping.
 
-A separate [Windows VST3 test](programs.txt) loaded the compiled plugin, connected the controller to the audio component and attached its editor to a native window. It selected programs 1, 0, 1 and 0 through the host program parameter. Each time, the preset name in the processor state matched the library label. Empty programs 2 and 127 left the last rig intact. This check uses a two-preset test library and a small SDK host. It does not test the order in which a particular DAW sends a scene CC and a program change.
+A separate [Windows VST3 test](programs.txt) loaded the combined plugin at `7542baa`, connected the controller to the audio component and attached its editor to a native window. It selected programs 1, 0, 1 and 0 through the host program parameter. Each time, the preset name in the processor state matched the library label. Selecting empty programs 2 and 127 kept the active preset name. The small SDK host used a two-preset library. It did not activate audio processing, open Live or send a simultaneous scene CC. DAWs may order those events differently.
+
+<details>
+<summary>Reproduce the two program tests</summary>
+
+1. In a disposable profile, save a named list with **PC uses setlist** in standalone. Open that list in the VST3 build. Check the locked selector and verify that Tab skips it. Reopen in standalone and check that the original routing returns.
+2. In an isolated two-preset library, load the VST3 component and edit controller, connect their `IConnectionPoint` interfaces both ways and attach `ViewType::kEditor` to an HWND. Locate the controller parameter with `kIsProgramChange`.
+3. For each of 1, 0, 1, 0, divide the index by `stepCount`. Read the label with `getParamStringByValue` and call `setParamNormalized`. Pump messages and compare `activePresetName` from `IComponent::getState` with the label within ten seconds. Confirm entries 2 and 127 are labelled `(empty)` and that neither changes the saved name. Remove the editor and disconnect and terminate both objects.
+
+</details>
 
 In standalone and hosts that deliver raw MIDI Program Change, **PC uses library** is the default. Under **Edit setlists**, choose **PC uses setlist** on a named list to map programs 0–127 to positions 1–128. Reordering changes these assignments. In this mode the last program overrides simultaneous steps. Unused numbers leave the rig alone. Opposite step presses in one MIDI dispatch cancel. **All presets** and DAW programs retain library numbering.
 
