@@ -95,6 +95,9 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
       advancedTools_("Advanced Tools",
                      "Show extra controls for tuning, playing and troubleshooting. "
                      "Hiding the controls keeps your sound and MIDI mappings intact."),
+      showGateLearn_("Show Smart Noise Gate",
+                     "Add Learn to the Gate panel. Measure noise for three seconds, then choose Apply to "
+                     "change only the threshold. The gate stays on or off as you left it."),
       namSize_("NAM A2 Size",
                "Default size for new NAM blocks. Existing blocks keep their own, so presets load as saved."),
       lite_("A2-Lite", "Sounds great and uses less CPU"),
@@ -167,6 +170,9 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   add(display_, showGate_);
   add(display_, showPitch_);
   advancedTools_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kAdvancedTools, on); };
+  showGateLearn_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowGateLearn, on); };
+  showGateLearn_.setNested();
+  advancedTools_.content().add(showGateLearn_);
   add(display_, advancedTools_);
 
   // NAM A2 Size.
@@ -283,7 +289,7 @@ PluginSettingsPage::~PluginSettingsPage() {
 void PluginSettingsPage::prefChanged(const juce::String& key) {
   if (key == UiPrefs::kShowHints || key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl ||
       key == UiPrefs::kShowBlockSizeControl || key == UiPrefs::kShowBlockNormalizeControl ||
-      key == UiPrefs::kAdvancedTools)
+      key == UiPrefs::kAdvancedTools || key == UiPrefs::kShowGateLearn)
     syncPrefs();
 }
 
@@ -293,6 +299,10 @@ void PluginSettingsPage::syncPrefs() {
   showPitch_.setValue(services_.prefs.getBool(UiPrefs::kShowPitchControl, false));
   const bool advanced = services_.prefs.getBool(UiPrefs::kAdvancedTools, false);
   advancedTools_.setValue(advanced);
+  if (!advanced && showGateLearn_.hasKeyboardFocus(true))
+    advancedTools_.focusToggle();
+  advancedTools_.setExpanded(advanced);
+  showGateLearn_.setValue(services_.prefs.getBool(UiPrefs::kShowGateLearn, false));
   diagnostics_.content().setShown(performance_, advanced);
   const bool size = services_.prefs.getBool(UiPrefs::kShowBlockSizeControl, false);
   blockSize_.setValue(size);

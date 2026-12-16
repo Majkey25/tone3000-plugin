@@ -102,6 +102,7 @@ int runCapture(const juce::StringArray& args) {
       auto storage = capture.data["localStorage"];
       if (!storage.isObject()) storage = new juce::DynamicObject();
       storage.getDynamicObject()->setProperty(UiPrefs::kAdvancedTools, "true");
+      storage.getDynamicObject()->setProperty(UiPrefs::kShowGateLearn, "true");
       capture.data.getDynamicObject()->setProperty("localStorage", storage);
     }
     const auto image = captureScenario(capture, fixtures.root, driveMissing, unnamed);
