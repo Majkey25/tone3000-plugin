@@ -65,3 +65,13 @@ TEST(ModelUrlAuthTest, LocalDevOriginMatchesItself) {
                                                       "http://localhost:3000"),
             "");
 }
+
+TEST(ModelUrlAuthTest, RestoredUrlUsesOnlyTheCurrentSessionOriginAndToken) {
+  const juce::String restored = "https://tone3000.com/api/v1/models/42/download/a.nam";
+  EXPECT_EQ(headerFor(restored), kBearer);
+  EXPECT_EQ(TONE3000Processor::authorizationHeaderFor(restored, "", kOrigin), "");
+  EXPECT_EQ(TONE3000Processor::authorizationHeaderFor(restored, "new", "http://localhost:3000"),
+            "");
+  EXPECT_EQ(TONE3000Processor::authorizationHeaderFor(restored, "new", kOrigin),
+            "Authorization: Bearer new");
+}

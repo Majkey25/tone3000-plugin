@@ -203,6 +203,24 @@ struct ChainBlock {
   // Runtime-only, never persisted.
   bool modelLoading{false};
 
+  // Only the block owns the request. Replacing it (even A -> B -> A) or
+  // destroying the block cancels the worker's ticket without taking the
+  // audio thread's chain lock on each network read.
+  struct ModelLoad {};
+  using LoadTicket = std::weak_ptr<ModelLoad>;
+  std::shared_ptr<ModelLoad> currentLoad;
+
+  LoadTicket beginModelLoad() {
+    if (currentLoad != nullptr)
+      swapFadePending.store(false);  // the superseded worker can no longer finish its fade
+    currentLoad = std::make_shared<ModelLoad>();
+    return currentLoad;
+  }
+
+  bool ownsModelLoad(const LoadTicket& ticket) const {
+    return currentLoad != nullptr && ticket.lock() == currentLoad;
+  }
+
   // One-shot: armed by loadTone (Select-flow) so the block's first
   // successful load sets the default mix from the actual model (long IR =
   // half wet, only known once the file arrives). Cleared on first apply;

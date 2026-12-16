@@ -63,6 +63,8 @@ void TONE3000Processor::queueActiveModelLoad(ChainBlock& block) {
     block.loaded = false;
     block.loadFailed = true;
     block.modelLoading = false;
+    block.currentLoad.reset();
+    block.swapFadePending.store(false);
   };
 
   juce::DynamicObject* toneObj = block.toneVar.getDynamicObject();
@@ -82,12 +84,7 @@ void TONE3000Processor::queueActiveModelLoad(ChainBlock& block) {
       const juce::String modelUrl = modelObj->getProperty("model_url").toString();
       const juce::String modelName = modelObj->getProperty("name").toString();
 
-      // switchModelInBackground prefers the block's in-memory model cache and
-      // only hits the network when the bytes are gone: ideal for undo/redo.
-      loadingThreadPool.addJob(std::function<void()>(
-          [this, blockId = block.id, modelId = block.activeModelId, modelUrl, modelName]() {
-            switchModelInBackground(blockId, modelId, modelUrl, modelName);
-          }));
+      queueToneLoad(block, modelUrl, modelName);
       return;
     }
   }
@@ -103,11 +100,7 @@ void TONE3000Processor::queueActiveModelLoad(ChainBlock& block) {
     juce::Logger::writeToLog("[ModelLoader] Active model " + juce::String(block.activeModelId) +
                              " missing from stored tone JSON; loading from cached bytes (block " +
                              juce::String(block.id) + ")");
-    loadingThreadPool.addJob(std::function<void()>(
-        [this, blockId = block.id, modelId = block.activeModelId]() {
-          switchModelInBackground(blockId, modelId, juce::String(),
-                                  "model " + juce::String(modelId));
-        }));
+    queueToneLoad(block, {}, "model " + juce::String(block.activeModelId));
     return;
   }
 
