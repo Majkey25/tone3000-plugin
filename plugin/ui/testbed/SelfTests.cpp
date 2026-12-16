@@ -2516,6 +2516,30 @@ struct RecordingButtonTests : juce::UnitTest {
     lateSave();
     expectEquals(backend.recordingWindow, 0);
     expectEquals(backend.freezes, 1);
+
+    beginTest("Keeping an interrupted take before the next UI tick preserves its warning");
+    juce::DocumentWindow window("recorder", juce::Colours::black, 0);
+    ScaledHost host(backend, *scenario, fixtures.root);
+    window.setContentNonOwned(&host, true);
+    showTestWindow(window);
+    auto& root = host.pluginRoot();
+    root.services().prefs.setBool(UiPrefs::kShowRecorderControl, true);
+    drive::clickByHelp(root, "Retrospective recording:");
+    auto* bars = drive::buttonNamed(root, "Bars");
+    expect(bars != nullptr);
+    if (!bars) return;
+    drive::click(root, *bars);
+    expect(bars->getToggleState());
+    backend.onRecorderStart();
+    backend.recordedMs = 100;
+    backend.position.interrupted = true;
+    backend.onRecorderSave();
+    expectEquals(backend.freezes, 2);
+    expectEquals(backend.writes, 0);
+    expect(drive::find(root, [](juce::Component& c) {
+      return c.isShowing() && c.getDescription().contains("Check timing. Save before closing.");
+    }) != nullptr);
+    window.setVisible(false);
   }
 
   void runTest() override {
@@ -2701,6 +2725,13 @@ struct RecordingButtonTests : juce::UnitTest {
     expect(root.tunerShown() && !button->isShowing());
     live.backend->onRecorderStart();
     expectEquals(live.backend->recordingWindow, 15);
+    expect(root.services().toast.message().contains("Recording started"));
+    auto* toast = drive::find(root, [](juce::Component& c) {
+      return c.isShowing() && dynamic_cast<ToastView*>(&c) != nullptr;
+    });
+    const int arrowBottom = root.getHeight() / 2 + static_cast<int>(TunerView::kNotePx) / 2
+                            + TunerView::kCentreGap + TunerView::kTriangleH;
+    expect(toast && toast->getY() > arrowBottom, "The start notice leaves the tuning arrow visible");
     live.backend->recordedMs = 500;
     live.backend->onRecorderSave();
     expectEquals(live.backend->recordingWindow, 0);

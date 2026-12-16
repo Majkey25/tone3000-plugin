@@ -872,7 +872,8 @@ void PluginRoot::resized() {
   // same gap above the column's foot.
   const int belowColumn = getHeight() - (slotH + coreH + hintH);
   const int plateH = browser_ || signIn_ ? 0 : design::kPlateHeight;
-  toast_.setBottomOffset(belowColumn + plateH + hintH + kToastGap);
+  // The full-screen tuner needs the space below the note for its pitch arrow.
+  toast_.setBottomOffset(live_ && tuner_ ? kToastGap : belowColumn + plateH + hintH + kToastGap);
 }
 
 }  // namespace t3k::ui

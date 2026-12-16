@@ -525,12 +525,20 @@ bool RecordingButton::start() {
   panel_.notice.clear();
   auto result = panel_.timed ? panel_.readPlan(plan_) : services_.backend.startRecording(seconds_);
   if (panel_.timed && result.wasOk()) result = services_.backend.startBarRecording(plan_);
-  if (result.failed()) report(result.getErrorMessage());
-  else if (panel_.timed) {
-    startTimerHz(30);
-    help::announce(plan_.countIn ? "Counting in." : "Recording started.");
+  if (result.failed()) {
+    report(result.getErrorMessage());
+    return true;
   }
-  else help::announce("Recording started. Keeping the last " + juce::String(seconds_) + " seconds.");
+  if (panel_.timed) startTimerHz(30);
+  juce::String message = panel_.timed && plan_.countIn ? "Counting in." : "Recording started.";
+  if (!panel_.timed) message += " Keeping the last " + juce::String(seconds_) + " seconds.";
+  if (isShowing()) {
+    help::announce(message);
+  } else {
+    // The Live tuner covers the recording indicator. Its mute also silences the click.
+    if (services_.prefs.getBool(UiPrefs::kTunerMuted, false)) message += " Tuner output muted.";
+    services_.toast.show(message);
+  }
   refresh();
   return true;
 }
