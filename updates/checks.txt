@@ -1,0 +1,41 @@
+Windows x64 Release   513bbd902cf22d2d288b78f9a0159d420bbb707f
+
+UiTestbed --verify-update 0.0.14   (exit 0)
+Installer verified
+
+UiTestbed --verify-update 0.0.14-beta   (exit 1, expected)
+No verified installer
+
+UI walkthrough with the production downloader. Snapshot names and status text follow.
+01-offer
+02-download   Downloading and verifying the Windows installer.
+verified 1  Verified. Save your work and close your DAW before installing.
+03-ready   Verified. Save your work and close your DAW before installing.
+04-playing   Verified. Save your work and close your DAW before installing.
+05-quiet   Verified. Save your work and close your DAW before installing.
+06-notices   Verified. Save your work and close your DAW before installing.
+07-download   Verified. Save your work and close your DAW before installing.
+08-opt-in   Verified. Save your work and close your DAW before installing.
+Manual download cannot become automatic on quit: 1
+
+UiTestbed --selftest with T3K_UI_TEST_FILTER=UpdateCheck. Result lines only.
+UpdateCheck / compareVersions: 5 passed, 0 failed
+UpdateCheck / compareVersions orders a pre-release before its final release: 11 passed, 0 failed
+UpdateCheck / parsePayload rejects bad shapes and non-http urls: 3 passed, 0 failed
+UpdateCheck workflow / only canonical stable releases can request a native installer: 12 passed, 0 failed
+UpdateCheck workflow / the build flag wins over saved preferences, session changes and Check now: 2 passed, 0 failed
+UpdateCheck workflow / disabling auto-check cancels an outstanding offer and survives reopening: 6 passed, 0 failed
+UpdateCheck workflow / Don't show again survives reopening, new releases and checks already in flight: 7 passed, 0 failed
+UpdateCheck workflow / quiet updates keep background downloads and verification errors in Settings: 4 passed, 0 failed
+UpdateCheck workflow / Check now joins a background check and reports its result: 3 passed, 0 failed
+UpdateCheck workflow / manual download needs a separate Install press and a failed launch keeps the app open: 8 passed, 0 failed
+UpdateCheck workflow / only a verified automatic download runs once after application shutdown: 6 passed, 0 failed
+UpdateCheck workflow / quit does not promote an unfinished or manual download to an automatic install: 5 passed, 0 failed
+UpdateCheck workflow / installation needs current consent both in this editor and on disk: 13 passed, 0 failed
+UpdateCheck workflow / snooze, revocation, a superseded offer and logout disarm installation: 11 passed, 0 failed
+UpdateCheck workflow / Continue playing keeps downloads alive while the modal closes: 4 passed, 0 failed
+UpdateCheck workflow / a failed verification can never reach setup: 2 passed, 0 failed
+UpdateCheck workflow / releasing Cancel over a finished download cannot launch setup: 8 passed, 0 failed
+UpdateCheck workflow / the standalone dialog reports failed downloads and can close without snoozing: 6 passed, 0 failed
+UpdateCheck workflow / the permanent opt-out fits next to reminders and leaves the update in Settings: 8 passed, 0 failed
+UpdateCheck workflow / Settings exposes Install on Quit only after opt-in and keeps Check now available: 12 passed, 0 failed
