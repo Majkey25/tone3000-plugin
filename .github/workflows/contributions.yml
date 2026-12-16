@@ -15,9 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-24.04, macos-26, windows-2025, ios]
+        platform: [macos-26, ios]
         target:
-          - { name: time-effects-release, sha: 'd23c08a0b8e5216adacf93b545a114d4c387aec2' }
+          - { name: time-effects-apple, sha: 'd23c08a0b8e5216adacf93b545a114d4c387aec2' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
