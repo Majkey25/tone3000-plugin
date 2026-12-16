@@ -17,7 +17,7 @@ jobs:
       matrix:
         platform: [ubuntu-24.04, macos-26, windows-2025, ios]
         target:
-          - { name: optional-gate, sha: '96ccbc6ddca28ea7f6c5e66af4ab5d77ab9b2727' }
+          - { name: optional-gate, sha: '21d2f6ac8cf071c654fc9005f1d35d46104ba5de' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
