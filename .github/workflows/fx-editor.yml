@@ -1,4 +1,4 @@
-name: T3K FX editor checks
+name: T3K FX editor and host checks
 on:
   push:
     branches: ['ci/verify-contributions-16-12']
@@ -30,7 +30,7 @@ jobs:
           cmake --build build --config Release --target UiTestbed --parallel "$(sysctl -n hw.ncpu)"
       - name: Check delivery of the queued click in three fresh processes
         run: |
-          ui=build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed
+          ui=build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed.app/Contents/MacOS/UiTestbed
           for n in 1 2 3; do
             T3K_UI_TEST_FILTER='Chain effects' "$ui" --selftest 2>&1 | tee "picker-$n.log"
             grep -F 'Show T3K FX is opt-in and a pick fills the selected slot: 15 passed, 0 failed' "picker-$n.log"
@@ -39,3 +39,61 @@ jobs:
         if: "!cancelled()"
         run: |
           ctest --test-dir build/plugin/ui/testbed --no-tests=error --output-on-failure --verbose
+
+  ardour:
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      T3K_UPDATE_NOTICE: '0'
+      T3K_API_DOMAIN: http://127.0.0.1:1
+      SOURCE: 'c1fadb55f2c7fc1df5666999e1a9f112963ae511'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Linux build and test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          # Only Ubuntu packages are needed. Do not fetch unrelated third-party
+          # feeds installed on the runner image.
+          ubuntu=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get "${ubuntu[@]}" update
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends build-essential pkg-config libgtk-3-dev \
+            libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev \
+            libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev \
+            xvfb xauth lilv-utils liblilv-dev lv2-dev meson sordi
+      - name: Build LV2 and VST3
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          git log -1 --oneline
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake -DBUILD_AAX=OFF
+          cmake --build build --parallel 3 --target TONE3000_LV2 TONE3000_VST3
+      - name: Ardour 9 session smoke and reload
+        run: |
+          set -euo pipefail
+          docker build --tag t3k-ardour:ci - <<'DOCKERFILE'
+          FROM ubuntu:26.04@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
+          RUN (apt-get -o Acquire::Retries=4 update || apt-get -o Acquire::Retries=4 update) \
+              && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=4 install -y --no-install-recommends \
+                ardour ardour-data python3 xvfb xauth libgtk-3-0t64 libasound2t64 libcurl4t64 fonts-dejavu-core \
+              && dpkg-query -W ardour ardour-data \
+              && test -x /usr/lib/ardour9/luasession \
+              && test -x /usr/lib/ardour9/ardour-vst3-scanner \
+              && test -r /usr/lib/ardour9/backends/libdummy_audiobackend.so
+          USER nobody
+          ENV HOME=/tmp LANG=C.UTF-8
+          DOCKERFILE
+          docker run --rm --init --network none --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=512m,mode=1777 \
+            -e T3K_API_DOMAIN -e T3K_UPDATE_NOTICE \
+            --mount "type=bind,src=$PWD/test/e2e,dst=/e2e,readonly" \
+            --mount "type=bind,src=$PWD/build/plugin/TONE3000_artefacts/Release,dst=/plugins,readonly" \
+            t3k-ardour:ci xvfb-run -a python3 -u /e2e/run.py --plugin-dir /plugins \
+            | tee "$RUNNER_TEMP/ardour.log"
+          for scenario in 'smoke LV2' 'smoke VST3' 'state_roundtrip VST3'; do
+            grep -Fq "  PASS  $scenario " "$RUNNER_TEMP/ardour.log"
+          done
