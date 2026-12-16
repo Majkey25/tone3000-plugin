@@ -8,8 +8,8 @@
 // is prepared for at kMaxInstanceBlockSize and feeds it larger blocks in
 // slices. Same shape as ir_block_size_tests.cpp:
 //  - CPU: the pinned gap is ~2.7x uncapped (promise 4096 vs 64) against
-//    ~1.2x capped, so a 2x bound leaves margin both ways, and
-//    taking the fastest of several runs keeps a busy machine out of it;
+//    ~1.2x capped, so a 2x bound leaves margin both ways. Pair the
+//    measurements and take the median ratio to limit scheduling noise.
 //  - sound: the processor must render the same audio whatever block size
 //    the host promises or actually delivers.
 #include "chain_test_helpers.h"
@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 
@@ -59,45 +60,53 @@ std::vector<float> renderLeft(TONE3000Processor& proc, const std::vector<float>&
   return out;
 }
 
-// Wall time to push `seconds` of audio through a one-NAM-block chain in
-// kRealBlock callbacks, after the host prepared it with `promisedBlock`.
-double secondsToProcess(int promisedBlock, double seconds) {
-  auto proc = makeNamProcessor(promisedBlock);
+// Wall time to push `seconds` of audio through the chain in kRealBlock callbacks.
+double secondsToProcess(TONE3000Processor& proc, double seconds) {
   const auto noise = makeNoise(kRealBlock, 99, 0.25f);
   juce::AudioBuffer<float> buffer(2, kRealBlock);
   juce::MidiBuffer midi;
-  auto pump = [&](int calls) {
-    for (int i = 0; i < calls; ++i) {
-      buffer.copyFrom(0, 0, noise.data(), kRealBlock);
-      buffer.copyFrom(1, 0, noise.data(), kRealBlock);
-      proc->processBlock(buffer, midi);
-    }
-  };
-
-  pump(static_cast<int>(0.25 * kFs / kRealBlock));  // warm-up
+  const int calls = static_cast<int>(seconds * kFs / kRealBlock);
   const auto start = std::chrono::steady_clock::now();
-  pump(static_cast<int>(seconds * kFs / kRealBlock));
+  for (int i = 0; i < calls; ++i) {
+    buffer.copyFrom(0, 0, noise.data(), kRealBlock);
+    buffer.copyFrom(1, 0, noise.data(), kRealBlock);
+    proc.processBlock(buffer, midi);
+  }
   const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
 
-  EXPECT_GT(buffer.getMagnitude(0, 0, kRealBlock), 1e-4f) << "chain output is silent";
+  EXPECT_GT(buffer.getMagnitude(0, 0, kRealBlock), 1e-4f)
+      << "chain output is silent with promised block size " << proc.getBlockSize();
   return elapsed.count();
-}
-
-double fastestOf(int runs, int promisedBlock) {
-  double best = 1e9;
-  for (int i = 0; i < runs; ++i)
-    best = std::min(best, secondsToProcess(promisedBlock, 1.0));
-  return best;
 }
 
 }  // namespace
 
 TEST(NamBlockSizeTest, NamCpuDoesNotScaleWithPromisedMaxBlockSize) {
-  const double honest = fastestOf(3, kRealBlock);
-  const double auv3 = fastestOf(3, 4096);
-  EXPECT_LT(auv3, honest * 2.0)
-      << "64-sample callbacks took " << auv3 << " s when the host promised 4096 vs " << honest
-      << " s when it promised 64; NAM models are being sized from the promise again";
+  auto honest = makeNamProcessor(kRealBlock);
+  auto auv3 = makeNamProcessor(4096);
+  secondsToProcess(*honest, 0.25);  // warm up both before measuring either
+  secondsToProcess(*auv3, 0.25);
+
+  // Keep three seconds of measured audio per host. Alternate which host goes
+  // first so a change in CPU speed doesn't consistently favour one promise.
+  std::array<double, 6> ratios{};
+  testing::Message timings;
+  for (size_t i = 0; i < ratios.size(); ++i) {
+    const bool honestFirst = i % 2 == 0;
+    const double first = secondsToProcess(honestFirst ? *honest : *auv3, 0.5);
+    const double second = secondsToProcess(honestFirst ? *auv3 : *honest, 0.5);
+    const double t64 = honestFirst ? first : second;
+    const double t4096 = honestFirst ? second : first;
+    ASSERT_GT(t64, 0.0);
+    ASSERT_GT(t4096, 0.0);
+    ratios[i] = t4096 / t64;
+    timings << "\n  " << (honestFirst ? "64 first" : "4096 first") << ", 4096 took " << t4096
+            << " s vs 64 taking " << t64 << " s (" << ratios[i] << "x)";
+  }
+  std::sort(ratios.begin(), ratios.end());
+  const double median = (ratios[2] + ratios[3]) / 2.0;
+  EXPECT_LT(median, 2.0) << "median 4096/64 cost ratio for 64-sample callbacks was " << median
+                         << "x" << timings.GetString();
 }
 
 TEST(NamBlockSizeTest, NamSoundIsIndependentOfPromisedAndDeliveredBlockSize) {
