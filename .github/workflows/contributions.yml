@@ -17,7 +17,7 @@ jobs:
       matrix:
         platform: [ubuntu-24.04, macos-26, windows-2025, ios]
         target:
-          - { name: t3k-fx-library, sha: '24d61153157c2afb3b7a06cc038c7b41c1744f4f' }
+          - { name: t3k-fx-library, sha: 'd0e0064e9a18c095e75f93d06836176bb4b24c47' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
