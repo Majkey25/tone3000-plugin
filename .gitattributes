@@ -1,3 +1,6 @@
 # Preset files are magic-prefixed binary ValueTree streams; never diff,
 # merge, or EOL-convert them.
 *.t3kpreset binary
+
+# Keep unified diffs readable by git apply in a CRLF checkout.
+*.patch text eol=lf

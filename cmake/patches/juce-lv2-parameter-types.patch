@@ -1,0 +1,32 @@
+--- a/modules/juce_audio_plugin_client/juce_audio_plugin_client_LV2.cpp
++++ b/modules/juce_audio_plugin_client/juce_audio_plugin_client_LV2.cpp
+@@ -1035,2 +1035,8 @@
+         }
++
++        if (proc.getNumPrograms() > 0)
++            os << "\n<" << JucePluginLV2UriProgram << ">\n"
++                  "\ta <http://www.w3.org/1999/02/22-rdf-syntax-ns#Property> ;\n"
++                  "\trdfs:label \"Program\" ;\n"
++                  "\trdfs:range xsd:int .\n";
+
+@@ -1190,5 +1196,12 @@
+
+-            os << "\tlv2:default " << defaultValue << " ;\n"
+-                  "\tlv2:minimum " << min << " ;\n"
+-                  "\tlv2:maximum " << max;
++            // Bare integers in Turtle have the wrong type for atom:Float.
++            const auto floatLiteral = [] (float value)
++            {
++                const String text (value);
++                return text.containsAnyOf (".eE") ? text : text + ".0";
++            };
++
++            os << "\tlv2:default " << floatLiteral (defaultValue) << " ;\n"
++                  "\tlv2:minimum " << floatLiteral (min) << " ;\n"
++                  "\tlv2:maximum " << floatLiteral (max);
+
+@@ -1212,3 +1225,3 @@
+                           "\t\trdfs:label \"" << string << "\" ;\n"
+-                          "\t\trdf:value " << value << " ;\n"
++                          "\t\trdf:value " << floatLiteral (value) << " ;\n"
+                           "\t]";

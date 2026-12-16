@@ -164,24 +164,28 @@ CPMAddPackage(
 # gitignored libs/). Reconfiguring skips applied patches, and incompatible
 # JUCE source changes fail loudly.
 
-# Ardour can supply an NSS curl with no usable default trust roots (#279).
-if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+function(t3k_apply_juce_patch name)
     find_package(Git REQUIRED)
-    set(_juce_nss_patch "${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches/juce-linux-nss-ca-fallback.patch")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_juce_nss_patch}")
+    set(patch "${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches/${name}.patch")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
     execute_process(
-        COMMAND "${GIT_EXECUTABLE}" apply --ignore-space-change --reverse --check "${_juce_nss_patch}"
+        COMMAND "${GIT_EXECUTABLE}" apply --ignore-space-change --reverse --check "${patch}"
         WORKING_DIRECTORY "${LIB_DIR}/juce"
-        RESULT_VARIABLE _juce_nss_already_applied
+        RESULT_VARIABLE already_applied
         ERROR_QUIET
     )
-    if (NOT _juce_nss_already_applied STREQUAL "0")
+    if (NOT already_applied STREQUAL "0")
         execute_process(
-            COMMAND "${GIT_EXECUTABLE}" apply --ignore-space-change "${_juce_nss_patch}"
+            COMMAND "${GIT_EXECUTABLE}" apply --ignore-space-change "${patch}"
             WORKING_DIRECTORY "${LIB_DIR}/juce"
             COMMAND_ERROR_IS_FATAL ANY
         )
     endif()
+endfunction()
+
+# Ardour can supply an NSS curl with no usable default trust roots (#279).
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    t3k_apply_juce_patch(juce-linux-nss-ca-fallback)
 endif()
 
 # iOS: the explicit-rate shortcut skips the normal scan's final rate
@@ -841,6 +845,11 @@ if (T3K_PROFILE)
 endif()
 
 add_subdirectory(plugin) # Add plugin project
+
+# JUCE 9.0.7 emits untyped preset keys and integer bounds for float parameters.
+if (TARGET TONE3000_LV2)
+    t3k_apply_juce_patch(juce-lv2-parameter-types)
+endif()
 # The DSP suite is a host-run console binary (it reads test assets off the
 # build machine's disk and is driven by script/test-dsp.sh). Cross-compiling it
 # for iOS produces something that cannot be run, so keep it out of that build.
