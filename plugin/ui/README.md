@@ -26,7 +26,7 @@ cmake --build build-ui -j
 UI=build-ui/UiTestbed_artefacts/Debug/UiTestbed.app/Contents/MacOS/UiTestbed   # macOS path
 
 $UI --scenario main-mono [--live]            # interactive window on one scenario (--live: moving signal)
-$UI --capture out [--ref beforeDir] [filter...] # 2x PNG per scenario (+ diff table against an earlier run); fails on unnamed Tab stops
+$UI --capture out [--ref beforeDir] [--advanced] [filter...] # 2x PNG per scenario (+ diff table against an earlier run); fails on unnamed Tab stops
 $UI --compare before.png after.png [diff.png] # one pair
 $UI --selftest                               # unit tests: pure logic + the focus policy in a real window
 $UI --bench [--seconds 10] [--json out.json] [phase...]   # CPU / memory under load (--list for the phases)
@@ -100,6 +100,8 @@ git stash                    # or check out main
 $UI --capture /tmp/t3k-before
 git stash pop
 $UI --capture /tmp/t3k-after --ref /tmp/t3k-before
+# Render the same scenarios with Advanced Tools enabled in memory.
+$UI --capture /tmp/t3k-advanced --advanced main-tuner-intune chrome-gate-deck settings-plugin
 ```
 
 Every row of the table should read 0.00 % except the scenarios the change
