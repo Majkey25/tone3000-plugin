@@ -1,7 +1,7 @@
 name: Contribution checks
 on:
   push:
-    branches: ['ci/platform-checks/15-12-2026']
+    branches: ['ci/verify-contributions-16-12']
     paths: ['.github/workflows/contributions.yml']
 
 permissions:
@@ -15,26 +15,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-24.04]
+        platform: [ubuntu-24.04, macos-26]
         target:
-          - { name: combined, sha: '7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4' }
-          - { name: PR-390, sha: '89c37b5ad4808f4df2f7bb93a0f27f3f99461037' }
-          - { name: PR-391, sha: 'e1969f7b430df35d5884917c1c192e7fae85172c' }
+          - { name: balance, sha: '8d5de5afc5b13b5c58d43a83349f154cf0abb52d' }
+          - { name: soundcheck, sha: 'c6c706bbe3ce9ed6beef83ef98275afd1674f843' }
         include:
           - platform: windows-2025
-            target: { name: PR-390, sha: '89c37b5ad4808f4df2f7bb93a0f27f3f99461037' }
-          - platform: windows-2025
-            target: { name: PR-391, sha: 'e1969f7b430df35d5884917c1c192e7fae85172c' }
-          - platform: windows-2025
-            target: { name: combined, sha: '7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4' }
-          - platform: ios
-            target: { name: combined, sha: '7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4' }
-          - platform: ubuntu-24.04-arm
-            target: { name: combined, sha: '7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4' }
-          - platform: macos-26
-            target: { name: combined, sha: '7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4' }
-          - platform: macos-15-intel
-            target: { name: combined, sha: '7542baa29f7f0c7e1c36fd7aa3023dc8ab55abd4' }
+            target: { name: soundcheck, sha: 'c6c706bbe3ce9ed6beef83ef98275afd1674f843' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
@@ -147,8 +134,7 @@ jobs:
           ui=build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed
           cmd=()
           if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); else ui="$ui.app/Contents/MacOS/UiTestbed"; fi
-          "${cmd[@]}" "$ui" --capture shots main-empty main-stereo-branch-merge main-stereo-split \
-            settings-plugin settings-input-profiles chrome-scenes live-performance live-setlists chrome-match-deck
+          "${cmd[@]}" "$ui" --capture shots main-empty main-stereo-branch-merge settings-plugin main-tuner-intune
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled() && steps.build.outcome == 'success'"
         with:
