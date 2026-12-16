@@ -35885,6 +35885,38 @@
    "hasDrive": true
   },
   {
+   "id": "chrome-time-effects",
+   "section": "chrome",
+   "title": "Post-chain Flanger and Delay",
+   "description": "Open FX with both effects active and all companions on the faceplate visible.",
+   "chain": {
+    "revision": 1,
+    "stereoEnabled": false,
+    "activeSide": "left",
+    "stereoInput": true,
+    "stereoOutput": true,
+    "inputMode": "dualMono",
+    "dualMonoActive": true,
+    "sampleRate": 48000,
+    "chain": [
+     { "blockId": "ins-1", "kind": "insert" },
+     { "blockId": "ins-2", "kind": "insert" },
+     { "blockId": "ins-3", "kind": "insert" },
+     { "blockId": "ins-4", "kind": "insert" },
+     { "blockId": "ins-5", "kind": "insert" }
+    ]
+   },
+   "toggles": {
+    "pitchEnabled": true,
+    "flangerEnabled": true,
+    "delayEnabled": true
+   },
+   "hints": true,
+   "banner": false,
+   "auth": false,
+   "hasDrive": true
+  },
+  {
    "id": "chrome-pitch-deck",
    "section": "chrome",
    "title": "Pitch advanced deck",

@@ -232,6 +232,7 @@ TONE3000Processor::Lane TONE3000Processor::restoreChainSnapshot(const juce::Valu
   Lane retired;
   if (!stored.isValid())
     return retired;
+  resetTimeEffects.store(true);
   const juce::ValueTree snapshot = chain_snapshot::migrated(stored);
   // The restored chain is the whole truth: an audition ends here, its block
   // reconciled like any other the snapshot does not hold.

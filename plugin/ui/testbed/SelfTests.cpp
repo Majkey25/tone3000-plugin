@@ -1702,6 +1702,18 @@ struct ReadoutTests : juce::UnitTest {
     expectEquals(scales::gateRangeDb().format(1.0), juce::String("80 dB"));
     expectEquals(scales::gateRangeDb().format(0.0), juce::String("20 dB"));
 
+    beginTest("time effect readouts and typed values use the processor's ranges");
+    const auto& rate = scales::flangerRateHz();
+    const auto& time = scales::delayTimeMs();
+    expectEquals(rate.format(0.5), juce::String("0.50 Hz"));
+    expectEquals(rate.format(rate.fromDisplay(0.25)), juce::String("0.25 Hz"));
+    expectEquals(time.format(time.fromDisplay(375)), juce::String("375 ms"));
+    expectEquals(time.format(time.fromDisplay(-10)), juce::String("10 ms"));
+    expectEquals(time.format(time.fromDisplay(3000)), juce::String("2000 ms"));
+    expectEquals(scales::flangerFeedback().format(0), juce::String("-90 %"));
+    expectEquals(scales::flangerFeedback().format(0.5), juce::String("0 %"));
+    expectEquals(scales::delayFeedback().format(1), juce::String("90 %"));
+
     beginTest("pitch readouts mirror the processor's ranges");
     // Semitones, signed, ±24; the centre is 0 (the MockBackend seed). Whole
     // values (STEP on) read whole, anything else to a tenth.
@@ -5184,6 +5196,75 @@ struct KnobReadoutTests : juce::UnitTest {
   }
 };
 
+struct TimeEffectsTests : juce::UnitTest {
+  TimeEffectsTests() : juce::UnitTest("Time effects", "ui") {}
+
+  void runTest() override {
+    beginTest("showing FX leaves the rig and faceplate positions alone");
+    LiveScenario live(*this, "main-mono");
+    expect(live.ok);
+    if (!live.ok) return;
+    auto& root = live.root();
+    auto& prefs = root.services().prefs;
+    auto* fx = dynamic_cast<ChromeTextButton*>(drive::find(root, [](juce::Component& c) {
+      return c.getHelpText().startsWith("Time effects:");
+    }));
+    auto* output = drive::byHelpPrefix(root, "Output:");
+    auto* flanger = live.backend->parameter("flangerEnabled");
+    auto* delay = live.backend->parameter("delayEnabled");
+    auto* time = live.backend->parameter("delayTime");
+    expect(fx && output && flanger && delay && time);
+    if (!fx || !output || !flanger || !delay || !time) return;
+    const auto original = root.getLocalArea(output, output->getLocalBounds());
+    expect(!fx->isShowing());
+    prefs.setBool(UiPrefs::kShowTimeEffects, true);
+    expect(fx->isShowing() && !fx->isArmed());
+    expect(original == root.getLocalArea(output, output->getLocalBounds()));
+    expect(flanger->getValue() == 0 && delay->getValue() == 0);
+
+    beginTest("keyboard opens the panel and power switches work independently");
+    LiveScenario::focus(*fx);
+    expect(live.key(juce::KeyPress::returnKey));
+    expect(LiveScenario::until([&] { return fx->isOpen(); }));
+    if (!fx->isOpen()) return;
+    auto* delayPower = drive::byHelpPrefix(root, "Delay Power:");
+    auto* rate = drive::byHelpPrefix(root, "Rate:");
+    auto* knob = drive::byHelpPrefix(root, "Time:");
+    expect(delayPower && knob && rate);
+    if (!delayPower || !knob || !rate) return;
+    expect(!knob->isEnabled() && !rate->isEnabled());
+    LiveScenario::focus(*delayPower);
+    expect(live.key(juce::KeyPress::returnKey));
+    expect(LiveScenario::until([&] { return knob->isEnabled() && fx->isArmed(); }));
+    expect(!rate->isEnabled() && flanger->getValue() == 0 && delay->getValue() == 1);
+    expect(live.key(juce::KeyPress::downKey));
+    expect(knob->hasKeyboardFocus(false));
+    expect(live.key(juce::KeyPress::endKey));
+    expectEquals(time->getValue(), 1.0f);
+    expect(live.key(juce::KeyPress::deleteKey));
+    expectWithinAbsoluteError(time->getValue(), time->getDefaultValue(), 1.0e-5f);
+
+    beginTest("host changes keep the last power switch and keyboard exit reachable");
+    prefs.remove(UiPrefs::kShowTimeEffects);
+    flanger->setValueNotifyingHost(1);
+    delay->setValueNotifyingHost(0);
+    expect(LiveScenario::until([&] { return rate->isEnabled() && delayPower->hasKeyboardFocus(false); }));
+    expect(fx->isArmed() && fx->isShowing());
+    flanger->setValueNotifyingHost(0);
+    expect(LiveScenario::until([&] { return !fx->isArmed(); }));
+    expect(fx->isShowing() && fx->isOpen());
+    expect(live.key(juce::KeyPress::escapeKey));
+    expect(!fx->isOpen() && fx->hasKeyboardFocus(false));
+    auto* account = drive::byHelpPrefix(root, "Account:");
+    expect(account != nullptr);
+    if (!account) return;
+    LiveScenario::focus(*account);
+    expect(LiveScenario::until([&] { return !fx->isShowing(); }));
+    delay->setValueNotifyingHost(1);
+    expect(LiveScenario::until([&] { return fx->isShowing() && fx->isArmed(); }));
+  }
+};
+
 // The faceplate's effects cluster: gate shows and pitch hides by
 // default, the Effects view settings flip either, a powered effect shows
 // regardless, and the plate re-spreads around whatever is showing.
@@ -5715,6 +5796,7 @@ TunerMidiToggleTests tunerMidiToggleTests;
 PresetPcLabelTests presetPcLabelTests;
 KnobReadoutTests knobReadoutTests;
 FaceplateEffectsTests faceplateEffectsTests;
+TimeEffectsTests timeEffectsTests;
 FaceplateDualMonoTests faceplateDualMonoTests;
 UpdateCheckTests updateCheckTests;
 ConnectionGateTests connectionGateTests;

@@ -52,6 +52,8 @@ target_sources(DspTests PRIVATE
     src/outgain_tests.cpp
     src/padless_wav_tests.cpp
     src/pitch_shift_tests.cpp
+    src/time_effects_tests.cpp
+    src/time_effects_processor_tests.cpp
     src/preset_tests.cpp
     src/preset_backup_tests.cpp
     src/processor_tests.cpp

@@ -27,11 +27,14 @@
 #include "core/Design.h"
 #include "services/Services.h"
 #include "widgets/ChromeIconButton.h"
+#include "widgets/ChromeTextButton.h"
 #include "widgets/DimGroup.h"
 #include "widgets/ParamControls.h"
 #include "widgets/AccessibleGroup.h"
 
 namespace t3k::ui {
+
+class TimeEffectsPanel;
 
 class Faceplate : public juce::Component,
                   private ChainStore::Listener,
@@ -55,6 +58,7 @@ private:
   void autoMeasureChanged() override;
   void prefChanged(const juce::String& key) override;
   void syncFlags();
+  void toggleTimeEffects();
   // Show / hide an effect group; a change re-spreads the plate.
   void showEffect(juce::Component& group, bool show);
 
@@ -78,7 +82,10 @@ private:
   DimGroup imageDim_;
   StereoImageGroup spread_, align_;
 
-  // [=][Bal][Output]: inactive companions stay laid out but hidden.
+  // [FX][=][Bal][Output]: inactive companions stay laid out but hidden.
+  ChromeTextButton timeEffects_{"FX", help::Key::timeEffects};
+  ParamBinding flangerEnabled_, delayEnabled_;
+  std::unique_ptr<TimeEffectsPanel> timePanel_;
   ChromeIconButton autoBalance_;
   ParamKnob balance_, output_;
 

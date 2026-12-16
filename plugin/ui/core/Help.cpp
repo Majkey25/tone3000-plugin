@@ -89,6 +89,17 @@ std::map<Key, String> buildTable() {
       "Buffer", "shifter delay buffer, 20-60 ms. Short: less latency · long: cleaner, more latency.");
   t[Key::pitchMix] =
       knobDesktop("Mix", "dry/shifted blend. 100%: pure shift · lower: mix the dry back in.");
+  t[Key::timeEffects] = U("Time effects: open Flanger and Delay after the chain. Yellow means an effect is on.");
+  t[Key::flangerPower] = U("Flanger Power: switch the sweeping short delay on or off.");
+  t[Key::flangerRate] = knobDesktop("Rate", "flanger sweep speed, 0.05 to 5 Hz.");
+  t[Key::flangerDepth] = knobDesktop("Depth", "how far the flanger sweeps.");
+  t[Key::flangerFeedback] =
+      knobDesktop("Feedback", "flanger resonance, -90 to 90%. Negative values invert the feedback.");
+  t[Key::flangerMix] = knobDesktop("Mix", "blend the flanger with the dry signal.");
+  t[Key::delayPower] = U("Delay Power: switch digital echoes on or off.");
+  t[Key::delayTime] = knobDesktop("Time", "space between echoes, 10 to 2000 ms.");
+  t[Key::delayFeedback] = knobDesktop("Feedback", "how much of each echo repeats, 0 to 90%. Zero gives one echo.");
+  t[Key::delayMix] = knobDesktop("Mix", "blend the echoes with the dry signal.");
   t[Key::toneBass] = knobDesktop("Bass", "tone stack lows, 0-10: ±20 dB shelf at 150 Hz.");
   t[Key::toneMiddle] = knobDesktop("Middle", "tone stack mids, 0-10: ±15 dB bell at 425 Hz.");
   t[Key::toneTreble] = knobDesktop("Treble", "tone stack highs, 0-10: ±10 dB shelf at 1.8 kHz.");

@@ -44,6 +44,35 @@ inline KnobScale linear(double min, double max, juce::String unit = {}, int deci
               [=](double d) { return (d - min) / (max - min); }, std::move(unit), decimals);
 }
 
+// Mirror the processor's frequency and time ranges. Text entry may supply
+// zero or a negative number, so clamp before taking the logarithm.
+inline KnobScale logarithmic(double min, double max, juce::String unit, int decimals) {
+  const auto ratio = max / min;
+  return make([=](double n) { return min * std::pow(ratio, n); },
+              [=](double d) {
+                if (!(d > min)) return 0.0;
+                return d >= max ? 1.0 : std::log(d / min) / std::log(ratio);
+              },
+              std::move(unit), decimals);
+}
+
+inline const KnobScale& flangerRateHz() {
+  static const auto s = logarithmic(0.05, 5, "Hz", 2);
+  return s;
+}
+inline const KnobScale& delayTimeMs() {
+  static const auto s = logarithmic(10, 2000, "ms", 0);
+  return s;
+}
+inline const KnobScale& flangerFeedback() {
+  static const auto s = linear(-90, 90, "%", 0);
+  return s;
+}
+inline const KnobScale& delayFeedback() {
+  static const auto s = linear(0, 90, "%", 0);
+  return s;
+}
+
 // 0..1 -> 0..100 %. Default for knobs that don't declare a scale.
 inline const KnobScale& percent() {
   static const KnobScale s = make([](double n) { return n * 100; }, [](double d) { return d / 100; },

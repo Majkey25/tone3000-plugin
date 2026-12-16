@@ -26,6 +26,7 @@
 #include "MidiMapper.h"
 #include "NoiseGate.h"
 #include "PitchShift.h"
+#include "TimeEffects.h"
 #include "ImageGains.h"
 #include "Spread.h"
 #include "MergeMixer.h"
@@ -1443,6 +1444,10 @@ private:
   // from processBlock.
   PitchShift pitchShift;
 
+  // Only processBlock touches delay history while audio is running.
+  TimeEffects timeEffects;
+  std::atomic<bool> resetTimeEffects{false};
+
   // Raw APVTS parameter atomics, resolved once in the constructor. The audio
   // thread reads these every block; getRawParameterValue is a string-keyed
   // map lookup and has no business on the RT path.
@@ -1490,6 +1495,15 @@ private:
     std::atomic<float>* pitchTonality = nullptr;
     std::atomic<float>* pitchWindow = nullptr;
     std::atomic<float>* pitchMix = nullptr;
+    std::atomic<float>* flangerEnabled = nullptr;
+    std::atomic<float>* flangerRate = nullptr;
+    std::atomic<float>* flangerDepth = nullptr;
+    std::atomic<float>* flangerFeedback = nullptr;
+    std::atomic<float>* flangerMix = nullptr;
+    std::atomic<float>* delayEnabled = nullptr;
+    std::atomic<float>* delayTime = nullptr;
+    std::atomic<float>* delayFeedback = nullptr;
+    std::atomic<float>* delayMix = nullptr;
   } paramRefs;
   void resolveParamRefs();
 
@@ -1577,6 +1591,7 @@ private:
   float cacheInputCalibrationLevel = 12.0f;
   bool cachePitchEnabled = false;
   PitchShift::Params cachePitch;
+  TimeEffects::Settings cacheTimeEffects;
 
   void updateEqCoefficients();
   void updateCachedParameters();

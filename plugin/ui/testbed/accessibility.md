@@ -74,6 +74,11 @@ Use a normal REAPER launch, enter the TONE3000 editor with F6, then:
 4. Repeat with the physical Applications key in REAPER. Automated tests
    verify context-action routing, but the native key-state delivery and
    NVDA's actual speech require this manual pass.
+5. In Plugin Settings, enable Show time effects. Focus FX near Output and
+   press Enter. Tab to each power switch, enable it, then use Left and Right
+   on its knobs. Check that the Flanger and Delay groups distinguish the
+   two Feedback and Mix knobs. Escape returns to FX. Turn off Show time
+   effects and verify that FX remains available until both effects are off.
 
 Repeat the dialog checks after changes to dialogs, editor activation or
 accessibility announcements. A dialog that opens should be read (title and

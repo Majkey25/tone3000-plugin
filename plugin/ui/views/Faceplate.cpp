@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include "TimeEffectsPanel.h"
 #include "core/CustomIcons.h"
 #include "core/Design.h"
 #include "core/Fonts.h"
@@ -238,6 +239,8 @@ Faceplate::Faceplate(Services& services)
       tonePower_(services.backend, "toneEqEnabled", help::Key::tonePower),
       spread_(services, ImageFeature::spread),
       align_(services, ImageFeature::align),
+      flangerEnabled_(services.backend, "flangerEnabled"),
+      delayEnabled_(services.backend, "delayEnabled"),
       autoBalance_(Icon::Equal, ChromeIconButton::Tone::armed, help::Key::autoBalance),
       balance_(services.backend, "outputBalance",
                secondaryKnob("Bal", scales::balanceDb(), 0.5f, help::Key::outputBalance,
@@ -270,6 +273,8 @@ Faceplate::Faceplate(Services& services)
   imageDim_.addChildComponent(align_);
   addAndMakeVisible(imageDim_);
 
+  timeEffects_.onClick = [this] { toggleTimeEffects(); };
+  outputSection_.addChildComponent(timeEffects_);
   autoBalance_.onClick = [this] { services_.autoBalance.toggle(); };
   outputSection_.addChildComponent(autoBalance_);
   outputSection_.addChildComponent(balance_);
@@ -287,11 +292,13 @@ Faceplate::Faceplate(Services& services)
   inputMode_->setExplicitFocusOrder(2);
   toneDim_.setExplicitFocusOrder(1);
   tonePower_.setExplicitFocusOrder(2);
-  autoBalance_.setExplicitFocusOrder(1);
-  balance_.setExplicitFocusOrder(2);
-  output_.setExplicitFocusOrder(3);
+  timeEffects_.setExplicitFocusOrder(1);
+  autoBalance_.setExplicitFocusOrder(2);
+  balance_.setExplicitFocusOrder(3);
+  output_.setExplicitFocusOrder(4);
 
-  for (auto* p : {&spreadEnabled_, &gateEnabled_, &pitchEnabled_}) p->onChange = [this] { syncFlags(); };
+  for (auto* p : {&spreadEnabled_, &gateEnabled_, &pitchEnabled_, &flangerEnabled_, &delayEnabled_})
+    p->onChange = [this] { syncFlags(); };
   services_.prefs.addListener(this);
   services_.chain.addListener(this);
   services_.autoBalance.addListener(this);
@@ -299,6 +306,7 @@ Faceplate::Faceplate(Services& services)
 }
 
 Faceplate::~Faceplate() {
+  if (timePanel_) timePanel_->close();
   services_.autoBalance.removeListener(this);
   services_.chain.removeListener(this);
   services_.prefs.removeListener(this);
@@ -307,7 +315,26 @@ Faceplate::~Faceplate() {
 void Faceplate::autoMeasureChanged() { autoBalance_.setOn(services_.autoBalance.listening()); }
 
 void Faceplate::prefChanged(const juce::String& key) {
-  if (key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl) syncFlags();
+  if (key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl || key == UiPrefs::kShowTimeEffects)
+    syncFlags();
+}
+
+void Faceplate::toggleTimeEffects() {
+  if (!timePanel_) {
+    timePanel_ = std::make_unique<TimeEffectsPanel>(services_.backend);
+    timePanel_->onDismiss = [this] {
+      timeEffects_.setOpen(false);
+      syncFlags();
+    };
+  }
+  if (timePanel_->isOpen()) {
+    timePanel_->dismiss();
+    return;
+  }
+  // Match the knob-anchored decks while opening above a shorter button.
+  constexpr int gap = GateDeckPanel::kGap + (theme::kKnobSizeSecondary - theme::kTextBoxHeight) / 2;
+  timePanel_->open(timeEffects_, Popover::Align::right, gap, 0, Popover::Placement::above);
+  timeEffects_.setOpen(true);
 }
 
 void Faceplate::showEffect(juce::Component& group, bool show) {
@@ -332,6 +359,15 @@ void Faceplate::syncFlags() {
   // setting hide it.
   showEffect(gate_, services_.prefs.getBool(UiPrefs::kShowGateControl, true) || gateEnabled_.boolValue());
   showEffect(pitch_, services_.prefs.getBool(UiPrefs::kShowPitchControl, false) || pitchEnabled_.boolValue());
+  const bool flanger = flangerEnabled_.boolValue(), delay = delayEnabled_.boolValue();
+  timeEffects_.setArmed(flanger || delay);
+  timeEffects_.setTitle(flanger && delay ? "Time effects, Flanger and Delay on"
+                        : flanger       ? "Time effects, Flanger on"
+                        : delay         ? "Time effects, Delay on"
+                                        : "Time effects");
+  // Switching the last effect off must not dismiss a panel in use.
+  timeEffects_.setVisible(timeEffects_.isArmed() || timeEffects_.isOpen() || timeEffects_.hasKeyboardFocus(false) ||
+                          services_.prefs.getBool(UiPrefs::kShowTimeEffects, false));
 
   // The rig can drive two distinct output channels at all (stereo host bus /
   // 2+ channel output device). False dims the Spread group and makes it
@@ -432,8 +468,9 @@ void Faceplate::resized() {
   align_.setTopLeftPosition(0, 0);
   x += imageW + gap;
 
-  // [=][Bal][Output]: the (=) sits on the outer edge, keeping Bal next to the
-  // main knob.
+  // FX uses the gap before the output group, even on a fully populated
+  // plate. A preset switching the effects on never moves the other knobs.
+  timeEffects_.setTopLeftPosition(at(x) - kGroupGap - timeEffects_.getWidth(), chromeY);
   autoBalance_.setTopLeftPosition(at(x), chromeY);
   balance_.setTopLeftPosition(at(x) + box + kGroupGap, knobY(secondary));
   output_.setTopLeftPosition(at(x) + box + kGroupGap + secondary + kGroupGap, knobY(primary));

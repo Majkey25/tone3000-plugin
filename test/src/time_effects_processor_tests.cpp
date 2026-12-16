@@ -1,0 +1,138 @@
+#include "Processor.h"
+
+#include <gtest/gtest.h>
+
+namespace {
+
+void set(TONE3000Processor& proc, const char* id, float value) {
+  auto* p = proc.parameters.getParameter(id);
+  ASSERT_NE(p, nullptr) << id;
+  p->setValueNotifyingHost(p->convertTo0to1(value));
+}
+
+float value(TONE3000Processor& proc, const char* id) {
+  return proc.parameters.getRawParameterValue(id)->load();
+}
+
+TEST(TimeEffectsProcessorTest, WetImpulseUsesHostTimeWithoutMovingDryLatency) {
+  for (const int rate : {44100, 48000, 96000}) {
+    for (const int channels : {1, 2}) {
+      SCOPED_TRACE(rate);
+      SCOPED_TRACE(channels);
+      TONE3000Processor proc;
+      constexpr int block = 127;
+      proc.setPlayConfigDetails(channels, channels, rate, block);
+      proc.prepareToPlay(rate, block);
+      const auto latency = proc.getLatencySamples();
+      EXPECT_EQ(value(proc, "flangerEnabled"), 0);
+      EXPECT_EQ(value(proc, "delayEnabled"), 0);
+      EXPECT_DOUBLE_EQ(proc.getTailLengthSeconds(), 2.0);
+      set(proc, "delayTime", 100.0f);
+      set(proc, "delayFeedback", 0.0f);
+      set(proc, "delayMix", 1.0f);
+      set(proc, "delayEnabled", 1.0f);
+      EXPECT_NEAR(proc.getTailLengthSeconds(), 2.1, 1.0e-5);
+
+      juce::AudioBuffer<float> buffer(channels, block);
+      juce::MidiBuffer midi;
+      int peakAt = -1;
+      float peak = 0;
+      // Prime the resampler and all gain ramps before injecting the impulse.
+      for (int offset = -32 * block; offset < rate / 5; offset += block) {
+        buffer.clear();
+        if (offset == 0)
+          for (int ch = 0; ch < channels; ++ch) buffer.setSample(ch, 0, 0.5f);
+        proc.processBlock(buffer, midi);
+        for (int i = 0; i < block; ++i) {
+          const auto sample = std::abs(buffer.getSample(0, i));
+          if (sample > peak) {
+            peak = sample;
+            peakAt = offset + i;
+          }
+        }
+      }
+      EXPECT_GT(peak, 0.1f);
+      // The base-rate resampler's impulse peak can round either way.
+      EXPECT_NEAR(peakAt, rate / 10 + latency, 1);
+      EXPECT_EQ(proc.getLatencySamples(), latency);
+    }
+  }
+}
+
+TEST(TimeEffectsProcessorTest, CcChangesFeedbackAndPowersTheDelay) {
+  TONE3000Processor proc;
+  proc.setPlayConfigDetails(2, 2, 48000, 64);
+  proc.prepareToPlay(48000, 64);
+  ASSERT_TRUE(proc.midiMapper.setCcMapping("delayEnabled", 72));
+  ASSERT_TRUE(proc.midiMapper.setCcMapping("flangerFeedback", 73));
+  juce::MidiBuffer midi;
+  midi.addEvent(juce::MidiMessage::controllerEvent(1, 72, 127), 0);
+  midi.addEvent(juce::MidiMessage::controllerEvent(1, 73, 0), 0);
+  juce::AudioBuffer<float> buffer(2, 64);
+  buffer.clear();
+  proc.processBlock(buffer, midi);
+  EXPECT_EQ(value(proc, "delayEnabled"), 1);
+  EXPECT_NEAR(value(proc, "flangerFeedback"), -0.9f, 0.0001f);
+  EXPECT_EQ(value(proc, "flangerEnabled"), 0);
+}
+
+TEST(TimeEffectsProcessorTest, PresetsAndHostStateRestoreTheRackAndOlderStateIsDry) {
+  const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                       .getChildFile("t3k-time-effects-" + juce::Uuid().toString());
+  ASSERT_TRUE(dir.createDirectory().wasOk());
+  juce::MemoryBlock state;
+  {
+    TONE3000Processor proc;
+    proc.setPresetStoreForTesting(dir);
+    set(proc, "flangerEnabled", 1);
+    set(proc, "flangerRate", 1.2f);
+    set(proc, "flangerDepth", 0.75f);
+    set(proc, "flangerFeedback", -0.6f);
+    set(proc, "flangerMix", 0.4f);
+    set(proc, "delayEnabled", 1);
+    set(proc, "delayTime", 650.0f);
+    set(proc, "delayFeedback", 0.2f);
+    set(proc, "delayMix", 0.3f);
+    const auto preset = proc.savePreset("Slow sweep");
+    ASSERT_TRUE(preset.isObject());
+    ASSERT_TRUE(proc.resetToDefault());
+    EXPECT_EQ(value(proc, "delayEnabled"), 0);
+    EXPECT_EQ(value(proc, "flangerEnabled"), 0);
+    ASSERT_TRUE(proc.loadPreset(preset["id"].toString()));
+    EXPECT_GT(proc.getTailLengthSeconds(), 5);
+    proc.getStateInformation(state);
+  }
+  dir.deleteRecursively();
+
+  TONE3000Processor restored;
+  restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+  EXPECT_EQ(value(restored, "flangerEnabled"), 1);
+  EXPECT_NEAR(value(restored, "flangerRate"), 1.2f, 0.001f);
+  EXPECT_NEAR(value(restored, "flangerDepth"), 0.75f, 0.001f);
+  EXPECT_NEAR(value(restored, "flangerFeedback"), -0.6f, 0.001f);
+  EXPECT_NEAR(value(restored, "flangerMix"), 0.4f, 0.001f);
+  EXPECT_EQ(value(restored, "delayEnabled"), 1);
+  EXPECT_NEAR(value(restored, "delayTime"), 650, 0.01f);
+  EXPECT_NEAR(value(restored, "delayFeedback"), 0.2f, 0.001f);
+  EXPECT_NEAR(value(restored, "delayMix"), 0.3f, 0.001f);
+
+  auto tree = juce::ValueTree::readFromData(static_cast<const char*>(state.getData()) + 4,
+                                           state.getSize() - 4);
+  auto params = tree.getChildWithName("PARAMETERS");
+  ASSERT_TRUE(params.isValid());
+  for (int i = params.getNumChildren(); --i >= 0;) {
+    const auto id = params.getChild(i)["id"].toString();
+    if (id.startsWith("flanger") || id.startsWith("delay"))
+      params.removeChild(i, nullptr);
+  }
+  juce::MemoryOutputStream older;
+  older.write("T3KB", 4);
+  tree.writeToStream(older);
+  restored.setStateInformation(older.getData(), static_cast<int>(older.getDataSize()));
+  EXPECT_EQ(value(restored, "delayEnabled"), 0);
+  EXPECT_EQ(value(restored, "flangerEnabled"), 0);
+  EXPECT_NEAR(value(restored, "delayTime"), 375.0f, 0.01f);
+  EXPECT_NEAR(value(restored, "flangerRate"), 0.25f, 0.001f);
+}
+
+}  // namespace

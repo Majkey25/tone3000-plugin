@@ -48,6 +48,9 @@ constexpr SliderDefault kSliders[] = {
     // Off (top), the 30 ms buffer (second of four detents), Mix fully shifted.
     {"pitchSemitones", 0.5f},    {"pitchTonality", 1.0f},  {"pitchWindow", 1.0f / 3.0f},
     {"pitchMix", 1.0f},
+    {"flangerRate", 0.349485f},  {"flangerDepth", 0.5f},  {"flangerFeedback", 1.15f / 1.8f},
+    {"flangerMix", 0.35f},       {"delayTime", 0.6840551f}, {"delayFeedback", 0.35f / 0.9f},
+    {"delayMix", 0.25f},
 };
 struct ToggleDefault {
   const char* id;
@@ -63,6 +66,7 @@ constexpr ToggleDefault kToggles[] = {
     {"chainInvertLeft", false},        {"chainInvertRight", false},
     {"gateEnabled", true},             {"toneEqEnabled", true},
     {"pitchEnabled", false},           {"pitchStep", true},
+    {"flangerEnabled", false},         {"delayEnabled", false},
     {"calibrateInput", false},         {"osEnabled", false},
 };
 

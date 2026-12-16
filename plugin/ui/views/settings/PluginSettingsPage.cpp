@@ -92,6 +92,8 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
       showPitch_("Show Pitch Shift",
                  "Transpose your instrument up or down without retuning or use a MIDI expression pedal for "
                  "whammy-style effects."),
+      showTimeEffects_("Show time effects",
+                       "Show FX near Output for Flanger and Delay. FX stays visible while either effect is on."),
       namSize_("NAM A2 Size",
                "Default size for new NAM blocks. Existing blocks keep their own, so presets load as saved."),
       lite_("A2-Lite", "Sounds great and uses less CPU"),
@@ -155,11 +157,13 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   infoBar_.onChange = [this](bool on) { services_.hints.setEnabled(on); };
   add(display_, infoBar_);
 
-  // Gate / pitch: view settings the faceplate reads from the same keys.
+  // View settings the faceplate reads from the same keys.
   showGate_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowGateControl, on); };
   showPitch_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowPitchControl, on); };
+  showTimeEffects_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowTimeEffects, on); };
   add(display_, showGate_);
   add(display_, showPitch_);
+  add(display_, showTimeEffects_);
 
   // NAM A2 Size.
   namSize_.setInlineLabel();
@@ -270,7 +274,8 @@ PluginSettingsPage::~PluginSettingsPage() {
 
 void PluginSettingsPage::prefChanged(const juce::String& key) {
   if (key == UiPrefs::kShowHints || key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl ||
-      key == UiPrefs::kShowBlockSizeControl || key == UiPrefs::kShowBlockNormalizeControl)
+      key == UiPrefs::kShowTimeEffects || key == UiPrefs::kShowBlockSizeControl ||
+      key == UiPrefs::kShowBlockNormalizeControl)
     syncPrefs();
 }
 
@@ -278,6 +283,7 @@ void PluginSettingsPage::syncPrefs() {
   infoBar_.setValue(services_.hints.enabled());
   showGate_.setValue(services_.prefs.getBool(UiPrefs::kShowGateControl, true));
   showPitch_.setValue(services_.prefs.getBool(UiPrefs::kShowPitchControl, false));
+  showTimeEffects_.setValue(services_.prefs.getBool(UiPrefs::kShowTimeEffects, false));
   const bool size = services_.prefs.getBool(UiPrefs::kShowBlockSizeControl, false);
   blockSize_.setValue(size);
   blockSize_.setExpanded(size);

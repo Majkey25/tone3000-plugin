@@ -1,7 +1,6 @@
 // Plugin Settings (Settings.tsx pluginTab): one scrollable page of options
-// that work in every build: Show Info Bar, Show Gate / Show Pitch Shift
-// (which of the two the faceplate shows), NAM A2 size default, the per-block
-// size / normalization controls, calibration (with its dBu field),
+// that work in every build: Show Info Bar, faceplate effects, NAM A2 size
+// default, the per-block size / normalization controls, calibration (with its dBu field),
 // oversampling (with its rate), multi-core, MIDI Mapping, Presets (export /
 // import the user presets, open their folder), diagnostics, the signed-in
 // account's links (AccountSection), and the version / update footer.
@@ -56,9 +55,8 @@ private:
   FormGroup display_{"Display"}, models_{"NAM models"}, processing_{"Audio processing"};
 
   ToggleRow infoBar_;
-  // View-only toggles for the faceplate's gate / pitch groups; the
-  // Faceplate shows a powered effect regardless.
-  ToggleRow showGate_, showPitch_;
+  // The faceplate always shows powered effects, even with these off.
+  ToggleRow showGate_, showPitch_, showTimeEffects_;
   FieldRow namSize_;
   RadioOption lite_, full_;
   ToggleRow blockSize_;

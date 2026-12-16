@@ -176,6 +176,15 @@ void TONE3000Processor::resolveParamRefs() {
   paramRefs.pitchTonality = get("pitchTonality");
   paramRefs.pitchWindow = get("pitchWindow");
   paramRefs.pitchMix = get("pitchMix");
+  paramRefs.flangerEnabled = get("flangerEnabled");
+  paramRefs.flangerRate = get("flangerRate");
+  paramRefs.flangerDepth = get("flangerDepth");
+  paramRefs.flangerFeedback = get("flangerFeedback");
+  paramRefs.flangerMix = get("flangerMix");
+  paramRefs.delayEnabled = get("delayEnabled");
+  paramRefs.delayTime = get("delayTime");
+  paramRefs.delayFeedback = get("delayFeedback");
+  paramRefs.delayMix = get("delayMix");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout TONE3000Processor::createParameterLayout() {
@@ -381,6 +390,40 @@ juce::AudioProcessorValueTreeState::ParameterLayout TONE3000Processor::createPar
   // Dry/wet Mix: the same linear blend as a block's Mix (0 = dry, 1 = the
   // pure shift, the default), so the dry signal can be mixed back in.
   layout.add(normParam("pitchMix", 44, 1.0f));
+
+  // Host and preset values use Hz and ms. Keep the editor's logarithmic
+  // scale when a host or a MIDI mapping drives either control.
+  const auto logRange = [](float low, float high) {
+    return juce::NormalisableRange<float>(
+        low, high,
+        [](float a, float b, float n) { return a * std::pow(b / a, n); },
+        [](float a, float b, float v) {
+          return v > a ? std::log(std::min(v, b) / a) / std::log(b / a) : 0.0f;
+        });
+  };
+  const TimeEffects::Settings defaults;
+  layout.add(std::make_unique<juce::AudioParameterBool>(
+      juce::ParameterID{"flangerEnabled", 49}, "flangerEnabled", defaults.flangerEnabled));
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      juce::ParameterID{"flangerRate", 50}, "flangerRate", logRange(0.05f, 5.0f),
+      defaults.flangerRate, juce::AudioParameterFloatAttributes().withLabel("Hz")
+                                .withStringFromValueFunction([](float v, int) {
+                                  return juce::String(v, 2);
+                                })));
+  layout.add(normParam("flangerDepth", 51, defaults.flangerDepth));
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      juce::ParameterID{"flangerFeedback", 52}, "flangerFeedback",
+      juce::NormalisableRange<float>(-0.9f, 0.9f, 0.0001f), defaults.flangerFeedback));
+  layout.add(normParam("flangerMix", 53, defaults.flangerMix));
+  layout.add(std::make_unique<juce::AudioParameterBool>(
+      juce::ParameterID{"delayEnabled", 54}, "delayEnabled", defaults.delayEnabled));
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      juce::ParameterID{"delayTime", 55}, "delayTime", logRange(10.0f, 2000.0f),
+      defaults.delayTime, wholeUnitText("ms")));
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      juce::ParameterID{"delayFeedback", 56}, "delayFeedback",
+      juce::NormalisableRange<float>(0.0f, 0.9f, 0.0001f), defaults.delayFeedback));
+  layout.add(normParam("delayMix", 57, defaults.delayMix));
 
   return layout;
 }
@@ -599,7 +642,7 @@ bool TONE3000Processor::isMidiEffect() const {
   return false;
 }
 double TONE3000Processor::getTailLengthSeconds() const {
-  // Two tail sources, report the longer one:
+  // Base tail, before the time effects:
   //  - The longest loaded IR (reverb IRs run whole seconds; cab IRs sit far
   //    below the DC-blocker floor). Tracked lock-free in irTailBaseSamples
   //    (this potentially RT-adjacent query must not take the chain lock)
@@ -610,7 +653,18 @@ double TONE3000Processor::getTailLengthSeconds() const {
   //    reference NAM plugin reports the same allowance for VST3 tail checks.
   const double irTailSeconds = irTailBaseSamples.load() / kChainBaseSampleRate;
   const double dcBlockerTailSeconds = 10.0 / 5.0;
-  return std::max(irTailSeconds, dcBlockerTailSeconds);
+  double seconds = std::max(irTailSeconds, dcBlockerTailSeconds);
+  // Serial tails add. Count the first tap even at zero feedback and
+  // allow repeats to fall at least 80 dB below it.
+  const auto taps = [](float feedback) {
+    const auto gain = std::min(0.9, std::abs(static_cast<double>(feedback)));
+    return gain > 0.0 ? 1.0 + std::ceil(std::log(0.0001) / std::log(gain)) : 1.0;
+  };
+  if (paramRefs.flangerEnabled->load() >= 0.5f)
+    seconds += 0.006 * taps(paramRefs.flangerFeedback->load());
+  if (paramRefs.delayEnabled->load() >= 0.5f)
+    seconds += 0.001 * paramRefs.delayTime->load() * taps(paramRefs.delayFeedback->load());
+  return seconds;
 }
 
 // The host program API (getNumPrograms and friends) lives in
@@ -939,6 +993,7 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   // The oversampler is minimum-phase (zero reported latency), so the boundary
   // and a powered pitch shifter are the only latency sources at any factor.
   pitchShift.prepare(sampleRate, juce::jmax(1, samplesPerBlock));
+  timeEffects.prepare(sampleRate);
   updateLatency();
   DBG("Chain boundary " << (boundaryNeeded ? "engaged" : "bypassed")
       << " (latency: " << chainBoundaryLatency << " samples)");
@@ -1216,6 +1271,16 @@ void TONE3000Processor::updateCachedParameters() {
   cachePitch.window =
       PitchShift::windowFromIndex(static_cast<int>(std::lround(paramRefs.pitchWindow->load())));
   cachePitch.mix = paramRefs.pitchMix->load();
+
+  cacheTimeEffects.flangerEnabled = loadBool(paramRefs.flangerEnabled);
+  cacheTimeEffects.flangerRate = paramRefs.flangerRate->load();
+  cacheTimeEffects.flangerDepth = paramRefs.flangerDepth->load();
+  cacheTimeEffects.flangerFeedback = paramRefs.flangerFeedback->load();
+  cacheTimeEffects.flangerMix = paramRefs.flangerMix->load();
+  cacheTimeEffects.delayEnabled = loadBool(paramRefs.delayEnabled);
+  cacheTimeEffects.delayTime = paramRefs.delayTime->load();
+  cacheTimeEffects.delayFeedback = paramRefs.delayFeedback->load();
+  cacheTimeEffects.delayMix = paramRefs.delayMix->load();
 }
 
 // ##########################
@@ -2167,6 +2232,13 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     juce::dsp::ProcessContextReplacing<float> context(block);
     dcBlocker.process(context);
   }
+
+  // At host rate after the stereo image, inside the existing rig-change
+  // fade. The alignment sweep must never return as a delayed echo.
+  if (rtMergeProbeBypass || (resetTimeEffects.load() && resetTimeEffects.exchange(false)))
+    timeEffects.reset();
+  if (!rtMergeProbeBypass)
+    timeEffects.process(buffer, cacheTimeEffects);
 
   // ##########
   // Chain-edit fade (see ChainEditFade): structural edits that can't be
