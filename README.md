@@ -1,6 +1,6 @@
 # TONE3000 contributions
 
-Each PR targets `main` independently. To combine changes, start with the [merge table](COMBINING.md).
+Each PR targets `main` independently. To combine changes, see the [merge table](COMBINING.md) and [current routing and update checks](ROUTING-AND-UPDATES.md).
 
 **With sound** · [Delay before and after an amp, 30 s](time-effects/compare.mp4) · [All twelve effects, 72 s](time-effects/library.mp4) · [Count in and record four bars, 16 s](integration/bars.mp4)
 
@@ -19,9 +19,10 @@ The other videos are silent walkthroughs. Use the WAV links alongside them for d
 
 | PR | What to try | Demo |
 | --- | --- | --- |
+| [#405 Update controls](https://github.com/tone-3000/tone3000-plugin/pull/405) | [Dismiss future prompts](updates/README.md) or opt in to Windows downloads and setup on quit. | [Video](updates/workflow.mp4) · [Checks](updates/checks.txt) |
 | [#389 Input profiles](https://github.com/tone-3000/tone3000-plugin/pull/389) | [Estimate trim by playing](integration/profiles.md) or calibrate against a known reference. | [Video](integration/profiles.mp4) |
 | [#400 Gate](https://github.com/tone-3000/tone3000-plugin/pull/400) | [Learn the idle noise](optional-tools/README.md#smart-noise-gate). Only **Apply** changes the threshold. | [Video](optional-tools/gate.mp4) · [Before](optional-tools/before.wav) · [After](optional-tools/after.wav) |
-| [#393 Frequency Split](https://github.com/tone-3000/tone3000-plugin/pull/393) | [Keep the bass clean](integration/split.md) and distort the attack. | [Video](integration/split.mp4) · [Low](split/low.wav) · [High](split/high.wav) · [Sum](split/joined.wav) |
+| [#393 Frequency Split](https://github.com/tone-3000/tone3000-plugin/pull/393) | [Enable Advanced Routing](branch-tools/README.md) and split the bass at the fork. | [Video](branch-tools/workflow.mp4) · [Low](split/low.wav) · [High](split/high.wav) · [Sum](split/joined.wav) |
 | [#402 T3K FX](https://github.com/tone-3000/tone3000-plugin/pull/402) | [Place twelve optional effects](time-effects/README.md) before or after an amp, on a branch or after the merge. | [Listen and switch](time-effects/listen.html) · [Video](time-effects/library.mp4) · [CPU and memory](time-effects/README.md#oversampling-cost) · [Bass rig and CC11](time-effects/README.md#bass-rig-with-four-effects) · [Before](time-effects/before.wav) · [After](time-effects/after.wav) |
 | [#394 Loudness Match](https://github.com/tone-3000/tone3000-plugin/pull/394) | [Compare two cabinets](integration/match.md) at similar loudness using a fixed trim. | [Video](integration/match.mp4) · [Before](match/before.wav) · [After](match/after.wav) |
 | [#390 Recorder](https://github.com/tone-3000/tone3000-plugin/pull/390) | [Save the last riff](integration/record.md) or use four clicks to get ready for a timed take. | [History](integration/record.mp4) · [Bars](integration/bars.mp4) · [DI](integration/DI.wav) · [Processed](integration/Processed.wav) |
@@ -34,4 +35,4 @@ The other videos are silent walkthroughs. Use the WAV links alongside them for d
 
 ## Reading the results
 
-The [editor gallery](integration/README.md) identifies the combined build behind each demo. The [Gate walkthrough](optional-tools/README.md#verification-notes) uses its own branch. Audio examples use synthetic inputs. Each PR lists its checks and remaining gaps. The [conflict table](COMBINING.md) lists all 66 pairs and the exact revision of each PR. [Three tested patches](COMBINING.md#reproduce-the-three-host-integrations) show how to combine the host fixes with Recorder, Scenes or T3K FX. [One six-PR combination](COMBINING.md#six-changes-without-manual-resolution) built without conflict resolution. See the [merge guide](INTEGRATION.md) for the original seven PRs, including conflicts and preset compatibility.
+The [editor gallery](integration/README.md) identifies the combined build behind each demo. The [Gate walkthrough](optional-tools/README.md#verification-notes) uses its own branch. Audio examples use synthetic inputs. Each PR lists its checks and remaining gaps. The [conflict table](COMBINING.md) lists the original 66 pairs and the exact revision of each PR. [Three tested patches](COMBINING.md#reproduce-the-three-host-integrations) show how to combine the host fixes with Recorder, Scenes or T3K FX. [One six-PR combination](COMBINING.md#six-changes-without-manual-resolution) built without conflict resolution. See the [merge guide](INTEGRATION.md) for the original seven PRs, including conflicts and preset compatibility.
