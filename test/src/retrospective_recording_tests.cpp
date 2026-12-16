@@ -252,6 +252,49 @@ TEST(RetrospectiveRecording, SoundcheckRunsEachBarThroughCurrentGainAndStopsForT
   EXPECT_TRUE(proc->playDI(take).wasOk());
 }
 
+TEST(RetrospectiveRecording, SoundcheckFoldsRightOnlyStereoTakeForMonoAmpAndBranchedHead) {
+  auto proc = standalone();
+  constexpr int block = 256, frames = 16384;
+  proc->setPlayConfigDetails(2, 2, kFs, block);
+  proc->prepareToPlay(kFs, block);
+  juce::ValueTree rig("ChainSnapshot"), left("ChainBlocks");
+  rig.setProperty("stereoEnabled", true, nullptr);
+  left.appendChild(makeNamBlockTree("amp", 1, 100), nullptr);
+  rig.appendChild(left, nullptr);
+  rig.appendChild(juce::ValueTree("RightChainBlocks"), nullptr);
+  proc->restoreFromTree(rig, "stereo");
+  ASSERT_TRUE(waitForChainLoaded(*proc));
+  ASSERT_TRUE(proc->recorder.start(15).wasOk());
+  processStereoLR(*proc, std::vector<float>(frames, 0), makeSine(frames, 750, 0.25f), block);
+  auto take = proc->freezeRecording();
+  ASSERT_TRUE(proc->playDI(std::move(take)).wasOk());
+
+  // The new live Left pick must never discard the right side of the take.
+  proc->setInputMode(TONE3000Processor::InputMode::Left);
+  const auto check = [&](bool folded) {
+    const auto out = processStereo(*proc, std::vector<float>(3072, 0), block);
+    const auto levels = proc->getMeterLevels();
+    const auto& input = *levels["input"].getArray();
+    const auto gain = juce::Decibels::gainToDecibels(folded ? 0.125f : 0.25f);
+    EXPECT_NEAR(static_cast<double>(input[0]), folded ? gain : -60.0f, 0.001);
+    EXPECT_NEAR(static_cast<double>(input[1]), gain, 0.001);
+    if (folded)
+      EXPECT_GT(*std::max_element(out.first.begin() + 2048, out.first.end()), 0.001f);
+    EXPECT_TRUE(proc->recorder.pollDI());
+  };
+  check(false);
+  letAudioGoIdle();
+  proc->setStereoMode(false);
+  check(true);
+  letAudioGoIdle();
+  proc->setStereoMode(true);
+  ASSERT_TRUE(proc->setChainBranch("left", "amp"));
+  check(true);
+  letAudioGoIdle();
+  ASSERT_TRUE(proc->clearChainBranch());
+  check(false);
+}
+
 TEST(RetrospectiveRecording, SoundcheckNeverPrintsToHostsOrRestartsAfterInterruption) {
   auto proc = standalone();
   auto& recorder = proc->recorder;
@@ -290,7 +333,14 @@ TEST(RetrospectiveRecording, SoundcheckNeverPrintsToHostsOrRestartsAfterInterrup
   EXPECT_TRUE(proc->playDI(take).failed());
   recorder.prepare(44100);
   EXPECT_TRUE(proc->playDI(take).failed());
-  recorder.prepare(kFs);
+  proc->setPlayConfigDetails(2, 2, kFs, 512);
+  proc->prepareToPlay(kFs, 512);
+  const auto mismatch = proc->playDI(take);
+  EXPECT_TRUE(mismatch.failed());
+  EXPECT_TRUE(mismatch.getErrorMessage().contains("channel count"));
+  EXPECT_FALSE(recorder.pollDI());
+  proc->setPlayConfigDetails(1, 1, kFs, 512);
+  proc->prepareToPlay(kFs, 512);
   mono.clear();
   passThrough(*proc, mono);
   EXPECT_EQ(mono.getMagnitude(0, 512), 0);

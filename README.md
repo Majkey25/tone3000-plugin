@@ -485,7 +485,9 @@ Close the panel and adjust the rig. The yellow loop icon marks playback.
 The clean recording replaces the live input before gain and gate, with a
 5 ms transition each way. Short fades at the loop edges keep the original
 length, including the exact beat count of a completed take. The input
-selection you recorded stays fixed. The rig processes the DI on each pass.
+selection you recorded stays fixed. A mono chain or a shared mono head
+averages both recorded channels. Separate stereo chains and active Dual
+Mono keep them separate. The rig processes the DI on each pass.
 
 Reopen the panel and press **Stop** to return to live input. The original
 take stays available. **Save take** exports the original DI, processed audio

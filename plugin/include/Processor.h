@@ -1110,8 +1110,15 @@ private:
   //   merge   (stereo mode) both chains mixed onto one bus (MergeMixer)
   //   tail    lane(Tail) on the bus, like a mono chain
   struct SharedLane {
-    bool active{false};
+    // The DI input fold needs the branch flag before the chain stage
+    // takes chainMutex. The lane contents and home still require the lock.
+    std::atomic<bool> active{false};
     ChainSide home{ChainSide::Left};
+    SharedLane& operator=(const SharedLane& lane) noexcept {
+      home = lane.home;
+      active.store(lane.active.load());
+      return *this;
+    }
   };
   SharedLane chainBranch;  // lane(Head)
   SharedLane chainMerge;   // lane(Tail)

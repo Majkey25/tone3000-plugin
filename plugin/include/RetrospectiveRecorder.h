@@ -61,7 +61,7 @@ public:
   };
 
   // Host lifecycle and UI. Never serialized into host state or presets.
-  void prepare(double sampleRate);
+  void prepare(double sampleRate, int bufferChannels = 0);
   void suspend();
   juce::Result start(int seconds);
   // Manual quarter-note tempo. Count-in always clicks. A finished take
@@ -91,7 +91,7 @@ public:
   class Block {
   public:
     Block(RetrospectiveRecorder&, juce::AudioBuffer<float>&, juce::AudioProcessor& host,
-          bool monitor = true) noexcept;
+          bool monitor = true, bool foldDI = false) noexcept;
     ~Block() noexcept;
 
   private:
@@ -107,9 +107,10 @@ private:
   juce::Result arm(int seconds, Timing timing);
   enum class Replay { idle, playing, fading };
   static_assert(std::atomic<Replay>::is_always_lock_free);
-  void renderDI(juce::AudioBuffer<float>&, const juce::AudioProcessor&, Replay) noexcept;
+  void renderDI(juce::AudioBuffer<float>&, const juce::AudioProcessor&, Replay, bool foldDI) noexcept;
   std::atomic<Replay> replay{Replay::idle};
   std::shared_ptr<const Take> loop;
+  int preparedChannels = 0;  // Control thread only. Zero until the layout is known.
   int cursor = 0, blend = 0;
 
   juce::CriticalSection controls;

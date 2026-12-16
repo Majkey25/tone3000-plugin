@@ -71,11 +71,12 @@ std::future<RetrospectiveRecorder::Export> RetrospectiveRecorder::exportTake(
   return result;
 }
 
-void RetrospectiveRecorder::prepare(double sampleRate) {
+void RetrospectiveRecorder::prepare(double sampleRate, int bufferChannels) {
   const juce::ScopedLock lock(controls);
   // The host has stopped callbacks. Never restart playback on a new device.
   replay.store(Replay::idle);
   loop.reset();
+  preparedChannels = bufferChannels;
   // WAV stores an integer sample rate. Refuse an unusable host format
   // before doing any length arithmetic or promising a duration in the UI.
   rate = sampleRate >= 1 && sampleRate <= 384000 && std::floor(sampleRate) == sampleRate
@@ -189,6 +190,8 @@ juce::Result RetrospectiveRecorder::playDI(std::shared_ptr<const Take> take) {
   const juce::ScopedLock lock(controls);
   if (!take || !take->count || ring) return juce::Result::fail("Keep a take before playing DI.");
   if (take->rate != rate.load()) return juce::Result::fail("Restore the take's sample rate to play DI.");
+  if (preparedChannels && take->channels != preparedChannels)
+    return juce::Result::fail("Restore the take's channel count to play DI.");
   if (replay.load() != Replay::idle) return juce::Result::fail("Wait for playback to stop.");
   loop = std::move(take);
   cursor = blend = 0;
@@ -209,7 +212,7 @@ bool RetrospectiveRecorder::pollDI() {
 }
 
 void RetrospectiveRecorder::renderDI(juce::AudioBuffer<float>& input,
-                                     const juce::AudioProcessor& host, Replay state) noexcept {
+                                     const juce::AudioProcessor& host, Replay state, bool foldDI) noexcept {
   // playDI publishes an immutable take. Only this callback may return it
   // to the control thread while audio runs, after the last sample read.
   const auto& source = *loop;
@@ -221,6 +224,7 @@ void RetrospectiveRecorder::renderDI(juce::AudioBuffer<float>& input,
   const int first = source.count == source.capacity ? source.next : 0;
   const int fade = std::max(1, source.rate / 200);  // 5 ms
   const int edge = std::min(fade, (source.count - 1) / 2);
+  const bool mono = foldDI && source.channels == 2;
   auto* const* dest = input.getArrayOfWritePointers();
   for (int i = 0; i < input.getNumSamples(); ++i) {
     if (state == Replay::fading && !blend) break;
@@ -230,8 +234,10 @@ void RetrospectiveRecorder::renderDI(juce::AudioBuffer<float>& input,
     const float gain = distance < edge ? static_cast<float>(distance) / edge : 1.0f;
     const float mix = static_cast<float>(blend) / fade;
     const int frame = (first + cursor) % source.capacity;
+    const float folded = mono ? 0.5f * source.samples[frame] + 0.5f * source.samples[source.capacity + frame]
+                              : 0.0f;
     for (int ch = 0; ch < source.channels; ++ch) {
-      const float di = source.samples[ch * source.capacity + frame] * gain;
+      const float di = (mono ? folded : source.samples[ch * source.capacity + frame]) * gain;
       dest[ch][i] = blend == fade ? di : di * mix + dest[ch][i] * (1.0f - mix);
     }
     if (++cursor == source.count) cursor = 0;
@@ -242,11 +248,11 @@ void RetrospectiveRecorder::renderDI(juce::AudioBuffer<float>& input,
 
 RetrospectiveRecorder::Block::Block(RetrospectiveRecorder& recorder,
                                     juce::AudioBuffer<float>& input,
-                                    juce::AudioProcessor& host, bool monitorClick) noexcept
+                                    juce::AudioProcessor& host, bool monitorClick, bool foldDI) noexcept
     : owner(recorder), buffer(input), monitor(monitorClick) {
   const auto state = owner.replay.load();
   if (state != Replay::idle) {
-    owner.renderDI(buffer, host, state);
+    owner.renderDI(buffer, host, state, foldDI);
     return;  // Never capture playback, even on the last block of a fade.
   }
   if (!owner.armed.load() || host.isNonRealtime() || host.isSuspended() || buffer.getNumSamples() <= 0 ||

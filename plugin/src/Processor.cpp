@@ -884,7 +884,7 @@ static float clampBelowNyquist(double sampleRate, float frequency) {
 // PREPARATIONS BEFORE RT THREAD
 // #############################
 void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-  recorder.prepare(sampleRate);
+  recorder.prepare(sampleRate, std::max(getTotalNumInputChannels(), getTotalNumOutputChannels()));
   hostSampleRate = sampleRate;
   maxBlockSize = samplesPerBlock;
 
@@ -1942,13 +1942,14 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   // stage below always agree on it (a mode change landing between the two
   // reads could otherwise fold the input and then run two voices on it).
   rtDualMono = numChannels > 1 && dualMonoEngaged();
+  const bool stereoChains = stereoEnabled.load();
   if (numChannels > 1) {
     if (standaloneMonoInput.load()) {
       buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
     } else {
       const auto mode = static_cast<InputMode>(inputMode.load());
       const bool sumToMono =
-          !stereoEnabled.load() &&
+          !stereoChains &&
           (mode == InputMode::Stereo || (mode == InputMode::DualMono && !rtDualMono));
       switch (mode) {
         case InputMode::Left: buffer.copyFrom(1, 0, buffer, 0, 0, numSamples); break;
@@ -1970,10 +1971,11 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   if (tuner.isEnabled())
     tuner.pushSamples(buffer.getReadPointer(0), numSamples);
 
-  // Capture the selected input and final output, or substitute a held DI
-  // at this same point so it runs through today's gain, gate and chains.
+  // The held DI already includes the original input selection. Only the
+  // current routing can require a new fold: one voice or a shared mono head.
+  const bool foldDI = !rtDualMono && (!stereoChains || chainBranch.active.load());
   t3k::RetrospectiveRecorder::Block recording(
-      recorder, buffer, *this, !tunerMuteActive() && autoOffset.state() == AutoOffset::State::Idle);
+      recorder, buffer, *this, !tunerMuteActive() && autoOffset.state() == AutoOffset::State::Idle, foldDI);
 
   // #########################
   // Input gain + noise gate
