@@ -144,6 +144,7 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
       importPresets_("Import Presets", FormButton::cta()),
       exportPresetsBox_(exportPresets_, static_cast<float>(exportPresets_.preferredHeight())),
       importPresetsBox_(importPresets_, static_cast<float>(importPresets_.preferredHeight())),
+      performance_(services),
       diagnostics_("Diagnostics", "Copy recent diagnostic logs to the clipboard and paste them into a bug report."),
       copyLogs_("Copy Logs", FormButton::cta()),
       revealLogs_("Reveal log file on disk", FormButton::text(form::kBodyPx, false, theme::kLinkBlue)),
@@ -234,6 +235,7 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   diagnostics_.content().add(copyLogsBox_);
   diagnostics_.content().add(revealLogsBox_);
   diagnostics_.content().add(logStatus_);
+  diagnostics_.content().add(performance_, form::kSectionGap);
   logStatus_.setVisible(false);
   copyLogs_.onClick = [this] {
     showLogStatus(services_.backend.copyLogs() ? "Logs copied to clipboard" : "No log file found yet");
@@ -284,7 +286,9 @@ void PluginSettingsPage::syncPrefs() {
   infoBar_.setValue(services_.hints.enabled());
   showGate_.setValue(services_.prefs.getBool(UiPrefs::kShowGateControl, true));
   showPitch_.setValue(services_.prefs.getBool(UiPrefs::kShowPitchControl, false));
-  advancedTools_.setValue(services_.prefs.getBool(UiPrefs::kAdvancedTools, false));
+  const bool advanced = services_.prefs.getBool(UiPrefs::kAdvancedTools, false);
+  advancedTools_.setValue(advanced);
+  diagnostics_.content().setShown(performance_, advanced);
   const bool size = services_.prefs.getBool(UiPrefs::kShowBlockSizeControl, false);
   blockSize_.setValue(size);
   blockSize_.setExpanded(size);

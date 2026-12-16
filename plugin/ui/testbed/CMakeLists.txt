@@ -47,6 +47,7 @@ target_sources(UiTestbed PRIVATE
     TunerReferenceTests.cpp
     GateLearnTests.cpp
     MidiExpressionTests.cpp
+    PerformanceTests.cpp
 )
 
 target_compile_definitions(UiTestbed PRIVATE

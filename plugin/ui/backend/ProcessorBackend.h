@@ -106,6 +106,7 @@ public:
   bool setMidiCcOptions(const juce::String& targetId, float minimum, float maximum,
                         bool reverse, bool pickup) override;
 
+  PerformanceSnapshot performanceSnapshot() override;
   GateLearn* gateLearn() override { return &processor_.gateLearn; }
   juce::var getMeterLevels() override;
   void setTunerEnabled(bool enabled) override;

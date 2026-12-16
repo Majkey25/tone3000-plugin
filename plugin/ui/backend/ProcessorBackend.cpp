@@ -284,6 +284,14 @@ bool ProcessorBackend::setMidiCcOptions(const juce::String& targetId, float mini
   return processor_.midiMapper.setCcOptions(targetId, minimum, maximum, reverse, pickup);
 }
 
+Backend::PerformanceSnapshot ProcessorBackend::performanceSnapshot() {
+  const auto [rate, frames] = processor_.callbackFormat();
+  return {rate, frames,
+          juce::AudioProcessor::getWrapperTypeDescription(processor_.wrapperType),
+          processor_.callbackLoad(), processor_.lastCallbackTimeMs(),
+          processor_.callbackOverruns(), processor_.isNonRealtime()};
+}
+
 // Meters / tuner / auto-measure
 juce::var ProcessorBackend::getMeterLevels() { return processor_.getMeterLevels(); }
 void ProcessorBackend::setTunerEnabled(bool enabled) { processor_.setTunerEnabled(enabled); }

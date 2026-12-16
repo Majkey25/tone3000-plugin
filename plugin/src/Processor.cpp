@@ -895,6 +895,10 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
   // CPU readout: proportion of the callback budget spent in processBlock.
   loadMeasurer.reset(sampleRate, samplesPerBlock);
+  {
+    const juce::ScopedLock lock(callbackFormatLock);
+    preparedFormat = {sampleRate, samplesPerBlock};
+  }
 
   juce::Logger::writeToLog("[Processor] prepareToPlay: sampleRate=" + juce::String(sampleRate) +
                            ", samplesPerBlock=" + juce::String(samplesPerBlock));
@@ -1067,6 +1071,10 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 // RELEASE RESOURCES
 // #################
 void TONE3000Processor::releaseResources() {
+  {
+    const juce::ScopedLock lock(callbackFormatLock);
+    preparedFormat = {};
+  }
   juce::Logger::writeToLog("[Processor] releaseResources() called");
 
   // The worker pool only lives while the host is running audio callbacks

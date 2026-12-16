@@ -11,6 +11,7 @@
 
 #include "AccountSection.h"
 #include "MidiMapSection.h"
+#include "PerformanceSection.h"
 #include "core/DelayedCall.h"
 #include "services/ParamBinding.h"
 #include "services/Services.h"
@@ -88,6 +89,7 @@ private:
   std::unique_ptr<juce::FileChooser> presetChooser_;
   bool presetTransferBusy_{false};
 
+  PerformanceSection performance_;
   FieldRow diagnostics_;
   FormButton copyLogs_, revealLogs_;
   FormBox copyLogsBox_, revealLogsBox_;

@@ -81,6 +81,15 @@ public:
   // sessions and the standalone's saved session alike.
   MidiMapper midiMapper{parameters};
   GateLearn gateLearn;
+  // The host may re-prepare on a different thread while Settings is open.
+  // Read rate and block size as one pair, without touching the audio lock.
+  std::pair<double, int> callbackFormat() const {
+    const juce::ScopedLock lock(callbackFormatLock);
+    return preparedFormat;
+  }
+  juce::int64 lastCallbackTimeMs() const { return lastAudioCallbackMs.load(); }
+  double callbackLoad() const { return loadMeasurer.getLoadAsProportion(); }
+  int callbackOverruns() const { return loadMeasurer.getXRunCount(); }
 
   // Chain management methods
   // Load a tone into an insert slot. `targetInsertId` is the insert block the
@@ -1616,6 +1625,8 @@ private:
 
   // Audio-callback load (timed around processBlock); ships to the UI as the
   // `cpu` field of getMeterLevels for the hint-bar readout.
+  mutable juce::CriticalSection callbackFormatLock;
+  std::pair<double, int> preparedFormat{};
   juce::AudioProcessLoadMeasurer loadMeasurer;
 
   // Meter level tracking, per channel (mono sources report L == R).

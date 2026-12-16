@@ -145,6 +145,16 @@ public:
                                 bool reverse, bool pickup) = 0;
 
   // Meters / tuner / auto-measure
+  struct PerformanceSnapshot {
+    double sampleRate{};
+    int bufferSize{};
+    juce::String format;
+    double load{};
+    juce::int64 lastCallbackMs{};
+    int overruns{};
+    bool offline{};
+  };
+  virtual PerformanceSnapshot performanceSnapshot() { return {}; }
   virtual GateLearn* gateLearn() { return nullptr; }
   virtual juce::var getMeterLevels() = 0;
   virtual void setTunerEnabled(bool enabled) = 0;
