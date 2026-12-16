@@ -34,6 +34,7 @@
 #include <gtest/gtest.h>
 #include <juce_events/juce_events.h>
 
+#include <limits>
 #include <thread>
 
 namespace {
@@ -275,6 +276,81 @@ TEST(HostProgramTest, PresetChangesRaiseProgramChangedForHosts) {
   EXPECT_EQ(recorder.programChanges, 4);
 
   proc.removeListener(&recorder);
+}
+
+juce::MemoryBlock frameSession(const juce::ValueTree& state) {
+  juce::MemoryOutputStream out;
+  out.write("T3KB", 4);
+  state.writeToStream(out);
+  return out.getMemoryBlock();
+}
+
+TEST(HostProgramTest, RejectedStatePreservesTheCurrentRigAndUndoHistory) {
+  TempPresetDir tmp;
+  TONE3000Processor proc;
+  proc.setPresetStoreForTesting(tmp.dir);
+  setToneBass(proc, 2.0f);
+  juce::MemoryBlock saved;
+  proc.getStateInformation(saved);
+  ASSERT_GT(saved.getSize(), 4u);
+  auto tree = juce::ValueTree::readFromData(static_cast<const char*>(saved.getData()) + 4,
+                                             saved.getSize() - 4);
+  const auto snapshot = tree.getChildWithName("ChainSnapshot");
+  ASSERT_TRUE(snapshot.isValid());
+
+  savePresetWithBass(proc, "Current", 8.0f);
+  proc.setStereoMode(true);
+  proc.setInputMode(TONE3000Processor::InputMode::Right);
+  proc.midiMapper.setChannelFilter(7);
+  juce::MemoryBlock before;
+  proc.getStateInformation(before);
+  const auto reject = [&](const char* reason, const juce::MemoryBlock& bytes) {
+    SCOPED_TRACE(reason);
+    EXPECT_FALSE(proc.trySetStateInformation(bytes.getData(), bytes.getSize()));
+    juce::MemoryBlock after;
+    proc.getStateInformation(after);
+    EXPECT_EQ(before, after);
+  };
+
+  reject("empty", {});
+  reject("garbage", juce::MemoryBlock("junk!", 5));
+  reject("magic only", juce::MemoryBlock(saved.getData(), 4));
+  // JUCE still returns a well-formed looking tree without the last byte.
+  reject("missing final child count", juce::MemoryBlock(saved.getData(), saved.getSize() - 1));
+  juce::ValueTree preset("T3KPreset");
+  preset.appendChild(snapshot.createCopy(), nullptr);
+  reject("legacy preset, same magic", frameSession(preset));
+  // A writer may choose an older compatible schema for a simple rig.
+  // ProcessorTest separately checks the first unsupported version.
+  tree.setProperty("schemaVersion", std::numeric_limits<int>::max(), nullptr);
+  reject("future schema", frameSession(tree));
+  tree.setProperty("schemaVersion", "1.0", nullptr);
+  reject("malformed schema", frameSession(tree));
+  tree.removeProperty("schemaVersion", nullptr);
+  tree.removeChild(snapshot, nullptr);
+  reject("missing snapshot", frameSession(tree));
+  EXPECT_TRUE(proc.undoChain());
+  EXPECT_FALSE(proc.isStereoMode());
+}
+
+TEST(HostProgramTest, CheckedRestoreAcceptsCurrentAndLegacySessions) {
+  TONE3000Processor proc;
+  setToneBass(proc, 2.0f);
+  juce::MemoryBlock saved;
+  proc.getStateInformation(saved);
+  setToneBass(proc, 8.0f);
+  ASSERT_TRUE(proc.trySetStateInformation(saved.getData(), saved.getSize()));
+  EXPECT_NEAR(toneBass(proc), 2.0f, 0.01f);
+
+  auto tree = juce::ValueTree::readFromData(static_cast<const char*>(saved.getData()) + 4,
+                                             saved.getSize() - 4);
+  tree.removeProperty("schemaVersion", nullptr);
+  tree.removeChild(tree.getChildWithName("MidiMappings"), nullptr);
+  auto legacy = frameSession(tree);
+  legacy.append("\0\0", 2);  // A host can pad its state chunk.
+  setToneBass(proc, 4.0f);
+  ASSERT_TRUE(proc.trySetStateInformation(legacy.getData(), legacy.getSize()));
+  EXPECT_NEAR(toneBass(proc), 2.0f, 0.01f);
 }
 
 TEST(HostProgramTest, StateRestoreTellsEveryHostButAnAudioUnitOne) {
