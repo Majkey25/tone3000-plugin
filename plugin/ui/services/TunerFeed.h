@@ -3,13 +3,15 @@
 // it only runs while the tuner screen is up); destroying it switches it off.
 // Polls on the UiClock tick, smooths the cents lightly so the display
 // doesn't jitter, and holds the last note on screen briefly after the
-// signal decays.
+// signal decays. Notes are read against a reference A4 (pitch::kReference*),
+// concert pitch unless the owner sets another.
 #pragma once
 
 #include <functional>
 
 #include "UiClock.h"
 #include "backend/Backend.h"
+#include "core/Pitch.h"
 
 namespace t3k::ui {
 
@@ -32,10 +34,14 @@ public:
     }
   };
 
-  TunerFeed(Backend& backend, UiClock& clock);
+  TunerFeed(Backend& backend, UiClock& clock, int referenceHz = pitch::kReferenceDefaultHz);
   ~TunerFeed() override;
 
   const State& state() const { return state_; }
+  int referenceHz() const { return referenceHz_; }
+  // Clamped to the range. The note on screen is re-read against the new
+  // reference at once: its cents jump, since the pitch itself did not move.
+  void setReferenceHz(int hz);
   std::function<void()> onChange;
 
 private:
@@ -43,6 +49,7 @@ private:
 
   Backend& backend_;
   UiClock& clock_;
+  int referenceHz_;
   State state_;
   juce::int64 holdUntilMs_ = 0;
 };

@@ -4,6 +4,11 @@
 // underneath, and a blue triangle above / below saying which way to tune.
 // Idle keeps the grey tracks and hides the readout, so nothing shifts when
 // a pitch locks. Replaces the whole meters + chain band.
+//
+// The reference A4 (docs/tuner-reference.md) is 440 Hz and out of sight
+// unless the machine has Advanced Tools on, which adds "A4 = 440 Hz" with a
+// lower / raise pair at the top left. A reference someone moved stays on
+// screen in yellow with its reset, whatever that setting says now.
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -17,8 +22,12 @@
 
 namespace t3k::ui {
 
-class TunerView : public juce::Component {
+class TunerView : public juce::Component, private UiPrefs::Listener {
 public:
+  // Whole hertz as plain digits; absent, or anything pitch::parseReferenceHz
+  // refuses, is 440. Per machine, like the mute next to it.
+  static constexpr const char* kReferencePref = "t3k.tunerReferenceHz";
+
   // Bar panel from the idle-state SVG (50×181, inner edge running 30→151),
   // six per side at a 16 gap; 32 to the 120-wide centre column.
   static constexpr int kBarW = 50, kBarH = 181, kBarGap = 16;
@@ -29,6 +38,10 @@ public:
   static constexpr int kCloseTop = 16, kCloseRight = 20, kCloseBox = 28, kCloseGlyph = 20;
   // Mute toggle sits just left of the ✕, same box.
   static constexpr int kMuteGap = 8;
+  // The reference row mirrors that pair at the top left: lower, the label,
+  // raise, reset, same boxes and gap.
+  static constexpr int kReferenceLeft = 20, kReferenceLabelW = 92;
+  static constexpr float kReferencePx = 13;
 
   explicit TunerView(Services& services);
   ~TunerView() override;
@@ -42,13 +55,26 @@ public:
   void focusGained(FocusChangeType) override;
   std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
   juce::String accessibleReading() const;
+  int referenceHz() const { return feed_.referenceHz(); }
 
 private:
   class Triangle;
   enum class Side { left, right };
 
+  void prefChanged(const juce::String& key) override;
   void feedChanged();
   void setMuted(bool muted);
+  // Whether this machine offers the lower / raise pair and their keys.
+  bool referenceAdjustable() const;
+  bool referenceMoved() const { return referenceHz() != pitch::kReferenceDefaultHz; }
+  // The player's change: applied, saved and spoken.
+  void commitReference(int hz);
+  void stepReference(int delta);
+  // A reference from anywhere (the player, the stored value, another
+  // editor's write): retune the feed, then show what applies.
+  void applyReference(int hz);
+  void layoutReference();
+  void paintReference(juce::Graphics& g) const;
   juce::Rectangle<int> readoutArea() const;
   void paintBars(juce::Graphics& g, Side side, juce::Rectangle<int> row, int litCount) const;
   void paintReadout(juce::Graphics& g, juce::Rectangle<int> box) const;
@@ -61,6 +87,8 @@ private:
   // mute when the tuner closes; the choice is saved and applied on each open.
   IconButton mute_{Icon::Volume2, kCloseBox, kCloseGlyph};
   bool muted_ = false;
+  IconButton lower_, raise_{Icon::Plus, kCloseBox, kCloseGlyph}, reset_{Icon::RotateCcw, kCloseBox, kCloseGlyph};
+  juce::Rectangle<int> referenceBox_;  // the label; empty while hidden
   std::unique_ptr<Triangle> up_, down_;
   juce::Rectangle<int> leftRow_, rightRow_, noteBox_;
   // What is on screen, so a feed change dirties only what it moved.
