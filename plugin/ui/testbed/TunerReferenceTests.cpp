@@ -279,7 +279,7 @@ struct TunerReferenceViewTests : juce::UnitTest {
       lowerButton->onClick();
       expectEquals(tuner->referenceHz(), 440);
       expectEquals(rig.stored(), juce::String("(none)"));
-      expect(!TunerRig::press(*tuner, KP(KP::upKey, juce::ModifierKeys::commandModifier, 0)), "a modified arrow is not ours");
+      expect(!tuner->keyPressed(KP(KP::upKey, juce::ModifierKeys::commandModifier, 0)), "a modified arrow is not ours");
       expectEquals(tuner->referenceHz(), 440);
 
       beginTest("the reading follows the reference with the pitch held");
