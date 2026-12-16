@@ -17,7 +17,7 @@ jobs:
       matrix:
         platform: [ubuntu-24.04, macos-26, windows-2025, ios]
         target:
-          - { name: stable-ui, sha: 'ff92a900168d412817fc1bc307958bed8a094b82' }
+          - { name: time-effects, sha: 'a644b3a75653ba60ab0d92238909dd49780fa950' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
