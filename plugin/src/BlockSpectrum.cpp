@@ -254,7 +254,11 @@ juce::var BlockSpectrum::Analyzer::getSpectrum() {
   {
     std::lock_guard<std::mutex> lock(analysisMutex);
     const auto now = static_cast<juce::int64>(juce::Time::getMillisecondCounter());
-    if (now - lastAnalysisMs >= kAnalysisIntervalMs) {
+    // A cached frame only describes the same opening, rate and layout.
+    const bool reset = enableSeq.load(std::memory_order_acquire) !=
+                           enableSeqSeen.load(std::memory_order_acquire) ||
+                       layoutSeq.load(std::memory_order_acquire) != smoothedLayoutSeq;
+    if (reset || !hasAnalyzed || now - lastAnalysisMs >= kAnalysisIntervalMs) {
       lastAnalysisMs = now;
       analyzeLocked();
     }
