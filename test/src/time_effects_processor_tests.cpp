@@ -14,48 +14,59 @@ float value(TONE3000Processor& proc, const char* id) {
   return proc.parameters.getRawParameterValue(id)->load();
 }
 
-TEST(TimeEffectsProcessorTest, WetImpulseUsesHostTimeWithoutMovingDryLatency) {
+TEST(TimeEffectsProcessorTest, DelayShiftsTheDryPulseByExactlyTheRequestedHostSamples) {
   for (const int rate : {44100, 48000, 96000}) {
     for (const int channels : {1, 2}) {
       SCOPED_TRACE(rate);
       SCOPED_TRACE(channels);
-      TONE3000Processor proc;
-      constexpr int block = 127;
-      proc.setPlayConfigDetails(channels, channels, rate, block);
-      proc.prepareToPlay(rate, block);
-      const auto latency = proc.getLatencySamples();
-      EXPECT_EQ(value(proc, "flangerEnabled"), 0);
-      EXPECT_EQ(value(proc, "delayEnabled"), 0);
-      EXPECT_DOUBLE_EQ(proc.getTailLengthSeconds(), 2.0);
-      set(proc, "gateEnabled", 0);
-      set(proc, "delayTime", 100.0f);
-      set(proc, "delayFeedback", 0.0f);
-      set(proc, "delayMix", 1.0f);
-      set(proc, "delayEnabled", 1.0f);
-      EXPECT_NEAR(proc.getTailLengthSeconds(), 2.1, 1.0e-5);
-
-      juce::AudioBuffer<float> buffer(channels, block);
-      juce::MidiBuffer midi;
-      int peakAt = -1;
-      float peak = 0;
-      // Prime the resampler and all gain ramps before injecting the impulse.
-      for (int offset = -32 * block; offset < rate / 5; offset += block) {
-        buffer.clear();
-        if (offset == 0)
-          for (int ch = 0; ch < channels; ++ch) buffer.setSample(ch, 0, 0.5f);
-        proc.processBlock(buffer, midi);
-        for (int i = 0; i < block; ++i) {
-          const auto sample = std::abs(buffer.getSample(0, i));
-          if (sample > peak) {
-            peak = sample;
-            peakAt = offset + i;
-          }
+      const auto render = [&](bool wet) {
+        TONE3000Processor proc;
+        constexpr int block = 127;
+        proc.setPlayConfigDetails(channels, channels, rate, block);
+        proc.prepareToPlay(rate, block);
+        const auto latency = proc.getLatencySamples();
+        EXPECT_EQ(value(proc, "flangerEnabled"), 0);
+        EXPECT_EQ(value(proc, "delayEnabled"), 0);
+        EXPECT_DOUBLE_EQ(proc.getTailLengthSeconds(), 2.0);
+        set(proc, "gateEnabled", 0);
+        if (wet) {
+          set(proc, "delayTime", 100.0f);
+          set(proc, "delayFeedback", 0.0f);
+          set(proc, "delayMix", 1.0f);
+          set(proc, "delayEnabled", 1.0f);
+          EXPECT_NEAR(proc.getTailLengthSeconds(), 2.1, 1.0e-5);
         }
-      }
-      EXPECT_GT(peak, 0.1f);
-      // The base-rate resampler's impulse peak can round either way.
-      EXPECT_NEAR(peakAt, rate / 10 + latency, 1);
-      EXPECT_EQ(proc.getLatencySamples(), latency);
+
+        juce::AudioBuffer<float> buffer(channels, block);
+        juce::MidiBuffer midi;
+        std::vector<float> output;
+        for (int offset = -32 * block; offset < rate / 5; offset += block) {
+          buffer.clear();
+          // A single host sample can fall between decimation phases at 96 kHz.
+          // A raised cosine spans both phases with its peak at sample 16.
+          if (offset == 0) {
+            for (int i = 0; i <= 32; ++i) {
+              const auto pulse = 0.25f * (1 - std::cos(i * juce::MathConstants<float>::pi / 16));
+              for (int ch = 0; ch < channels; ++ch) buffer.setSample(ch, i, pulse);
+            }
+          }
+          proc.processBlock(buffer, midi);
+          if (offset >= 0)
+            output.insert(output.end(), buffer.getReadPointer(0), buffer.getReadPointer(0) + block);
+        }
+        EXPECT_EQ(proc.getLatencySamples(), latency);
+        return output;
+      };
+
+      const auto dry = render(false);
+      const auto wet = render(true);
+      ASSERT_EQ(wet.size(), dry.size());
+      ASSERT_GT(*std::max_element(dry.begin(), dry.end()), 0.1f);
+      const size_t lag = static_cast<size_t>(rate / 10);
+      float worstError = 0;
+      for (size_t i = 0; i < wet.size(); ++i)
+        worstError = std::max(worstError, std::abs(wet[i] - (i < lag ? 0.0f : dry[i - lag])));
+      EXPECT_LT(worstError, 1.0e-6f);
     }
   }
 }
