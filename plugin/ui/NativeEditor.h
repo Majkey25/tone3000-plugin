@@ -19,6 +19,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "DarkLookAndFeel.h"
+#include "StandaloneRecovery.h"
 #include "backend/ProcessorBackend.h"
 #include "core/Design.h"
 #include "core/Fonts.h"
@@ -133,6 +134,7 @@ private:
   // Owned here rather than in Services: the session persists its tokens in
   // the prefs, and Services needs the session.
   UiPrefs prefs_;
+  std::unique_ptr<StandaloneRecovery> recovery_;
   HttpClient http_;
   Tone3000Session session_;
   Services services_;

@@ -13,6 +13,7 @@
 #include "MidiMapSection.h"
 #include "OutputMonitorSection.h"
 #include "PerformanceSection.h"
+#include "RecoverySection.h"
 #include "core/DelayedCall.h"
 #include "services/ParamBinding.h"
 #include "services/Services.h"
@@ -80,6 +81,7 @@ private:
   ToggleRow multiCore_;
 
   OutputMonitorSection monitor_;
+  RecoverySection recovery_;
   FieldRow midi_;
   MidiMapSection midiSection_;
 

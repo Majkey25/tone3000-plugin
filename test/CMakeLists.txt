@@ -38,6 +38,7 @@ target_sources(DspTests PRIVATE
     src/gate_tests.cpp
     src/model_download_tests.cpp
     src/output_monitor_tests.cpp
+    src/standalone_recovery_tests.cpp
     src/host_program_tests.cpp
     src/ir_block_size_tests.cpp
     src/ir_classification_tests.cpp
@@ -81,6 +82,8 @@ target_sources(DspTests PRIVATE
     ../plugin/src/PresetBackup.cpp
     ../plugin/src/PresetManager.cpp
     ../plugin/src/OutputMonitor.cpp
+    ../plugin/src/StandaloneRecovery.cpp
+    ../plugin/ui/services/UiPrefs.cpp
     ../plugin/src/Processor.cpp
     ../plugin/src/ProcessorChain.cpp
     ../plugin/src/ProcessorHistory.cpp

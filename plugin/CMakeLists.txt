@@ -424,6 +424,7 @@ if (NOT HEADLESS)
             ui/backend/ProcessorBackend.cpp
             ui/NativeEditor.h
             ui/NativeEditor.cpp
+            src/StandaloneRecovery.cpp
     )
     if (T3K_BUILD_UI_TESTBED AND NOT T3K_IOS)
         add_subdirectory(ui/testbed)

@@ -94,6 +94,10 @@ NativeEditor::NativeEditor(TONE3000Processor& owner)
       session_(backend_, prefs_, http_, sessionConfig(owner.wrapperType)),
       services_(backend_, session_, *this, prefs_),
       root_(services_) {
+  if (!design::kIos && owner.wrapperType == Wrapper::wrapperType_Standalone) {
+    recovery_ = std::make_unique<StandaloneRecovery>(owner, prefs_);
+    services_.recovery = recovery_.get();
+  }
   // Dark-theme every JUCE-drawn surface outside the root (standalone audio
   // settings dialog etc.). SharedResourcePointer keeps one instance across
   // plugin instances in the same process.

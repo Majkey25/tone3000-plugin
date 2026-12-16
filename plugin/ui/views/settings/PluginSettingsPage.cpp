@@ -133,6 +133,7 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
                  "Spreads the work across CPU cores for more headroom: stereo chains process in parallel, and "
                  "oversampled NAM models split across cores. Doesn't change the sound."),
       monitor_(services),
+      recovery_(services),
       midi_("MIDI Mapping",
             "Control the plugin from pedals and knobs. Mappings are saved with the plugin and work in your DAW too."),
       midiSection_(services),
@@ -211,6 +212,8 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   add(processing_, multiCore_);
 
   monitor_.addTo(*this);
+  recovery_.addTo(*this);
+
   // MIDI Mapping.
   midi_.setInlineLabel();
   midi_.content().add(midiSection_);

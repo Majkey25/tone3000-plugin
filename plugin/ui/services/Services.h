@@ -42,6 +42,8 @@ public:
   virtual void setExtraContentHeight(int total, int persistent) = 0;
 };
 
+class RigRecovery;
+
 class Services {
 public:
   // `prefs` outlives the services (the session persists its tokens there,
@@ -70,6 +72,7 @@ public:
         updates(t, prefs, b.pluginVersion(), updateNotice) {}
 
   Backend& backend;
+  RigRecovery* recovery = nullptr;
   ToneSession& session;
   Shell& shell;
   UiPrefs& prefs;
