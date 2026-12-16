@@ -1,0 +1,9 @@
+== 64 frames, deadline 666.7 us, 1 blocks, 1 misses (100.00%)
+   block us  p50 900.0  p99 900.0  p99.9 900.0  max 900.0
+   stage (us per block)      blocks     mean    p99.9      max
+   NamModel                       1    300.0    300.0    300.0
+
+== 64 frames, deadline 1333.3 us, 2 blocks, 0 misses (0.00%)
+   block us  p50 1000.0  p99 1333.3  p99.9 1333.3  max 1333.3
+   stage (us per block)      blocks     mean    p99.9      max
+   Chain#0                        2    400.0    500.0    500.0
