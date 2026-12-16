@@ -17,7 +17,7 @@ jobs:
       matrix:
         platform: [ubuntu-24.04, macos-26, windows-2025, ios]
         target:
-          - { name: chain-effects, sha: '1fadb275e02bdcf84e9577aa928eafbc8ccbca53' }
+          - { name: t3k-fx-library, sha: '49394bdd9dbe57f7cd392906db27e50f27d88d75' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
