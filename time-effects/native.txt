@@ -1,0 +1,342 @@
+PASS isolated app data
+PASS Display setting
+PASS preference after posted click
+PASS capture picker
+PASS editor loaded Delay
+PASS capture basic
+PASS Delay reachable fxTime
+PASS Delay keyboard fxTime
+PASS Delay reachable fxFeedback
+PASS Delay keyboard fxFeedback
+PASS Delay reachable fxSync
+PASS Delay option fxSync
+PASS capture advanced
+PASS Delay reachable fxHost
+PASS Delay option fxHost
+PASS Delay reachable fxTempo
+PASS Delay keyboard fxTempo
+PASS Delay reachable fxLowCut
+PASS Delay keyboard fxLowCut
+PASS Delay reachable fxHighCut
+PASS Delay keyboard fxHighCut
+PASS Delay reachable fxPingPong
+PASS Delay keyboard fxPingPong
+PASS Delay reachable fxDuck
+PASS Delay keyboard fxDuck
+PASS Delay set
+PASS Delay set fxTime 2000.0
+PASS Delay set fxFeedback 0.8999999761581421
+PASS Delay set fxSync 7.0
+PASS Delay set fxHost 0.0
+PASS Delay set fxTempo 240.0
+PASS Delay set fxLowCut 2000.0
+PASS Delay set fxHighCut 500.0
+PASS Delay set fxPingPong 1.0
+PASS Delay set fxDuck 1.0
+PASS Delay restored
+PASS Delay restored fxTime 2000.0
+PASS Delay restored fxFeedback 0.8999999761581421
+PASS Delay restored fxSync 7.0
+PASS Delay restored fxHost 0.0
+PASS Delay restored fxTempo 240.0
+PASS Delay restored fxLowCut 2000.0
+PASS Delay restored fxHighCut 500.0
+PASS Delay restored fxPingPong 1.0
+PASS Delay restored fxDuck 1.0
+PASS second editor sees delay tile
+PASS capture reopen
+PASS editor loaded Tape Echo
+PASS Tape Echo reachable fxTime
+PASS Tape Echo keyboard fxTime
+PASS Tape Echo reachable fxFeedback
+PASS Tape Echo keyboard fxFeedback
+PASS Tape Echo reachable fxSync
+PASS Tape Echo option fxSync
+PASS Tape Echo reachable fxHost
+PASS Tape Echo option fxHost
+PASS Tape Echo reachable fxTempo
+PASS Tape Echo keyboard fxTempo
+PASS Tape Echo reachable fxLowCut
+PASS Tape Echo keyboard fxLowCut
+PASS Tape Echo reachable fxHighCut
+PASS Tape Echo keyboard fxHighCut
+PASS Tape Echo reachable fxDrive
+PASS Tape Echo keyboard fxDrive
+PASS Tape Echo reachable fxFlutter
+PASS Tape Echo keyboard fxFlutter
+PASS Tape Echo set
+PASS Tape Echo set fxTime 2000.0
+PASS Tape Echo set fxFeedback 0.8999999761581421
+PASS Tape Echo set fxSync 7.0
+PASS Tape Echo set fxHost 0.0
+PASS Tape Echo set fxTempo 240.0
+PASS Tape Echo set fxLowCut 2000.0
+PASS Tape Echo set fxHighCut 20000.0
+PASS Tape Echo set fxDrive 1.0
+PASS Tape Echo set fxFlutter 1.0
+PASS Tape Echo restored
+PASS Tape Echo restored fxTime 2000.0
+PASS Tape Echo restored fxFeedback 0.8999999761581421
+PASS Tape Echo restored fxSync 7.0
+PASS Tape Echo restored fxHost 0.0
+PASS Tape Echo restored fxTempo 240.0
+PASS Tape Echo restored fxLowCut 2000.0
+PASS Tape Echo restored fxHighCut 20000.0
+PASS Tape Echo restored fxDrive 1.0
+PASS Tape Echo restored fxFlutter 1.0
+PASS editor loaded Reverb
+PASS Reverb reachable fxDecay
+PASS Reverb keyboard fxDecay
+PASS Reverb reachable fxSize
+PASS Reverb keyboard fxSize
+PASS Reverb reachable fxDamping
+PASS Reverb keyboard fxDamping
+PASS Reverb reachable fxPredelay
+PASS Reverb keyboard fxPredelay
+PASS Reverb reachable fxWidth
+PASS Reverb keyboard fxWidth
+PASS Reverb reachable fxLowCut
+PASS Reverb keyboard fxLowCut
+PASS Reverb set
+PASS Reverb set fxDecay 12.0
+PASS Reverb set fxSize 1.0
+PASS Reverb set fxDamping 18000.0
+PASS Reverb set fxPredelay 200.0
+PASS Reverb set fxWidth 0.0
+PASS Reverb set fxLowCut 1500.0
+PASS Reverb restored
+PASS Reverb restored fxDecay 12.0
+PASS Reverb restored fxSize 1.0
+PASS Reverb restored fxDamping 18000.0
+PASS Reverb restored fxPredelay 200.0
+PASS Reverb restored fxWidth 0.0
+PASS Reverb restored fxLowCut 1500.0
+PASS editor loaded Chorus
+PASS offline connection prompt
+PASS Chorus reachable fxRate
+PASS Chorus keyboard fxRate
+PASS Chorus reachable fxDepth
+PASS Chorus keyboard fxDepth
+PASS Chorus reachable fxFeedback
+PASS Chorus keyboard fxFeedback
+PASS Chorus reachable fxCentre
+PASS Chorus keyboard fxCentre
+PASS Chorus reachable fxStereo
+PASS Chorus keyboard fxStereo
+PASS Chorus reachable fxLowCut
+PASS Chorus keyboard fxLowCut
+PASS Chorus reachable fxHighCut
+PASS Chorus keyboard fxHighCut
+PASS Chorus set
+PASS Chorus set fxRate 5.0
+PASS Chorus set fxDepth 1.0
+PASS Chorus set fxFeedback 0.8999999761581421
+PASS Chorus set fxCentre 30.0
+PASS Chorus set fxStereo 180.0
+PASS Chorus set fxLowCut 2000.0
+PASS Chorus set fxHighCut 500.0
+PASS Chorus restored
+PASS Chorus restored fxRate 5.0
+PASS Chorus restored fxDepth 1.0
+PASS Chorus restored fxFeedback 0.8999999761581421
+PASS Chorus restored fxCentre 30.0
+PASS Chorus restored fxStereo 180.0
+PASS Chorus restored fxLowCut 2000.0
+PASS Chorus restored fxHighCut 500.0
+PASS editor loaded Flanger
+PASS Flanger reachable fxRate
+PASS Flanger keyboard fxRate
+PASS Flanger reachable fxDepth
+PASS Flanger keyboard fxDepth
+PASS Flanger reachable fxFeedback
+PASS Flanger keyboard fxFeedback
+PASS Flanger reachable fxCentre
+PASS Flanger keyboard fxCentre
+PASS Flanger reachable fxStereo
+PASS Flanger keyboard fxStereo
+PASS Flanger reachable fxLowCut
+PASS Flanger keyboard fxLowCut
+PASS Flanger reachable fxHighCut
+PASS Flanger keyboard fxHighCut
+PASS Flanger set
+PASS Flanger set fxRate 5.0
+PASS Flanger set fxDepth 1.0
+PASS Flanger set fxFeedback 0.8999999761581421
+PASS Flanger set fxCentre 10.0
+PASS Flanger set fxStereo 180.0
+PASS Flanger set fxLowCut 2000.0
+PASS Flanger set fxHighCut 500.0
+PASS Flanger restored
+PASS Flanger restored fxRate 5.0
+PASS Flanger restored fxDepth 1.0
+PASS Flanger restored fxFeedback 0.8999999761581421
+PASS Flanger restored fxCentre 10.0
+PASS Flanger restored fxStereo 180.0
+PASS Flanger restored fxLowCut 2000.0
+PASS Flanger restored fxHighCut 500.0
+PASS editor loaded Phaser
+PASS Phaser reachable fxRate
+PASS Phaser keyboard fxRate
+PASS Phaser reachable fxDepth
+PASS Phaser keyboard fxDepth
+PASS Phaser reachable fxFeedback
+PASS Phaser keyboard fxFeedback
+PASS Phaser reachable fxCentre
+PASS Phaser keyboard fxCentre
+PASS Phaser reachable fxStereo
+PASS Phaser keyboard fxStereo
+PASS Phaser reachable fxStages
+PASS Phaser keyboard fxStages
+PASS Phaser set
+PASS Phaser set fxRate 10.0
+PASS Phaser set fxDepth 1.0
+PASS Phaser set fxFeedback 0.8999999761581421
+PASS Phaser set fxCentre 4000.0
+PASS Phaser set fxStereo 180.0
+PASS Phaser set fxStages 8.0
+PASS Phaser restored
+PASS Phaser restored fxRate 10.0
+PASS Phaser restored fxDepth 1.0
+PASS Phaser restored fxFeedback 0.8999999761581421
+PASS Phaser restored fxCentre 4000.0
+PASS Phaser restored fxStereo 180.0
+PASS Phaser restored fxStages 8.0
+PASS editor loaded Tremolo
+PASS Tremolo reachable fxRate
+PASS Tremolo keyboard fxRate
+PASS Tremolo reachable fxDepth
+PASS Tremolo keyboard fxDepth
+PASS Tremolo reachable fxShape
+PASS Tremolo keyboard fxShape
+PASS Tremolo reachable fxStereo
+PASS Tremolo keyboard fxStereo
+PASS Tremolo set
+PASS Tremolo set fxRate 15.0
+PASS Tremolo set fxDepth 1.0
+PASS Tremolo set fxShape 1.0
+PASS Tremolo set fxStereo 180.0
+PASS Tremolo restored
+PASS Tremolo restored fxRate 15.0
+PASS Tremolo restored fxDepth 1.0
+PASS Tremolo restored fxShape 1.0
+PASS Tremolo restored fxStereo 180.0
+PASS editor loaded Rotary
+PASS Rotary reachable fxRate
+PASS Rotary keyboard fxRate
+PASS Rotary reachable fxDepth
+PASS Rotary keyboard fxDepth
+PASS Rotary reachable fxBalance
+PASS Rotary keyboard fxBalance
+PASS Rotary reachable fxCrossover
+PASS Rotary keyboard fxCrossover
+PASS Rotary reachable fxStereo
+PASS Rotary keyboard fxStereo
+PASS Rotary reachable fxRamp
+PASS Rotary keyboard fxRamp
+PASS Rotary set
+PASS Rotary set fxRate 9.0
+PASS Rotary set fxDepth 1.0
+PASS Rotary set fxBalance 1.0
+PASS Rotary set fxCrossover 1500.0
+PASS Rotary set fxStereo 180.0
+PASS Rotary set fxRamp 5.0
+PASS Rotary restored
+PASS Rotary restored fxRate 9.0
+PASS Rotary restored fxDepth 1.0
+PASS Rotary restored fxBalance 1.0
+PASS Rotary restored fxCrossover 1500.0
+PASS Rotary restored fxStereo 180.0
+PASS Rotary restored fxRamp 5.0
+PASS editor loaded Octaver
+PASS Octaver reachable fxOctave
+PASS Octaver keyboard fxOctave
+PASS Octaver reachable fxUpper
+PASS Octaver keyboard fxUpper
+PASS Octaver reachable fxFine
+PASS Octaver keyboard fxFine
+PASS Octaver reachable fxWindow
+PASS Octaver keyboard fxWindow
+PASS Octaver set
+PASS Octaver set fxOctave 2.0
+PASS Octaver set fxUpper 1.0
+PASS Octaver set fxFine 100.0
+PASS Octaver set fxWindow 100.0
+PASS Octaver restored
+PASS Octaver restored fxOctave 2.0
+PASS Octaver restored fxUpper 1.0
+PASS Octaver restored fxFine 100.0
+PASS Octaver restored fxWindow 100.0
+PASS editor loaded Harmonizer
+PASS Harmonizer reachable fxSemitones
+PASS Harmonizer keyboard fxSemitones
+PASS Harmonizer reachable fxSecond
+PASS Harmonizer keyboard fxSecond
+PASS Harmonizer reachable fxBlend
+PASS Harmonizer keyboard fxBlend
+PASS Harmonizer reachable fxFine
+PASS Harmonizer keyboard fxFine
+PASS Harmonizer reachable fxWindow
+PASS Harmonizer keyboard fxWindow
+PASS Harmonizer set
+PASS Harmonizer set fxSemitones 24.0
+PASS Harmonizer set fxSecond 24.0
+PASS Harmonizer set fxBlend 1.0
+PASS Harmonizer set fxFine 100.0
+PASS Harmonizer set fxWindow 100.0
+PASS Harmonizer restored
+PASS Harmonizer restored fxSemitones 24.0
+PASS Harmonizer restored fxSecond 24.0
+PASS Harmonizer restored fxBlend 1.0
+PASS Harmonizer restored fxFine 100.0
+PASS Harmonizer restored fxWindow 100.0
+PASS editor loaded Pitch Pedal
+PASS Pitch Pedal reachable fxPedal
+PASS Pitch Pedal keyboard fxPedal
+PASS Pitch Pedal reachable fxFrom
+PASS Pitch Pedal keyboard fxFrom
+PASS Pitch Pedal reachable fxTo
+PASS Pitch Pedal keyboard fxTo
+PASS Pitch Pedal reachable fxGlide
+PASS Pitch Pedal keyboard fxGlide
+PASS Pitch Pedal reachable fxWindow
+PASS Pitch Pedal keyboard fxWindow
+PASS Pitch Pedal set
+PASS Pitch Pedal set fxPedal 1.0
+PASS Pitch Pedal set fxFrom 24.0
+PASS Pitch Pedal set fxTo 24.0
+PASS Pitch Pedal set fxGlide 200.0
+PASS Pitch Pedal set fxWindow 100.0
+PASS Pitch Pedal restored
+PASS Pitch Pedal restored fxPedal 1.0
+PASS Pitch Pedal restored fxFrom 24.0
+PASS Pitch Pedal restored fxTo 24.0
+PASS Pitch Pedal restored fxGlide 200.0
+PASS Pitch Pedal restored fxWindow 100.0
+PASS editor loaded Envelope Filter
+PASS Envelope Filter reachable fxSensitivity
+PASS Envelope Filter keyboard fxSensitivity
+PASS Envelope Filter reachable fxCutoff
+PASS Envelope Filter keyboard fxCutoff
+PASS Envelope Filter reachable fxRange
+PASS Envelope Filter keyboard fxRange
+PASS Envelope Filter reachable fxResonance
+PASS Envelope Filter keyboard fxResonance
+PASS Envelope Filter reachable fxAttack
+PASS Envelope Filter keyboard fxAttack
+PASS Envelope Filter reachable fxRelease
+PASS Envelope Filter keyboard fxRelease
+PASS Envelope Filter set
+PASS Envelope Filter set fxSensitivity 24.0
+PASS Envelope Filter set fxCutoff 4000.0
+PASS Envelope Filter set fxRange 4.0
+PASS Envelope Filter set fxResonance 8.0
+PASS Envelope Filter set fxAttack 100.0
+PASS Envelope Filter set fxRelease 1200.0
+PASS Envelope Filter restored
+PASS Envelope Filter restored fxSensitivity 24.0
+PASS Envelope Filter restored fxCutoff 4000.0
+PASS Envelope Filter restored fxRange 4.0
+PASS Envelope Filter restored fxResonance 8.0
+PASS Envelope Filter restored fxAttack 100.0
+PASS Envelope Filter restored fxRelease 1200.0
+All twelve passed

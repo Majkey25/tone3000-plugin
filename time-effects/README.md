@@ -1,6 +1,8 @@
 # T3K FX
 
-[Player guide and control ranges](https://github.com/Majkey25/tone3000-plugin/blob/90145d581af415cd5cfe0ec6846b36b52f7db3f4/plugin/docs/chain-effects.md) · [CPU and memory](#oversampling-cost) · [Watch the 30-second placement test](compare.mp4) · [Hear all twelve effects](library.mp4)
+[Player guide and control ranges](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/docs/chain-effects.md) · [Editor test](#editor-and-processor-together) · [Bass rig](#bass-rig-with-four-effects) · [Source tour](#review-the-routing-and-state) · [Test results](#platform-results) · [CPU and memory](#oversampling-cost) · [Watch the 30-second placement test](compare.mp4) · [Hear all twelve effects](library.mp4)
+
+**Switch sounds while the riff plays.** [Open the offline player file](listen.html) and choose **Download raw file** on GitHub. Open the saved file in a browser with FLAC support. Press **Play**, then **A** or **B** for the two delay positions. **R** switches to the amp alone and back. You can also choose any of the twelve effects. The single HTML file includes the same 15 stereo WAV renders, compressed losslessly. No microphone, account or network connection is needed for playback.
 
 **What happens if you move a delay in front of a driven amp?** The repeats hit the amp together with the next attack. Put the delay after the amp and it echoes the already distorted note. The second and third clips below let you hear the difference using the same phrase, model and gain.
 
@@ -52,6 +54,60 @@
 
 For **Pitch Pedal**, learn a continuous CC at the block's position in MIDI Mapping. The audio sweeps CC11 on channel 1 from 0 to 127 between 0.7 and 1.7 seconds, holds it and returns from 2.6 to 3.6 seconds. The screenshot shows the heel position. Check the mapping after reordering. The **Harmonizer** uses 50% Blend. Other effect values use the defaults.
 
+## Editor and processor together
+
+These four images come from the Windows Release editor at [c1fadb5](https://github.com/Majkey25/tone3000-plugin/commit/c1fadb55f2c7fc1df5666999e1a9f112963ae511), attached to the production processor. The editor runs in an isolated window without starting the audio device. The host test below covers audio separately.
+
+| 1. Choose an effect | 2. Open the block |
+| --- | --- |
+| [![Time, Modulation and Pitch & Tracking groups](native-picker.png)](native-picker.png) | [![Delay set to 375 ms before edits](native-basic.png)](native-basic.png) |
+| **3. Change Sync to 1/2 and open Advanced** | **4. Restore the state in a new processor** |
+| [![Advanced delay page with Host, Tempo, cuts, Bounce and Duck](native-advanced.png)](native-advanced.png) | [![New editor shows the restored Delay at 1/2](native-reopen.png)](native-reopen.png) |
+
+[The Windows driver](native.cpp) switches on **Show T3K FX**, picks each effect, and tests both pages. It checks that each control accepts a hit at its centre, uses Home or End on 70 knobs and changes four dropdowns. The code reads the values back from the processor, saves host state, then verifies each block ID, type and setting in a fresh processor. [All 74 values matched](native.txt). The extreme settings are for testing storage. Keep the output muted if repeating this test.
+
+The test points the API at a closed loopback port and redirects application data to a scratch profile. The normal connection warning covered a control during the first run. The driver now presses **Dismiss** on the connection dialog when shown. Built-in effects remain available.
+
+<details>
+<summary>Reproduce the Windows editor pass</summary>
+
+Use a disposable Windows Release build with the same source revision, no API credentials and network services disabled. Redirect JUCE user and common application data and local app data to a fresh `sandbox/AppData` folder, and home, documents and temporary paths to sibling folders. The driver checks the data path before constructing a processor. Use a new empty directory for the four PNGs and capture stdout for the log.
+
+Compile `native.cpp` with the same definitions, includes and runtime library as `plugin/ui/NativeEditor.cpp`. Include the project’s [Drive.cpp](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/ui/testbed/Drive.cpp) helper definitions up to, but excluding, `void wait(int ms)`. Close the drive namespace. The driver supplies the message pump because this target disables JUCE modal loops. Link as a console executable with the standalone target’s shared code and libraries, omitting the standalone entry point. The wrapper type selects VST3 editor behaviour. The [SDK test](#verify-playback-in-a-vst3-host) loads the built module itself.
+
+</details>
+
+## Platform results
+
+The [build and test run](https://github.com/Majkey25/tone3000-plugin/actions/runs/49843009429) used [dd35a47](https://github.com/Majkey25/tone3000-plugin/commit/dd35a47eca515bea540018a725b665ac66345e6e). Only the guide and one UI test changed between that run and [c1fadb5](https://github.com/Majkey25/tone3000-plugin/compare/dd35a47eca515bea540018a725b665ac66345e6e...c1fadb55f2c7fc1df5666999e1a9f112963ae511). The checks ran on the fork.
+
+| Platform | Verified | Limits and follow-up |
+| --- | --- | --- |
+| [Windows](https://github.com/Majkey25/tone3000-plugin/actions/runs/49843009429/job/153581393296) | 464 processor tests and 318 UI groups passed. Locally, VST3 passed pluginval at strictness 10. | The complete native UI suite passed again locally on c1fadb5. The SDK test below runs the actual VST3 module without an audio device. |
+| [Linux](https://github.com/Majkey25/tone3000-plugin/actions/runs/49843009429/job/153581392458) | 464 processor tests, UI tests and VST3 pluginval passed. [Ardour 9 at c1fadb5](https://github.com/Majkey25/tone3000-plugin/actions/runs/49850997672/job/153609912858) passed default-rig playback at 48 kHz through LV2 and VST3. The VST3 setting came back at 0.725 after reopening the session. | The first attempt to install Ardour hit an Ubuntu mirror error. LV2 metadata validation remains red. The [unmodified baseline](https://github.com/Majkey25/tone3000-plugin/actions/runs/49786176626/job/153381723298) had the same 299 validation errors by count and the same 93 lv2lint diagnostics by category and count. |
+| [macOS 26 ARM](https://github.com/Majkey25/tone3000-plugin/actions/runs/49843009429/job/153581392983) | 464 processor tests passed. AU and VST3 passed pluginval. AAX built. | The picker test checked a setting before JUCE delivered its queued click. One assertion failed. I reproduced this on Windows, then fixed the test to wait for the setting to change. |
+| [iOS simulator](https://github.com/Majkey25/tone3000-plugin/actions/runs/49843009429/job/153581393091) | The standalone app and AUv3 compiled for the ARM64 simulator. | Build only. |
+
+GitHub could not assign a runner for the [macOS 26 ARM](https://github.com/Majkey25/tone3000-plugin/actions/runs/49850997672/job/153609913410) and [macOS 15 ARM](https://github.com/Majkey25/tone3000-plugin/actions/runs/49853796451/job/153619960824) UI retries. [macOS 26 Intel](https://github.com/Majkey25/tone3000-plugin/actions/runs/49854416024/job/153622160009) checks the updated UI test on c1fadb5.
+
+CLAP reported the existing warning for invalid state on Windows, macOS and Linux. A [separate Windows build with #396](../COMBINING.md#host-fixes-with-t3k-fx) passed 467 processor tests and removed that warning. These checks do not cover a physical pedal, a real instrument through an interface, an iPad, AAX or a commercial DAW.
+
+## Review the routing and state
+
+The links below point to [c1fadb5](https://github.com/Majkey25/tone3000-plugin/commit/c1fadb55f2c7fc1df5666999e1a9f112963ae511). Start with a Delay and the test amp. Then use an effect on only one branch. Finally try a Pitch Pedal in the shared tail.
+
+| Check | Source | Listen or look for |
+| --- | --- | --- |
+| Pick and move | [Picker](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/ui/views/browser/ToneBrowser.cpp#L42) · [Control ranges](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/include/ChainEffect.h) | The picker starts hidden. An effect already in a rig stays editable. Drag it across the amp and check Undo. |
+| Stereo and bypass | [Processor](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/src/Processor.cpp) · [Block tests](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/test/src/time_effects_processor_tests.cpp) | A mono guitar can bounce between two outputs. A mono amp receives both sides. Dual Mono keeps the two players separate. Listen for old repeats after bypass, mute and Auto-align. |
+| Processing | [Engine selection](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/src/TimeEffects.cpp) · [Delay and chorus](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/include/TapEffects.h) · [Reverb](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/include/ReverbEffect.h) · [Modulation](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/include/ModulationEffects.h) · [Pitch](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/include/PitchEffects.h) | Duplicate two effects, vary their controls independently and check the measured tails. Check the last echo before moving a block. Structural edits can cut a tail. |
+| MIDI | [Mapper](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/src/MidiMapper.cpp) · [Tests](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/test/src/midi_map_tests.cpp) | Sweep CC11, reorder the pedal and verify its position mapping. Undo a manual edit and check the previous MIDI value stays cleared. |
+| Save and reload | [State](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/src/ProcessorState.cpp) · [Restore tests](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/test/src/chain_snapshot_migration_tests.cpp) | Save the rig, close and reopen. Check effect type, position, parameters and the first repeat. Earlier builds show empty slots and discard the effect on resave. Use a copy. |
+
+**Smaller rollout.** To offer a shorter menu, restrict only the choices in the picker and its keyboard tests. Keep the full set of IDs and processors when existing presets must remain readable. The [first six commits](https://github.com/Majkey25/tone3000-plugin/compare/39e00606870ef0532c8020a029fde9e1d922106f...1fadb275e02bdcf84e9577aa928eafbc8ccbca53) illustrate the original Delay and Flanger design. Later commits fix stereo routing, startup and project restore. The results here cover the complete branch.
+
+[Combining with the other contributions](../COMBINING.md) includes the exact resolution tested with the CLAP and latency fixes.
+
 ## Signal and measurement
 
 ```mermaid
@@ -66,7 +122,7 @@ flowchart LR
 
 [Measured levels](levels.csv) use both channels. The plot stops at −80 dBFS. The WAVs retain the original gain, including differences in loudness. No normalisation, extra fades or added effects were applied after rendering.
 
-The Windows Release screenshots, videos, [first timing run](callback.csv) and listening clips come from [5060a99](https://github.com/Majkey25/tone3000-plugin/commit/5060a99b3914caf68f20ff610e3797cb3fd10862). The JUCE testbed rendered the screenshots with repeatable fixture data. The videos pair those stills with separate audio renders through the actual processor and the bundled test amp. Screen meters are illustrative. At [dd35a47](https://github.com/Majkey25/tone3000-plugin/commit/dd35a47eca515bea540018a725b665ac66345e6e) I re-rendered 45 gallery captures and 16 editor scenarios. The images matched the earlier files byte for byte. Both repeat renders of all 15 audio passes matched the original floating-point output exactly. No physical instrument, audio interface or commercial DAW was used.
+The testbed screenshots, videos, [first timing run](callback.csv) and listening clips come from [5060a99](https://github.com/Majkey25/tone3000-plugin/commit/5060a99b3914caf68f20ff610e3797cb3fd10862). JUCE UiTestbed rendered the gallery with repeatable fixture data. The four images in [Editor and processor together](#editor-and-processor-together) use the production backend. The videos pair those stills with separate audio renders through the actual processor and the bundled test amp. Screen meters are illustrative. At [dd35a47](https://github.com/Majkey25/tone3000-plugin/commit/dd35a47eca515bea540018a725b665ac66345e6e) I re-rendered 45 gallery captures and 16 editor scenarios. The images matched the earlier files byte for byte. Both repeat renders of all 15 audio passes matched the original floating-point output exactly. No physical instrument, audio interface or commercial DAW was used.
 
 ### Reproduce the audio
 
@@ -91,12 +147,51 @@ The [timings and memory samples](profile.csv) cover 52 separate Windows Release 
 
 All 234,000 calls returned within 1,333 μs in this unpaced run. The slowest took 783.9 μs. Every render had finite, audible output and reported zero host latency at 48 kHz. Live playing also depends on the audio driver, scheduling, other blocks and host load. Check your busiest preset on your own rig.
 
-**How to read memory.** The three byte counts are Windows private committed memory for the whole test process. I sampled it with the empty rig warmed up, after adding the effect and warming up again, and after the phrase. The last two readings matched in every process. Sampling these points cannot catch short-lived allocations. Adding one Delay changed private commit by about 0.83 MiB with oversampling off and 5.97 MiB at 8×. The [player guide](https://github.com/Majkey25/tone3000-plugin/blob/90145d581af415cd5cfe0ec6846b36b52f7db3f4/plugin/docs/chain-effects.md#cpu-and-memory) lists the buffer size alone.
+**How to read memory.** The three byte counts are Windows private committed memory for the whole test process. I sampled it with the empty rig warmed up, after adding the effect and warming up again, and after the phrase. The last two readings matched in every process. Sampling these points cannot catch short-lived allocations. Adding one Delay changed private commit by about 0.83 MiB with oversampling off and 5.97 MiB at 8×. The [player guide](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/docs/chain-effects.md#cpu-and-memory) lists the buffer size alone.
 
 **Repeat on Windows.** In the disposable checkout used above, append [profile.cpp](profile.cpp) below [render.cpp](render.cpp) and rebuild the Release tests. From this demo directory, run the [driver](profile_fx.py) with Python 3.9 or later and a fresh CSV filename. It starts a new process for each configuration.
 
 ```bat
 python profile_fx.py "C:\work\tone3000-plugin\build\test\DspTests_artefacts\Release\DspTests.exe" results.csv
+```
+
+### Bass rig with four effects
+
+The [stress test](bass.cpp) starts from the shipped **Ampeg Bass Drive** preset. It builds and saves the following rig, then opens a new processor for each pass and reloads the preset from disk.
+
+```mermaid
+flowchart LR
+  P[Pitch Pedal] --> S[Sansamp] --> A[Ampeg SVT CL] --> C[2×15 cabinet IR]
+  C --> H[Chorus] --> D[Delay] --> R[Reverb]
+  M[CC11] -.-> P
+```
+
+The six-second input includes a low B, a double stop and a rest. The first pass leaves Pitch Pedal at the heel. The second sends CC11 up to a fifth and back. The two performances must agree before the first move and differ afterwards. The chorus has a 90° stereo offset, Delay uses 40% Duck and Reverb has 1.9 s Decay.
+
+[All 36 passes](bass.csv) at [c1fadb5](https://github.com/Majkey25/tone3000-plugin/commit/c1fadb55f2c7fc1df5666999e1a9f112963ae511) passed on Windows. The 18 sweeps delivered 4,432 CC messages across 44.1, 48 and 96 kHz, mono and stereo, with 64, 256 or varying block sizes. All samples were finite. Peak magnitude stayed below 0.109 and each render retained signal in the last two seconds. Every sweep changed the first channel by at least 0.133 in peak absolute sample difference.
+
+For an instant comparison, [download the bass player](bass.html) with **Download raw file**. Open it locally and press **A** or **B** to switch in time. Listen to [Pitch Pedal at the heel](bass-heel.wav) and [the same rig with a CC11 sweep](bass-sweep.wav). Both are six-second, 24-bit stereo renders at 48 kHz with 64-frame buffers. The pedal starts moving at 0.4 s, reaches a fifth at 1.4 s and returns from 2.3 to 3.3 s. The first 0.4 s match sample for sample. The peak difference reaches 0.134. The gain is unchanged between files.
+
+I timed 120,424 unpaced calls per run. In the [first run](bass.csv) every full 64- or 256-frame block in the fixed-size passes finished within its nominal duration. In the [repeat with audio export](bass-repeat.csv), one 64-frame call in mono at 96 kHz took 842.7 μs against a 666.7 μs budget. Peak, tail RMS and maximum difference from the control agreed at the precision recorded in both CSV files. The variable sequence includes single-sample calls to test packet boundaries. Blank deadline cells mean those calls were excluded from budget checks.
+
+**96 kHz follow-up.** I alternated the stock preset and the four-effect rig for [ten rounds at each buffer size](bass-timing.csv) on the same PC. The input was mono, the pedal stayed at the heel, and oversampling was off. The table shows medians of the ten run medians and the single longest callback for each setup. Times include scheduling delays.
+
+| Buffer | Rig | Typical call | Longest call | Calls over budget |
+| --- | --- | ---: | ---: | ---: |
+| 64 frames | Factory | 46.1 μs | 674.1 μs | 1 of 90,000 |
+| 64 frames | Four effects | 53.35 μs | 804.3 μs | 2 of 90,000 |
+| 128 frames | Factory | 79.7 μs | 607.3 μs | 0 of 45,000 |
+| 128 frames | Four effects | 93.1 μs | 790.8 μs | 0 of 45,000 |
+
+Both rigs exceeded the 64-frame budget occasionally. These offline timings cannot identify the cause of an individual spike or establish whether a live driver would drop audio. At 96 kHz I would start a soundcheck with 128 frames and verify the actual device before trying 64.
+
+To repeat, use a disposable checkout. Append [bass.cpp](bass.cpp) to `test/src/time_effects_processor_tests.cpp`, rebuild DspTests in Release, then start the test from an empty directory with isolated application data. The test creates a local preset store, writes one new preset and outputs `bass.csv` plus two interleaved stereo files. To reproduce the 96 kHz follow-up, use [bass-timing.cpp](bass-timing.cpp) instead of `bass.cpp`, start in a fresh directory, and use the filter `TimeEffectsDemo.DISABLED_BassTiming`.
+
+```bat
+set "FX_BASS_PRESET=%SOURCE%\resources\factory-presets\Ampeg Bass Drive.t3kpreset"
+"%SOURCE%\build\test\DspTests_artefacts\Release\DspTests.exe" --gtest_also_run_disabled_tests --gtest_filter=TimeEffectsDemo.DISABLED_BassRig
+ffmpeg -f f32le -ar 48000 -ac 2 -i bass-heel.f32 -c:a pcm_s24le -bitexact bass-heel.wav
+ffmpeg -f f32le -ar 48000 -ac 2 -i bass-sweep.f32 -c:a pcm_s24le -bitexact bass-sweep.wav
 ```
 
 ### Verify playback in a VST3 host

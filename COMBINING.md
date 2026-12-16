@@ -68,7 +68,7 @@ I tried [#396](https://github.com/tone-3000/tone3000-plugin/pull/396) on top of 
   }
 ```
 
-With the two pinned heads below, `git write-tree` after staging the resolution produced `8f3b2215e96ec2cd0df2b12f0bdce13892949d26`. Use this local tree identifier to check the resolution. I built and tested this combination before the final documentation-only commit. I verified the only file that differs in this tree is `plugin/docs/chain-effects.md`. The Windows Release build passed 467 tests in 58 suites. The CLAP validator reported 34 passes, 10 skips, no warnings and no failures. T3K FX alone still has the invalid-state warning. The combined run covered the processor suite and CLAP. The [VST3 audio comparisons](time-effects/README.md#verify-playback-in-a-vst3-host) use T3K FX alone.
+With the two pinned heads below, `git write-tree` after staging the resolution produced `18ba39473ffb749ecf769b982fdda14b44ca2221`. Use this local tree identifier to check the resolution. I tested this combination with #402 at [dd35a47](https://github.com/Majkey25/tone3000-plugin/commit/dd35a47eca515bea540018a725b665ac66345e6e). I verified that only the player guide and one UI test differ between that tree and this one. The Windows Release build passed 467 tests in 58 suites. The CLAP validator reported 34 passes, 10 skips, no warnings and no failures. T3K FX alone still has the invalid-state warning. The combined run covered the processor suite and CLAP. The [VST3 audio comparisons](time-effects/README.md#verify-playback-in-a-vst3-host) use T3K FX alone.
 
 </details>
 
@@ -87,14 +87,14 @@ With the two pinned heads below, `git write-tree` after staging the resolution p
 | [#399 Balance](https://github.com/tone-3000/tone3000-plugin/pull/399) | [8d5de5a](https://github.com/Majkey25/tone3000-plugin/commit/8d5de5afc5b13b5c58d43a83349f154cf0abb52d) |
 | [#400 Gate](https://github.com/tone-3000/tone3000-plugin/pull/400) | [21d2f6a](https://github.com/Majkey25/tone3000-plugin/commit/21d2f6ac8cf071c654fc9005f1d35d46104ba5de) |
 | [#401 Editor](https://github.com/tone-3000/tone3000-plugin/pull/401) | [916f79c](https://github.com/Majkey25/tone3000-plugin/commit/916f79c917a96cad1345e08a87939a75ba2494ca) |
-| [#402 T3K FX](https://github.com/tone-3000/tone3000-plugin/pull/402) | [90145d5](https://github.com/Majkey25/tone3000-plugin/commit/90145d581af415cd5cfe0ec6846b36b52f7db3f4) |
+| [#402 T3K FX](https://github.com/tone-3000/tone3000-plugin/pull/402) | [c1fadb5](https://github.com/Majkey25/tone3000-plugin/commit/c1fadb55f2c7fc1df5666999e1a9f112963ae511) |
 
 ## Reproduce
 
 Fetch both revisions in one clone. Use the commit IDs in the table for any pair. This example compares Match and T3K FX without modifying the checkout. Exit status 1 means Git found conflicts. The first output line is the resulting tree ID.
 
 ```sh
-git merge-tree --write-tree --name-only --no-messages 828cffd579446b7d46d09de662cc080c5ed6fc61 90145d581af415cd5cfe0ec6846b36b52f7db3f4
+git merge-tree --write-tree --name-only --no-messages 828cffd579446b7d46d09de662cc080c5ed6fc61 c1fadb55f2c7fc1df5666999e1a9f112963ae511
 ```
 
 <details>
