@@ -1,5 +1,4 @@
 #include "Processor.h"
-#include "BlockMeterSnapshot.h"
 #include <algorithm>
 #include <cmath>
 
@@ -1284,10 +1283,10 @@ juce::var TONE3000Processor::getMeterLevels() const {
   // Two steps, so chainMutex (which the audio thread takes every callback)
   // is held only for plain loads: copy the readings into a snapshot under the
   // lock, then build the payload (DynamicObject / String / var, all heap
-  // work) after releasing it. The snapshot is kept per polling thread, so
-  // once it has grown to fit the chain a capture allocates nothing; if the
-  // chain outgrew it, it is grown outside the lock and the capture retried.
-  thread_local BlockMeterSnapshot snapshot;
+  // work) after releasing it. Reuse the storage across polls and grow it
+  // outside the chain lock when the rig changes.
+  const juce::ScopedLock poll(meterPollLock);
+  auto& snapshot = meterSnapshot;
   constexpr int kCaptureAttempts = 3;
   float correlation = 1.0f;
   for (int attempt = 1;; ++attempt) {

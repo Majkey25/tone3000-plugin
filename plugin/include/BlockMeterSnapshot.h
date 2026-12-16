@@ -14,7 +14,7 @@
  * copies into capacity that is already there. If the chain outgrew the
  * reservation, add() records what was needed and reports overflow; the
  * caller releases the lock, reserves(neededCount(), neededIdLength()), and
- * captures again. Kept between calls (e.g. thread_local) the reservation
+ * captures again. Kept between calls in the processor, the reservation
  * settles after the first poll, so steady-state polling allocates nothing
  * while it holds the lock.
  */

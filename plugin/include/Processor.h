@@ -17,6 +17,7 @@
 #include "NAM/lstm.h"
 #include "NAM/util.h"
 #include "NAM/wavenet/model.h"
+#include "BlockMeterSnapshot.h"
 #include "ChainBlock.h"
 #include "ChainDomain.h"
 #include "ChainHistory.h"
@@ -1103,6 +1104,9 @@ private:
   // Set by the UI when an Add starts; not a view mode.
   ChainSide pendingAddSide{ChainSide::Left};
   juce::CriticalSection chainMutex;
+  // Only UI pollers take this lock. The storage goes away with this instance.
+  mutable juce::CriticalSection meterPollLock;
+  mutable BlockMeterSnapshot meterSnapshot;
 
   // Routing state (see the public setChainBranch / setChainMerge), guarded
   // by chainMutex. A shared lane is live while `active`; `home` is the

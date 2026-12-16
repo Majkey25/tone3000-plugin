@@ -399,7 +399,7 @@ TEST(BlockSpectrumTest, ConcurrentReadersNeverAnalyzeATornWindow) {
   constexpr float kAmp = 0.5f;
   constexpr double kSplatterHz = 12000.0;  // far from the tone: Hann leakage is negligible
   std::atomic<bool> stop{false};
-  std::atomic<int> badReadings{0}, readings{0};
+  std::atomic<int> badReadings{0}, readings{0}, detected{0};
 
   // Prime one full window so every reading sees the tone.
   double phase = 0.0;
@@ -433,6 +433,8 @@ TEST(BlockSpectrumTest, ConcurrentReadersNeverAnalyzeATornWindow) {
       bool ok = bins.size() == static_cast<size_t>(BlockSpectrum::kNumBins);
       for (const float v : bins)
         ok = ok && std::isfinite(v) && v >= BlockSpectrum::kMinDb && v <= 0.0f;
+      if (ok && levelAt(bins, kToneHz) > kLoudDb)
+        detected.fetch_add(1);
       // A spliced window splatters energy across the spectrum.
       ok = ok && levelAt(bins, kSplatterHz) < -60.0f;
       if (!ok)
@@ -448,6 +450,7 @@ TEST(BlockSpectrumTest, ConcurrentReadersNeverAnalyzeATornWindow) {
   readerB.join();
 
   EXPECT_GT(readings.load(), 10);
+  EXPECT_GT(detected.load(), 0) << "no reader ever saw the tone";
   EXPECT_EQ(badReadings.load(), 0) << "of " << readings.load() << " readings";
 
   // The block dies (writer gone first, as the chain guarantees) while a
