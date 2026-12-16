@@ -70,8 +70,12 @@ private:
   void tick() override {
     const bool bypass = monitor_.isBypassed();
     if (bypass == isVisible()) return;
-    logo_.setVisible(!bypass);
-    setVisible(bypass);
+    auto& outgoing = bypass ? static_cast<juce::Component&>(logo_) : *this;
+    auto& incoming = bypass ? static_cast<juce::Component&>(*this) : logo_;
+    incoming.setVisible(true);
+    if (outgoing.hasKeyboardFocus(false) && incoming.isShowing())
+      incoming.grabKeyboardFocus();
+    outgoing.setVisible(false);
   }
 
   Services& services_;

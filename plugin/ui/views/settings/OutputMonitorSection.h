@@ -11,7 +11,7 @@ class OutputMonitorSection : public FormStack, private UiPrefs::Listener, privat
 public:
   explicit OutputMonitorSection(Services& services);
   ~OutputMonitorSection() override;
-  void addTo(FormStack& page);
+  void addTo(FormStack& page, ToggleRow* advancedTools = nullptr);
 
   // The settings screen is created on demand. Restore EQ once at editor
   // startup so the first preset also gets the user's monitor correction.
@@ -38,6 +38,7 @@ private:
   Services& services_;
   OutputMonitor* monitor_ = nullptr;
   FormStack* page_ = nullptr;
+  ToggleRow* advancedTools_ = nullptr;
   ToggleRow bypass_, eq_;
   Bands bands_;
   FormButton reset_;

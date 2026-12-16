@@ -31,9 +31,10 @@ RecoverySection::~RecoverySection() {
   services_.recovery->cancelRestore();
 }
 
-void RecoverySection::addTo(FormStack& page) {
+void RecoverySection::addTo(FormStack& page, ToggleRow* advancedTools) {
   if (!services_.recovery) return;
   page_ = &page;
+  advancedTools_ = advancedTools;
   page.add(*this);
   sync();
 }
@@ -51,6 +52,8 @@ void RecoverySection::sync() {
   const bool previous = services_.recovery->hasBackup(RigRecovery::Copy::previous);
   const bool latest = advanced || enabled || services_.recovery->hasBackup(RigRecovery::Copy::latest);
   automatic_.setValue(enabled, isShowing());
+  if (!advanced && !enabled && automatic_.hasKeyboardFocus(true) && advancedTools_)
+    advancedTools_->focusToggle();
   setShown(automatic_, advanced || enabled);
   setShown(restoreBox_, latest);
   setShown(previousBox_, previous);

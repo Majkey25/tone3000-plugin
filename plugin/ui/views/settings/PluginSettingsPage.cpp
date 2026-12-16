@@ -211,8 +211,8 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   multiCore_.onChange = [this](bool on) { services_.chain.setMultiCore(on); };
   add(processing_, multiCore_);
 
-  monitor_.addTo(*this);
-  recovery_.addTo(*this);
+  monitor_.addTo(*this, &advancedTools_);
+  recovery_.addTo(*this, &advancedTools_);
 
   // MIDI Mapping.
   midi_.setInlineLabel();

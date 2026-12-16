@@ -108,9 +108,10 @@ OutputMonitorSection::~OutputMonitorSection() {
   services_.prefs.removeListener(this);
 }
 
-void OutputMonitorSection::addTo(FormStack& page) {
+void OutputMonitorSection::addTo(FormStack& page, ToggleRow* advancedTools) {
   if (!monitor_) return;
   page_ = &page;
+  advancedTools_ = advancedTools;
   page.add(*this);
   sync();
 }
@@ -157,6 +158,9 @@ void OutputMonitorSection::sync() {
   const bool bypass = monitor_->isBypassed();
   bypass_.setValue(bypass);
   eq_.setValue(eq.enabled);
+  if (!advanced && advancedTools_ &&
+      ((!bypass && bypass_.hasKeyboardFocus(true)) || (!eq.enabled && eq_.hasKeyboardFocus(true))))
+    advancedTools_->focusToggle();
   eq_.setExpanded(eq.enabled);
   for (size_t i = 0; i < eq.db.size(); ++i)
     bands_.controls[i].setValue(juce::String(static_cast<int>(eq.db[i])));

@@ -12,7 +12,7 @@ class RecoverySection : public FormStack, private UiPrefs::Listener, private juc
 public:
   explicit RecoverySection(Services& services);
   ~RecoverySection() override;
-  void addTo(FormStack& page);
+  void addTo(FormStack& page, ToggleRow* advancedTools = nullptr);
   static juce::MessageBoxOptions restorePrompt(juce::Component& parent, const juce::String& savedAt);
 
 private:
@@ -24,6 +24,7 @@ private:
 
   Services& services_;
   FormStack* page_ = nullptr;
+  ToggleRow* advancedTools_ = nullptr;
   ToggleRow automatic_;
   Paragraph warning_;
   FormButton restore_{"Restore Rig Backup", FormButton::cta()};
