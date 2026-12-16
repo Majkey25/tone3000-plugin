@@ -355,6 +355,8 @@ TEST(BlockSpectrumTest, ReopeningShowsTheFloorUntilFreshAudio) {
 
   spectrum.setEnabled(false);
   spectrum.setEnabled(true);
+  EXPECT_TRUE(allAtFloor(binsOf(analyzer->getSpectrum())))
+      << "a cached display frame survived closing the EQ";
   EXPECT_TRUE(allAtFloor(binsOf(analyzer->analyzeNow())))
       << "the previous opening's audio showed before any new audio arrived";
 
@@ -490,12 +492,13 @@ TEST(EqChainRateTest, SpectrumPollRacingBlockRemovalIsSafe) {
 
   processStereo(proc, makeSine(16 * kBlock, kFarHz, 0.25f));
   letAudioGoIdle();  // skip the removal's bounded fade wait (no callbacks run meanwhile)
-  ASSERT_TRUE(proc.removeChainBlock(blockId));
+  const auto removed = proc.removeChainBlock(blockId);
   processStereo(proc, makeSine(16 * kBlock, kFarHz, 0.25f));
   juce::Thread::sleep(50);
   stop.store(true);
   poller.join();
 
+  ASSERT_TRUE(removed);
   EXPECT_GT(polls.load(), 0);
   EXPECT_EQ(malformed.load(), 0);
   EXPECT_TRUE(proc.getBlockSpectrum(blockId).isVoid()) << "a removed block still has an analyzer";
