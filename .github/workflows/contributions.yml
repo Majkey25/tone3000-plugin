@@ -15,13 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-24.04, macos-26]
+        platform: [ubuntu-24.04, macos-26, windows-2025, ios]
         target:
-          - { name: balance, sha: '8d5de5afc5b13b5c58d43a83349f154cf0abb52d' }
-          - { name: soundcheck, sha: 'c6c706bbe3ce9ed6beef83ef98275afd1674f843' }
-        include:
-          - platform: windows-2025
-            target: { name: soundcheck, sha: 'c6c706bbe3ce9ed6beef83ef98275afd1674f843' }
+          - { name: tools, sha: '6a5ee45a10e828c0a51b1c8254b12ec2be068bd2' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
@@ -134,7 +130,8 @@ jobs:
           ui=build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed
           cmd=()
           if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); else ui="$ui.app/Contents/MacOS/UiTestbed"; fi
-          "${cmd[@]}" "$ui" --capture shots main-empty main-stereo-branch-merge settings-plugin main-tuner-intune
+          "${cmd[@]}" "$ui" --capture shots/default main-empty main-stereo-branch-merge settings-plugin main-tuner-intune
+          "${cmd[@]}" "$ui" --capture shots/advanced --advanced main-tuner-intune settings-plugin settings-midi-picker chrome-gate-deck
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled() && steps.build.outcome == 'success'"
         with:
