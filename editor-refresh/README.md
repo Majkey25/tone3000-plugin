@@ -51,3 +51,24 @@ UiTestbed --capture /tmp/tone-after --ref /tmp/tone-before
 ```
 
 [Editor change](https://github.com/Majkey25/tone3000-plugin/commit/a724394) · [Window reuse in the test runner](https://github.com/Majkey25/tone3000-plugin/commit/5828526) · [Visible tile test](https://github.com/Majkey25/tone3000-plugin/commit/ff92a90)
+
+## Running a single editor test
+
+On Windows Release at `ff92a90`, running **Knob readout** alone could stop the test process before it printed a result. The fixture called `expect` before `beginTest`. JUCE then had no current result for the assertion. During a full run the previous case could receive the fixture's checks instead.
+
+The [test-only follow-up](https://github.com/Majkey25/tone3000-plugin/commit/916f79c917a96cad1345e08a87939a75ba2494ca) moves the first existing test name above the setup checks. It leaves the controls, assertions and number of test groups unchanged. The videos and event counts above are from the preceding revision.
+
+| Standalone filter | Groups passed after the move |
+| --- | ---: |
+| Pointer leaves focus alone | 4 |
+| Settings keyboard | 4 |
+| Touch scroll | 2 |
+| Preset reorder | 3 |
+| Chain cross-lane drag | 3 |
+| Block size toggle | 3 |
+| Knob readout | 2 |
+| Accessibility settings | 6 |
+
+Each filter ran in a separate process. All eight stopped before reporting any test result on the earlier revision. **Knob readout** exited with `0xC0000005`. To check a single case in a POSIX shell, run `T3K_UI_TEST_FILTER="Knob readout" UiTestbed --selftest`. Remove the filter for the full suite.
+
+The full Windows Release run then passed all 295 groups on the same binary.
