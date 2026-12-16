@@ -1,5 +1,6 @@
 #include "PluginHeader.h"
 
+#include "OutputMonitor.h"
 #include "core/Brand.h"
 #include "core/CustomIcons.h"
 #include "core/Design.h"
@@ -31,12 +32,63 @@ public:
   }
 };
 
+// While bypassed, use the logo's space for a persistent way back. A separate
+// button keeps the link and the audio action out of each other's click path.
+class PluginHeader::RestoreRig : public Clickable, private UiClock::Listener {
+public:
+  RestoreRig(Services& services, OutputMonitor& monitor, LogoLink& logo)
+      : Clickable("Restore rig"), services_(services), monitor_(monitor), logo_(logo) {
+    setTitle("Rig bypassed. Restore rig");
+    setHelpText(design::kIos ? "Return to the processed sound."
+                             : "Return to the processed sound with Enter or Shift+F9.");
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    setExplicitFocusOrder(1);
+    onClick = [this] {
+      if (!monitor_.isBypassed()) return;
+      monitor_.setBypassed(false);
+      tick();
+      services_.toast.show("Rig restored");
+    };
+    services_.clock.addListener(this);
+    tick();
+  }
+
+  ~RestoreRig() override { services_.clock.removeListener(this); }
+
+  void paintButton(juce::Graphics& g, bool hover, bool down) override {
+    const auto box = getLocalBounds();
+    const bool lit = hover || down || hasKeyboardFocus(false);
+    paint::fill(g, box.toFloat(), 6, lit ? theme::kHighlight : theme::kSurface);
+    paint::border(g, box.toFloat(), 6, lit ? theme::kWhite : theme::kBrandYellow);
+    paint::text(g, "Rig bypassed", box.withTrimmedTop(4).withHeight(19),
+                Fonts::sans(14, true), theme::kBrandYellow, juce::Justification::centred);
+    paint::text(g, design::kIos ? "Restore rig" : "Restore (Shift+F9)", box.withTrimmedTop(23).withHeight(16),
+                Fonts::sans(12), theme::kWhite, juce::Justification::centred);
+  }
+
+private:
+  void tick() override {
+    const bool bypass = monitor_.isBypassed();
+    if (bypass == isVisible()) return;
+    logo_.setVisible(!bypass);
+    setVisible(bypass);
+  }
+
+  Services& services_;
+  OutputMonitor& monitor_;
+  LogoLink& logo_;
+};
+
 PluginHeader::PluginHeader(Services& services)
     : services_(services),
       logo_(std::make_unique<LogoLink>()),
       presetBar_(services),
       tuner_(custom_icons::kTuningFork, 28, 18) {
   addAndMakeVisible(*logo_);
+  if (auto* monitor = services.backend.standaloneMonitor()) {
+    restoreRig_ = std::make_unique<RestoreRig>(services, *monitor, *logo_);
+    addChildComponent(*restoreRig_);
+  }
   addAndMakeVisible(presetBar_);
 
   stereo_.onToggle = [this](bool stereo) {
@@ -138,6 +190,7 @@ void PluginHeader::resized() {
   };
 
   logo_->setBounds(area.getX(), cy - kLogoHeight / 2, kLogoWidth, kLogoHeight);
+  if (restoreRig_) restoreRig_->setBounds(logo_->getBounds().withSizeKeepingCentre(kLogoWidth, 44));
   tools_.setBounds(getLocalBounds());  // placed in header coordinates, then fitted
 
   // Right group, laid out from the right edge: account · undo/redo · tuner ·

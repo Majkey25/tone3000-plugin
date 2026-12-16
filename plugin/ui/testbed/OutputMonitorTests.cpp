@@ -1,3 +1,4 @@
+#include "Drive.h"
 #include "Host.h"
 #include "views/settings/OutputMonitorSection.h"
 
@@ -59,6 +60,37 @@ struct OutputMonitorTests final : juce::UnitTest {
     expect(Section::handleKey(services, release));
     expect(!backend.monitor.isBypassed());
 
+    beginTest("The bypass indicator survives the toast and restores without moving other controls");
+    {
+      prefs.setBool(UiPrefs::kAdvancedTools, true);
+      services.hints.setEnabled(false);
+      PluginHeader header(services);
+      const auto presetBounds = header.presetBar().getBounds();
+      auto restore = [&] { return visibleControl<Clickable>(header, "Restore rig"); };
+      expect(restore() == nullptr);
+      expect(Section::handleKey(services, engage));
+      services.toast.clear();
+      drive::wait(3 * UiClock::kPeriodMs);
+      auto* button = restore();
+      expect(button != nullptr);
+      if (!button) return;
+      expect(button->getWantsKeyboardFocus());
+      expect(button->accessibleName().contains("Rig bypassed"));
+      expect(button->createAccessibilityHandler()->getHelp().contains("Shift+F9"));
+      expect(header.getLocalBounds().contains(button->getBounds()));
+      expect(!button->getBounds().intersects(presetBounds));
+      button->onClick();
+      expect(!backend.monitor.isBypassed());
+      expect(restore() == nullptr);
+      expect(header.presetBar().getBounds() == presetBounds);
+      expect(Section::handleKey(services, engage));
+      drive::wait(3 * UiClock::kPeriodMs);
+      expect(restore() != nullptr);
+      expect(Section::handleKey(services, release));
+      drive::wait(3 * UiClock::kPeriodMs);
+      expect(restore() == nullptr);
+    }
+
     beginTest("The three EQ controls fit side by side and the EQ survives closing settings");
     prefs.setBool(UiPrefs::kAdvancedTools, true);
     auto* toggle = visibleControl<PillToggle>(page, "Global Output EQ");
@@ -98,6 +130,9 @@ struct OutputMonitorTests final : juce::UnitTest {
     hostSection.addTo(hostPage);
     expectEquals(hostPage.getNumChildComponents(), 0);
     expect(!Section::handleKey(services, engage));
+    backend.monitor.setBypassed(true);
+    PluginHeader hosted(services);
+    expect(visibleControl<Clickable>(hosted, "Restore rig") == nullptr);
   }
 };
 OutputMonitorTests outputMonitorTests;

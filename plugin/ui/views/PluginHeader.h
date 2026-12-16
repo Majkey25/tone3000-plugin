@@ -37,6 +37,7 @@ public:
 
 private:
   class LogoLink;
+  class RestoreRig;
 
   void chainChanged(const ChainState& state) override;
   // Signed in / out, or the identity refreshed: the account pill's menu
@@ -46,6 +47,7 @@ private:
   Services& services_;
   juce::String avatarUrl_;
   std::unique_ptr<LogoLink> logo_;
+  std::unique_ptr<RestoreRig> restoreRig_;
   PresetBar presetBar_;
   StereoModeToggle stereo_;
   IconButton tuner_;

@@ -8,9 +8,11 @@ or preset fields.
 
 ## Emergency Bypass
 
-Press **F9** in the standalone app to hear the clean input. **Shift+F9**
-returns to the rig. The switch in Plugin Settings does the same job. The
-separate commands let you hold F9 without toggling back. Shortcuts apply
+Press **F9** in the standalone app to hear the clean input. The **Rig
+bypassed** button replaces the logo in the main header until you return,
+even with the Info Bar hidden. Click it, focus it with Tab and press Enter,
+or press **Shift+F9** to restore the rig. You can also use the switch in
+Plugin Settings. Holding F9 keeps the bypass engaged. Shortcuts apply
 while the app has focus, outside text entry, popovers and modal dialogs.
 Bypass stays on across preset changes and starts off after relaunch.
 
