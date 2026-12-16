@@ -4,8 +4,9 @@ Smart Noise Gate suggests a starting threshold for the existing gate. It
 measures noise at your usual playing gain. The measurement leaves the audio
 and all gate controls alone until you choose **Apply**.
 
-1. Turn on **Advanced Tools** in **Plugin Settings**. If the Gate group is
-   hidden, enable **Show Gate** too.
+1. In **Plugin Settings**, turn on **Advanced Tools** and then **Show Smart
+   Noise Gate**. Both default to off. If the Gate group is hidden, enable
+   **Show Gate** too. None of these switches enables audio processing.
 2. Select the input you play through. Keep the instrument plugged in with its
    volume at the playing position. In a DAW, monitor the live input and stop
    any other audio feeding this track.
@@ -15,7 +16,7 @@ and all gate controls alone until you choose **Apply**.
    seconds while the progress indicator advances.
 5. Review the measured noise floor and suggested threshold. **Apply** sets
    only the Gate threshold. **Cancel**, Escape or closing the panel discards
-   the measurement. Turning off Advanced Tools also discards a pending
+   the measurement. Turning off either switch also discards a pending
    measurement and leaves any previously applied threshold in place.
 
 If Gate was off, switch it on to hear the result. Play a few soft notes and

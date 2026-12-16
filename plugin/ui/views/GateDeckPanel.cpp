@@ -204,12 +204,16 @@ GateDeckPanel::GateDeckPanel(Services& services)
 GateDeckPanel::~GateDeckPanel() { services_.prefs.removeListener(this); }
 
 void GateDeckPanel::prefChanged(const juce::String& key) {
-  if (key != UiPrefs::kAdvancedTools) return;
-  auto* meter = services_.prefs.getBool(key, false) ? services_.backend.gateLearn() : nullptr;
+  if (key != UiPrefs::kAdvancedTools && key != UiPrefs::kShowGateLearn) return;
+  const bool show = services_.prefs.getBool(UiPrefs::kAdvancedTools, false) &&
+                    services_.prefs.getBool(UiPrefs::kShowGateLearn, false);
+  auto* meter = show ? services_.backend.gateLearn() : nullptr;
   if (meter != nullptr && learn_ == nullptr) {
     learn_ = std::make_unique<LearnRow>(services_, *meter);
     addAndMakeVisible(*learn_);
-  } else if (meter == nullptr) {
+  } else if (meter == nullptr && learn_ != nullptr) {
+    if (learn_->hasKeyboardFocus(true) && release_.isShowing())
+      release_.grabKeyboardFocus();
     learn_.reset();
   }
   setSize(kWidth, kHeight + (learn_ != nullptr ? LearnRow::kHeight : 0));

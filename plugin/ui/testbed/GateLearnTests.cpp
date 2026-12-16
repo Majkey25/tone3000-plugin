@@ -1,6 +1,7 @@
 #include "Drive.h"
 #include "Host.h"
 #include "views/GateGroup.h"
+#include "views/settings/SettingsScreen.h"
 
 #include <array>
 
@@ -78,8 +79,25 @@ struct GateLearnTests final : juce::UnitTest {
     auto* release = deck->getChildComponent(0);
     const auto knobBefore = root.getLocalArea(release, release->getLocalBounds());
 
-    beginTest("Enabling advanced tools extends upward, leaving the gate knobs in place");
+    beginTest("Advanced Tools alone leaves the original Gate panel and sound unchanged");
     prefs.setBool(UiPrefs::kAdvancedTools, true);
+    expect(button("Learn") == nullptr);
+    expect(deck->getBounds() == ordinary);
+    expectEquals(gestures.writes, 0);
+
+    beginTest("Show Smart Noise Gate opts in without applying or enabling the gate");
+    {
+      SettingsScreen screen(root.services(), SettingsScreen::Tab::plugin);
+      screen.setSize(1024, 578);
+      screen.setVisible(true);
+      auto* toggle = drive::buttonNamed(screen, "Show Smart Noise Gate");
+      expect(toggle != nullptr);
+      if (!toggle) return;
+      expect(!toggle->getToggleState());
+      toggle->onClick();
+      expect(prefs.getBool(UiPrefs::kShowGateLearn, false));
+      expectEquals(gestures.writes, 0);
+    }
     expect(deck->getHeight() > ordinary.getHeight());
     expectEquals(deck->getBottom(), ordinary.getBottom());
     expect(root.getLocalArea(release, release->getLocalBounds()) == knobBefore);
@@ -139,8 +157,21 @@ struct GateLearnTests final : juce::UnitTest {
     expect(juce::exactlyEqual(threshold->getValue(), 0.25f));
     expectEquals(gestures.starts, 1);
 
-    beginTest("Direct deck close, Escape and preference changes discard the measurement");
+    beginTest("Hiding the suggestion does not apply it or disable other advanced tools");
     click("Try again");
+    feedQuietInput(*meter);
+    waitFor("Apply");
+    prefs.setBool(UiPrefs::kShowGateLearn, false);
+    expect(prefs.getBool(UiPrefs::kAdvancedTools, false));
+    expect(deck->getBounds() == ordinary);
+    expect(button("Apply") == nullptr);
+    expectEquals(gestures.starts, 1);
+    expect(juce::exactlyEqual(threshold->getValue(), 0.25f));
+    prefs.setBool(UiPrefs::kShowGateLearn, true);
+    expect(button("Learn") != nullptr && button("Apply") == nullptr);
+
+    beginTest("Direct deck close, Escape and preference changes discard the measurement");
+    click("Learn");
     gate->keyboardContextMenu();
     expect(!deck->isOpen());
     feedQuietInput(*meter);
