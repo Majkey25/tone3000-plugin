@@ -289,6 +289,44 @@ TONE3000Processor::Lane TONE3000Processor::restoreChainSnapshot(const juce::Valu
   return retired;
 }
 
+// Transient history only. Holding the compact reference preserves exactly
+// the saved sound, even when the file changes between restore and undo.
+struct TONE3000Processor::HistoryPreset final : juce::ReferenceCountedObject {
+  explicit HistoryPreset(const TONE3000Processor& p)
+      : id(p.activePresetId), name(p.activePresetName), baseline(p.presetBaseline) {}
+  juce::String id, name;
+  std::shared_ptr<const PresetBaseline> baseline;
+};
+
+void TONE3000Processor::captureHistoryRig(juce::ValueTree& snapshot, bool includeIdentity) const {
+  auto params = capturePresetParameters();
+  if (includeIdentity)
+    params.setProperty("historyPreset", juce::var(new HistoryPreset(*this)), nullptr);
+  snapshot.appendChild(params, nullptr);
+}
+
+void TONE3000Processor::exchangeHistoryRig(juce::ValueTree& current, const juce::ValueTree& params) {
+  if (!params.isValid())
+    return;
+  // The opposite stack holds this same ValueTree. Mirror only the fields
+  // carried by the entry being restored. Revert keeps the current identity.
+  const auto* preset = dynamic_cast<HistoryPreset*>(params["historyPreset"].getObject());
+  captureHistoryRig(current, preset != nullptr);
+  if (preset != nullptr) {
+    activePresetId = preset->id;
+    activePresetName = preset->name;
+    presetBaseline = preset->baseline;
+  }
+}
+
+void TONE3000Processor::applyHistoryParams(const juce::ValueTree& params) {
+  if (!params.isValid())
+    return;
+  applyPresetParameters(params);  // notify the host outside chainMutex, still under the fade
+  if (params.hasProperty("historyPreset") && onRecoveryRecall)
+    onRecoveryRecall();
+}
+
 bool TONE3000Processor::undoChain() {
   // No-op undos (hotkey spam at the stack end) must not dip the audio, so
   // check the stack before arming the fade.
@@ -313,15 +351,11 @@ bool TONE3000Processor::undoChain() {
       return false;
     auto current = captureChainSnapshot();
     const auto previous = chainHistory.undo(current);
-    // Revert and recovery include a Params child. The redo stack now holds
-    // this same ValueTree, so add the reciprocal values only on that edge.
     params = previous.getChildWithName("Params");
-    if (params.isValid())
-      current.appendChild(capturePresetParameters(), nullptr);
+    exchangeHistoryRig(current, params);
     retired = restoreChainSnapshot(previous);
   }
-  if (params.isValid())
-    applyPresetParameters(params);  // notify the host outside chainMutex, still under the fade
+  applyHistoryParams(params);
   DBG("Chain undo applied");
 
   // The restore may have queued background reloads (undone model/tone
@@ -353,12 +387,10 @@ bool TONE3000Processor::redoChain() {
     auto current = captureChainSnapshot();
     const auto next = chainHistory.redo(current);
     params = next.getChildWithName("Params");
-    if (params.isValid())
-      current.appendChild(capturePresetParameters(), nullptr);
+    exchangeHistoryRig(current, params);
     retired = restoreChainSnapshot(next);
   }
-  if (params.isValid())
-    applyPresetParameters(params);
+  applyHistoryParams(params);
   DBG("Chain redo applied");
 
   // See undoChain: hold the mute through any queued reloads.

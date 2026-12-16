@@ -2,12 +2,14 @@
 #include "AppData.h"
 #include "ContentHash.h"
 #include "ModelDownload.h"
+#include "RecoveryFile.h"
 #include "json.hpp"
 #include "NAM/standard/a2/model.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <mutex>
+#include <set>
 #include <stdexcept>
 #include <string>
 #if !JUCE_WINDOWS
@@ -695,22 +697,53 @@ juce::var TONE3000Processor::finishLocalToneLoad(const juce::String& title,
   return juce::var(ok.get());
 }
 
+void t3k::recovery::sweepLocalModelStash(const juce::File& root) {
+  const auto cutoff = juce::Time::getCurrentTime() - juce::RelativeTime::days(7);
+  auto stale = root.getChildFile("LocalModels").findChildFiles(juce::File::findFiles, false);
+  stale.removeIf([cutoff](const auto& file) { return file.getLastModificationTime() >= cutoff; });
+  if (stale.isEmpty())
+    return;
+
+  FileAccess access(root);
+  if (!access.enter())
+    return;
+
+  // A local URL may point at an earlier app-data root. As in
+  // resolveLocalModelFile, the content-addressed name survives that move.
+  // Never open a path from metadata or read a model to decide what to keep.
+  std::set<juce::String> keep;
+  const auto retain = [&](const juce::var& value) {
+    if (!value.isString())
+      return;
+    const juce::URL url(value.toString());
+    if (url.isLocalFile())
+      keep.insert(juce::URL::removeEscapeChars(url.getFileName()));
+  };
+  for (const auto* name : {kFileName, kPreviousFileName}) {
+    const auto chain = readRig(root.getChildFile(name)).getChildWithName("ChainSnapshot");
+    for (const auto side : kChainSides)
+      for (const auto& block : chain.getChildWithName(chainSideTreeName(side))) {
+        const auto type = block["type"].toString();
+        if (!block.hasType("ChainBlock") || (type != "nam" && type != "ir"))
+          continue;
+        const auto tone = juce::JSON::parse(block["toneJson"].toString());
+        retain(tone["local_image"]);
+        if (const auto* models = tone["models"].getArray())
+          for (const auto& model : *models)
+            retain(model["model_url"]);
+      }
+  }
+  for (const auto& file : stale)
+    if (keep.count(file.getFileName()) == 0 && file.getLastModificationTime() < cutoff && file.deleteFile())
+      juce::Logger::writeToLog("[LocalLoad] Stash GC removed " + file.getFileName());
+}
+
 void TONE3000Processor::cleanLocalModelStash() {
-  // The stash only has to outlive whatever references it *by path*: running
-  // sessions' undo histories and not-yet-reloaded chains. Presets and DAW
-  // state embed the bytes and re-heal the stash on load (see
-  // refreshLocalStashCopy), and every use re-stamps the file's mtime, so a
-  // week of no use means nothing alive points at it. Runs once per process,
-  // off the constructor's thread (it does directory IO).
+  // Presets and DAW state can rebuild the stash from embedded bytes. The
+  // standalone backups are settings only, so every format protects them.
   static std::once_flag once;
   std::call_once(once, [] {
-    juce::Thread::launch([] {
-      const juce::Time cutoff = juce::Time::getCurrentTime() - juce::RelativeTime::days(7);
-      for (const auto& file : localModelsDir().findChildFiles(juce::File::findFiles, false)) {
-        if (file.getLastModificationTime() < cutoff && file.deleteFile())
-          juce::Logger::writeToLog("[LocalLoad] Stash GC removed " + file.getFileName());
-      }
-    });
+    juce::Thread::launch([] { t3k::recovery::sweepLocalModelStash(t3k::appdata::root()); });
   });
 }
 

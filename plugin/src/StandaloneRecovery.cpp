@@ -1,27 +1,15 @@
 #include "StandaloneRecovery.h"
 
-#include <cstring>
-
 #include "AppData.h"
 #include "Processor.h"
+#include "RecoveryFile.h"
 
 namespace {
 
 using t3k::ui::UiPrefs;
+using t3k::recovery::readRig;
 
 constexpr int kIntervalMs = 15000;
-constexpr int kMaxBytes = 16 * 1024 * 1024;  // settings and tone JSON only
-constexpr int kHeaderBytes = 12;
-
-// FNV-1a detects accidental corruption before JUCE's tolerant ValueTree
-// reader can turn a partial body into a valid-looking but incomplete rig.
-juce::uint32 checksum(const void* bytes, size_t count) {
-  juce::uint32 hash = 2166136261u;
-  const auto* data = static_cast<const juce::uint8*>(bytes);
-  for (size_t i = 0; i < count; ++i)
-    hash = (hash ^ data[i]) * 16777619u;
-  return hash;
-}
 
 bool modelsAvailable(const juce::ValueTree& rig, const juce::File& root) {
   for (const auto& lane : rig.getChildWithName("ChainSnapshot")) {
@@ -57,34 +45,13 @@ bool modelsAvailable(const juce::ValueTree& rig, const juce::File& root) {
   return true;
 }
 
-juce::ValueTree readRig(const juce::File& file) {
-  juce::FileInputStream in(file);
-  char magic[4];
-  if (!in.openedOk() || in.read(magic, 4) != 4 || std::memcmp(magic, "T3R1", 4) != 0)
-    return {};
-  const int count = in.readInt();
-  const auto expected = static_cast<juce::uint32>(in.readInt());
-  if (count <= 0 || count > kMaxBytes || in.getTotalLength() != count + kHeaderBytes)
-    return {};
-  juce::MemoryBlock bytes(static_cast<size_t>(count));
-  if (in.read(bytes.getData(), count) != count || checksum(bytes.getData(), bytes.getSize()) != expected)
-    return {};
-
-  juce::MemoryInputStream body(bytes, false);
-  const auto rig = juce::ValueTree::readFromStream(body);
-  const auto chain = rig.getChildWithName("ChainSnapshot");
-  if (!body.isExhausted() || !rig.hasType("StandaloneRecovery") || !rig.hasProperty("savedAt") ||
-      !chain.getChildWithName("ChainBlocks").isValid() || !chain.getChildWithName("RightChainBlocks").isValid() ||
-      rig.getChildWithName("Params").getNumChildren() == 0)
-    return {};
-  return rig;
-}
-
-bool writeRig(const juce::File& file, const juce::ValueTree& rig,
+bool writeRig(const juce::File& root, const juce::ValueTree& rig, bool firstWrite,
               const std::atomic<unsigned>& generation, unsigned request) {
-  const auto root = file.getParentDirectory();
-  if (!modelsAvailable(rig, root) || !root.createDirectory())
+  using namespace t3k::recovery;
+  FileAccess access(root);
+  if (!access.enter() || !modelsAvailable(rig, root) || !root.createDirectory())
     return false;
+  const auto file = root.getChildFile(kFileName);
   juce::MemoryOutputStream body;
   rig.writeToStream(body);
   if (body.getDataSize() > kMaxBytes)
@@ -101,9 +68,18 @@ bool writeRig(const juce::File& file, const juce::ValueTree& rig,
     if (out.getStatus().failed())
       return false;
   }
-  // Verify the closed sibling before replacing the previous good copy.
-  return readRig(temp.getFile()).isValid() && generation.load() == request &&
-         temp.overwriteTargetFileWithTemporary();
+  if (!readRig(temp.getFile()).isValid() || generation.load() != request)
+    return false;
+
+  // Keep the startup generation through every edit in this session. A
+  // failed rotation must leave the startup file at its original path.
+  if (firstWrite && readRig(file).isValid()) {
+    juce::TemporaryFile previous(root.getChildFile(kPreviousFileName));
+    if (!file.copyFileTo(previous.getFile()) || !readRig(previous.getFile()).isValid() ||
+        generation.load() != request || !previous.overwriteTargetFileWithTemporary())
+      return false;
+  }
+  return generation.load() == request && temp.overwriteTargetFileWithTemporary();
 }
 
 // Tone metadata can refresh during startup. Ignore catalog descriptions,
@@ -123,13 +99,21 @@ juce::ValueTree settingsOf(const juce::ValueTree& rig) {
 StandaloneRecovery::StandaloneRecovery(TONE3000Processor& owner, UiPrefs& prefs, juce::File root)
     : owner_(owner),
       prefs_(prefs),
-      file_((root == juce::File() ? t3k::appdata::root() : root).getChildFile("standalone-recovery.bin")) {
+      root_(root == juce::File() ? t3k::appdata::root() : root) {
   prefs_.addListener(this);
+  // Undo and redo of a restore are recalls too. Observe them immediately
+  // so only subsequent edits can replace the last good backup.
+  owner_.onRecoveryRecall = [this] {
+    observed_ = {};
+    if (isTimerRunning())
+      observe(true);
+  };
   sync();
 }
 
 StandaloneRecovery::~StandaloneRecovery() {
   stopTimer();
+  owner_.onRecoveryRecall = {};
   prefs_.removeListener(this);
   writer_.reset();
 }
@@ -141,13 +125,11 @@ void StandaloneRecovery::prefChanged(const juce::String& key) {
 
 void StandaloneRecovery::sync() {
   const bool advanced = prefs_.getBool(UiPrefs::kAdvancedTools, false);
-  if (!advanced)
-    cancelRestore();
   const bool enabled = advanced && prefs_.getBool(kAutoBackup, false);
   if (enabled == isTimerRunning())
     return;
   ++generation_;
-  writeFailed_ = false;
+  setIssue(Issue::none);
   observed_ = {};
   if (enabled) {
     startTimer(kIntervalMs);
@@ -156,6 +138,11 @@ void StandaloneRecovery::sync() {
     stopTimer();
     writer_.reset();
   }
+}
+
+void StandaloneRecovery::setIssue(Issue next) {
+  if (issue_.exchange(next) != next)
+    sendChangeMessage();
 }
 
 void StandaloneRecovery::checkpoint() {
@@ -168,13 +155,14 @@ void StandaloneRecovery::checkpoint() {
 void StandaloneRecovery::observe(bool baseline) {
   const auto revision = owner_.getCurrentChainRevision();
   const auto params = owner_.capturePresetParameters();
-  if (!baseline && !writeFailed_ && revision == revision_ &&
+  if (!baseline && issue() == Issue::none && revision == revision_ &&
       params.isEquivalentTo(observed_.getChildWithName("Params")))
     return;
 
   juce::String presetId;
   juce::ValueTree rig("StandaloneRecovery");
-  bool atDefault;
+  bool atDefault = false;
+  auto blocked = Issue::none;
   {
     // As for undo, capture only settings under the chain lock. Never read
     // artwork or copy model caches here. A single busy callback should
@@ -184,29 +172,39 @@ void StandaloneRecovery::observe(bool baseline) {
       startTimer(100);
       return;
     }
-    if (!baseline && owner_.pendingPresetId.isNotEmpty())
-      return;
-    if (!baseline) {
-      for (const auto& lane : owner_.lanes)
-        for (const auto& live : lane)
-          if (const auto* block = owner_.committedBlock(*live);
-              block != nullptr && (block->modelLoading || block->loadFailed))
-            return;
+    if (owner_.pendingPresetId.isNotEmpty())
+      blocked = Issue::loading;
+    for (const auto& lane : owner_.lanes)
+      for (const auto& live : lane)
+        if (const auto* block = owner_.committedBlock(*live); block != nullptr) {
+          if (block->loadFailed && !block->modelLoading)
+            blocked = Issue::failedModel;
+          else if (block->modelLoading && blocked == Issue::none)
+            blocked = Issue::loading;
+        }
+    if (baseline || blocked == Issue::none) {
+      presetId = owner_.activePresetId;
+      atDefault = owner_.isChainAtDefault();
+      rig.appendChild(owner_.captureChainSnapshot(), nullptr);
     }
-    presetId = owner_.activePresetId;
-    atDefault = owner_.isChainAtDefault();
-    rig.appendChild(owner_.captureChainSnapshot(), nullptr);
+  }
+  if (!baseline && blocked != Issue::none) {
+    setIssue(blocked);
+    return;
   }
   rig.appendChild(params, nullptr);
   revision_ = revision;
   const auto settings = settingsOf(rig);
   const bool changed = !settings.isEquivalentTo(observed_);
   observed_ = settings;
-  if (baseline || (!changed && !writeFailed_))
+  if (baseline || (!changed && issue() != Issue::write)) {
+    setIssue(blocked);
     return;
-  if (atDefault || (presetId.isNotEmpty() && !owner_.isPresetModified(presetId))) {
-    if (writeFailed_.exchange(false))
-      sendChangeMessage();
+  }
+  // A missing preset cannot prove the changed settings are already saved.
+  if (atDefault || (presetId.isNotEmpty() &&
+                    owner_.comparePreset(presetId) == TONE3000Processor::PresetComparison::clean)) {
+    setIssue(Issue::none);
     return;
   }
 
@@ -214,25 +212,30 @@ void StandaloneRecovery::observe(bool baseline) {
     writer_ = std::make_unique<juce::ThreadPool>(1, juce::Thread::osDefaultStackSize, juce::Thread::Priority::low);
   rig.setProperty("savedAt", juce::Time::currentTimeMillis(), nullptr);
   writer_->addJob([this, rig, request = generation_.load()] {
-    const bool saved = writeRig(file_, rig, generation_, request);
+    const bool saved = writeRig(root_, rig, !wroteThisSession_, generation_, request);
+    wroteThisSession_ |= saved;
     if (generation_.load() == request) {
-      if (!saved && !writeFailed_.load())
+      if (!saved && issue() != Issue::write)
         juce::Logger::writeToLog("[Recovery] Could not update the standalone rig backup");
-      writeFailed_ = !saved;
+      issue_ = saved ? Issue::none : Issue::write;
       sendChangeMessage();
     }
   });
 }
 
-juce::Result StandaloneRecovery::prepareRestore(juce::String& savedAt) {
+juce::File StandaloneRecovery::fileFor(Copy copy) const {
+  return root_.getChildFile(copy == Copy::latest ? t3k::recovery::kFileName : t3k::recovery::kPreviousFileName);
+}
+
+bool StandaloneRecovery::hasBackup(Copy copy) const { return fileFor(copy).existsAsFile(); }
+
+juce::Result StandaloneRecovery::prepareRestore(juce::String& savedAt, Copy copy) {
   cancelRestore();
-  if (!prefs_.getBool(UiPrefs::kAdvancedTools, false))
-    return juce::Result::fail("Enable Advanced Tools to restore a backup.");
   if (writing())
     return juce::Result::fail("Saving the latest edits. Try again in a moment.");
-  if (!file_.existsAsFile())
+  if (!hasBackup(copy))
     return juce::Result::fail("No rig backup yet.");
-  const auto rig = readRig(file_);
+  const auto rig = readRig(fileFor(copy));
   if (!rig.isValid())
     return juce::Result::fail("The rig backup is damaged or incompatible.");
   savedAt = juce::Time(static_cast<juce::int64>(rig["savedAt"])).toString(true, true, true, true);
@@ -243,17 +246,15 @@ juce::Result StandaloneRecovery::prepareRestore(juce::String& savedAt) {
 juce::Result StandaloneRecovery::confirmRestore() {
   const auto rig = pending_;
   cancelRestore();
-  if (!rig.isValid() || !prefs_.getBool(UiPrefs::kAdvancedTools, false))
+  if (!rig.isValid())
     return juce::Result::fail("No backup selected.");
-  if (!modelsAvailable(rig, file_.getParentDirectory()))
+  if (!modelsAvailable(rig, root_))
     return juce::Result::fail("A model is missing or unreadable. Your current rig is unchanged.");
 
   // No preset identity: use the normal mute, model loading and full undo
   // path without writing to the preset store or selecting a save target.
   owner_.supersedeStagedPreset();
   owner_.applyPreset({}, rig);
-  observed_ = {};
-  if (isTimerRunning())
-    observe(true);
+  owner_.onRecoveryRecall();
   return juce::Result::ok();
 }

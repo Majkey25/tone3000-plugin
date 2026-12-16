@@ -11,6 +11,7 @@
 // the same few small files (and the week-based GC clears them eventually).
 
 #include "chain_test_helpers.h"
+#include "RecoveryFile.h"
 
 #include <gtest/gtest.h>
 
@@ -391,6 +392,65 @@ TEST(LocalLoadTest, PathRejectsBadInputs) {
   // Rejected loads must not leave a block behind.
   EXPECT_TRUE(firstToneBlock(proc).isVoid());
   dir.deleteRecursively();
+}
+
+TEST(LocalLoadTest, StashSweepProtectsOnlyLocalReferencesInValidRecoveryFiles) {
+  using namespace t3k::recovery;
+  juce::TemporaryFile temp;
+  const auto root = temp.getFile();
+  const auto stash = root.getChildFile("LocalModels");
+  ASSERT_TRUE(stash.createDirectory().wasOk());
+  const auto old = juce::Time::getCurrentTime() - juce::RelativeTime::days(8);
+  for (const auto* name : {"active.nam", "alternate.nam", "cover.jpg", "old.wav", "unused.nam", "catalog.wav"}) {
+    const auto file = stash.getChildFile(name);
+    ASSERT_TRUE(file.replaceWithText("model"));
+    ASSERT_TRUE(file.setLastModificationTime(old));
+  }
+  ASSERT_TRUE(stash.getChildFile("recent.wav").replaceWithText("recent"));
+
+  const auto write = [&](const char* name, const char* side, const char* type, const juce::String& json) {
+    juce::ValueTree rig("StandaloneRecovery"), chain("ChainSnapshot"), block("ChainBlock");
+    rig.setProperty("savedAt", old.toMilliseconds(), nullptr);
+    rig.getOrCreateChildWithName("Params", nullptr).appendChild(juce::ValueTree("Param"), nullptr);
+    rig.appendChild(chain, nullptr);
+    for (const auto lane : kChainSides)
+      chain.appendChild(juce::ValueTree(chainSideTreeName(lane)), nullptr);
+    block.setProperty("type", type, nullptr);
+    block.setProperty("activeModelId", 1, nullptr);
+    block.setProperty("toneJson", json, nullptr);
+    chain.getChildWithName(side).appendChild(block, nullptr);
+    juce::MemoryOutputStream body, file;
+    rig.writeToStream(body);
+    file.write("T3R1", 4);
+    file.writeInt(static_cast<int>(body.getDataSize()));
+    file.writeInt(static_cast<int>(checksum(body.getData(), body.getDataSize())));
+    file.write(body.getData(), body.getDataSize());
+    ASSERT_TRUE(root.getChildFile(name).replaceWithData(file.getData(), file.getDataSize()));
+  };
+  write(kFileName, "HeadChainBlocks", "nam", R"({
+    "local_image":"file:///previous/LocalModels/cover.jpg",
+    "models":[{"id":1,"model_url":"file:///previous/LocalModels/active.nam"},
+              {"id":2,"model_url":"file:///previous/LocalModels/alternate.nam"},
+              {"id":3,"model_url":"https://test.invalid/catalog.wav"}]})");
+  write(kPreviousFileName, "TailChainBlocks", "ir",
+        R"({"models":[{"id":1,"model_url":"file:///previous/LocalModels/old.wav"}]})");
+  sweepLocalModelStash(root);
+  for (const auto* name : {"active.nam", "alternate.nam", "cover.jpg", "old.wav", "recent.wav"})
+    EXPECT_TRUE(stash.getChildFile(name).existsAsFile()) << name;
+  EXPECT_FALSE(stash.getChildFile("unused.nam").exists());
+  EXPECT_FALSE(stash.getChildFile("catalog.wav").exists());
+
+  // Matching names in a corrupt body are not reliable references.
+  const auto latest = root.getChildFile(kFileName);
+  juce::MemoryBlock corrupt;
+  ASSERT_TRUE(latest.loadFileAsData(corrupt));
+  ASSERT_GT(corrupt.getSize(), 12u);
+  static_cast<char*>(corrupt.getData())[8] ^= 1;
+  ASSERT_TRUE(latest.replaceWithData(corrupt.getData(), corrupt.getSize()));
+  ASSERT_TRUE(root.getChildFile(kPreviousFileName).deleteFile());
+  sweepLocalModelStash(root);
+  EXPECT_EQ(stash.getNumberOfChildFiles(juce::File::findFiles), 1);
+  EXPECT_TRUE(stash.getChildFile("recent.wav").existsAsFile());
 }
 
 // The stash path a block persists as its model_url is absolute, and the tone

@@ -167,18 +167,18 @@ struct TONE3000Processor::PresetBaseline {
   }
 
   // Called under chainMutex. No snapshots, parameter lookups or allocations.
-  bool differs(const TONE3000Processor& processor) const {
+  PresetComparison compare(const TONE3000Processor& processor) const {
     if (!valid)
-      return false;
+      return PresetComparison::unavailable;
     if (processor.stereoEnabled.load() != stereo || processor.isSpreadPre() != spreadPre ||
         processor.chainBranch.active != branch.has_value() ||
         processor.chainMerge.active != merge.has_value() ||
         (branch && processor.chainBranch.home != *branch) ||
         (merge && processor.chainMerge.home != *merge))
-      return true;
+      return PresetComparison::modified;
     for (const auto& [parameter, value] : values)
       if (std::abs(parameter->getValue() - value) > 1.0e-6f)
-        return true;
+        return PresetComparison::modified;
     for (const auto side : kChainSides) {
       const auto& saved = blocks[static_cast<size_t>(side)];
       size_t index = 0;
@@ -187,12 +187,12 @@ struct TONE3000Processor::PresetBaseline {
         if (block == nullptr || block->type == ChainBlockType::INSERT)
           continue;
         if (index >= saved.size() || !saved[index++].matches(*block))
-          return true;
+          return PresetComparison::modified;
       }
       if (index != saved.size())
-        return true;
+        return PresetComparison::modified;
     }
-    return false;
+    return PresetComparison::clean;
   }
 
   bool valid = false, stereo = false, spreadPre = false;
@@ -202,12 +202,16 @@ struct TONE3000Processor::PresetBaseline {
 };
 
 bool TONE3000Processor::isPresetModified(const juce::String& presetId) {
+  return comparePreset(presetId) == PresetComparison::modified;
+}
+
+TONE3000Processor::PresetComparison TONE3000Processor::comparePreset(const juce::String& presetId) {
   {
     juce::ScopedLock lock(chainMutex);
     if (presetId.isEmpty() || presetId != activePresetId || pendingPresetId.isNotEmpty())
-      return false;
+      return PresetComparison::unavailable;
     if (presetBaseline)
-      return presetBaseline->differs(*this);
+      return presetBaseline->compare(*this);
   }
 
   // A DAW session can open on an edited rig. Resolve its reference once,
@@ -215,10 +219,10 @@ bool TONE3000Processor::isPresetModified(const juce::String& presetId) {
   auto saved = std::make_shared<PresetBaseline>(*this, presetManager.load(presetId));
   juce::ScopedLock lock(chainMutex);
   if (presetId != activePresetId || pendingPresetId.isNotEmpty())
-    return false;
+    return PresetComparison::unavailable;
   if (!presetBaseline)
     presetBaseline = std::move(saved);
-  return presetBaseline->differs(*this);
+  return presetBaseline->compare(*this);
 }
 
 juce::var TONE3000Processor::getPresetList() const {
@@ -536,7 +540,7 @@ void TONE3000Processor::applyPreset(const juce::String& presetId, const juce::Va
     // Retain the outgoing faceplate too, without changing ordinary loads.
     if (reverting || presetId.isEmpty()) {
       auto undo = captureChainSnapshot();
-      undo.appendChild(capturePresetParameters(), nullptr);
+      captureHistoryRig(undo, presetId.isEmpty());
       chainHistory.push(std::move(undo), {});
     } else {
       pushChainHistory();

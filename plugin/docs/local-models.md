@@ -160,10 +160,12 @@ Its lifecycle is self-maintaining:
 
 - **Liveness is mtime.** Every use re-stamps the file: stash writes, reads
   in `fetchModelFromUrl`, and cache-hit loads via `refreshLocalStashCopy`.
-- **GC.** `cleanLocalModelStash` (once per process, off-thread) deletes
-  stash files unused for a week. Clearing on startup would be wrong:
-  instances in other processes may still hold undo history that references
-  the files by path.
+- **GC.** `cleanLocalModelStash` runs once per process on a worker thread.
+  Stash files expire after a week of disuse. Every format sharing the folder
+  keeps the models and artwork referenced by either valid
+  [standalone recovery file](standalone-recovery.md), including the other
+  captures in a folder tone. Recovery files contain references only. The
+  sweep compares file names and never opens a model to check its contents.
 - **The name is the address.** A block's `model_url` persists the stash
   path absolutely, in presets, DAW/app state and undo snapshots. Reads go
   back through `resolveLocalModelFile`, which falls back to the same file

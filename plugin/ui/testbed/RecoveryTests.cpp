@@ -3,6 +3,7 @@
 #include "MockBackend.h"
 #include "MockSession.h"
 #include "services/RigRecovery.h"
+#include "views/settings/RecoverySection.h"
 #include "views/settings/SettingsScreen.h"
 
 namespace t3k::ui::testbed {
@@ -15,15 +16,21 @@ struct RecoveryTests : juce::UnitTest {
     struct NoShell : Shell {
       void setExtraContentHeight(int, int) override {}
     } shell;
-    struct MissingBackup : RigRecovery {
-      juce::Result prepareRestore(juce::String&) override { return juce::Result::fail("No rig backup yet."); }
+    struct MockRecovery : RigRecovery {
+      bool hasBackup(Copy copy) const override { return copy == Copy::latest ? latest : previous; }
+      juce::Result prepareRestore(juce::String&, Copy copy) override {
+        requested = copy;
+        return juce::Result::fail("No rig backup yet.");
+      }
       juce::Result confirmRestore() override {
         ++restores;
         return juce::Result::ok();
       }
       void cancelRestore() override {}
-      bool lastWriteFailed() const override { return failed; }
-      bool failed = false;
+      Issue issue() const override { return problem; }
+      Issue problem = Issue::none;
+      Copy requested = Copy::latest;
+      bool latest = false, previous = false;
       int restores = 0;
     } recovery;
     MockBackend backend(juce::var{});
@@ -69,14 +76,54 @@ struct RecoveryTests : juce::UnitTest {
     expect(!buttonBox.isEmpty() && screen.getLocalBounds().contains(buttonBox));
     expect(!messageBox.isEmpty() && screen.getLocalBounds().contains(messageBox));
     expect(buttonBox.getBottom() <= messageBox.getY());
-    recovery.failed = true;
+    beginTest("Show blocked backups and let users switch them off while Advanced Tools is hidden");
+    const auto warning = [&](const juce::String& prefix) {
+      return drive::find(screen, [&](juce::Component& c) {
+        return c.isVisible() && c.getTitle().startsWith(prefix);
+      }) != nullptr;
+    };
+    toggle->onClick();
+    recovery.problem = RigRecovery::Issue::write;
     recovery.sendSynchronousChangeMessage();
-    expect(message->getTitle().startsWith("Could not update the backup"));
-    recovery.failed = false;
+    expect(warning("Could not update the backup"));
+    recovery.problem = RigRecovery::Issue::loading;
     recovery.sendSynchronousChangeMessage();
-    expect(!message->isVisible());
+    expect(warning("Waiting for models"));
+    recovery.problem = RigRecovery::Issue::failedModel;
+    recovery.sendSynchronousChangeMessage();
+    expect(warning("Backups paused. Retry"));
+    recovery.problem = RigRecovery::Issue::none;
+    recovery.sendSynchronousChangeMessage();
+    expect(!warning("Backups paused."));
     prefs.setBool(UiPrefs::kAdvancedTools, false);
+    expect(warning("Backups paused. Turn on Advanced Tools"));
+    expect(drive::buttonNamed(screen, "Back Up Rig Edits") == toggle);
+    expect(drive::buttonNamed(screen, "Restore Rig Backup") == restore);
+    toggle->onClick();
+    expect(!prefs.getBool(RigRecovery::kAutoBackup, true));
     expect(drive::buttonNamed(screen, "Restore Rig Backup") == nullptr);
+
+    beginTest("Both backup generations remain discoverable without re-enabling automatic writes");
+    recovery.latest = recovery.previous = true;
+    recovery.sendSynchronousChangeMessage();
+    expect(drive::buttonNamed(screen, "Back Up Rig Edits") == nullptr);
+    expect(drive::buttonNamed(screen, "Restore Rig Backup") == restore);
+    auto* previous = drive::buttonNamed(screen, "Restore Previous Session");
+    expect(previous != nullptr);
+    if (previous) {
+      previous->onClick();
+      expect(recovery.requested == RigRecovery::Copy::previous);
+      restore->onClick();
+      expect(recovery.requested == RigRecovery::Copy::latest);
+      expectEquals(recovery.restores, 0);
+    }
+
+    beginTest("The JUCE alert binds Escape to Cancel and no default shortcut to Restore");
+    auto alert = screen.getLookAndFeel().createAlertWindowForOptions(RecoverySection::restorePrompt(screen, "12:00"));
+    auto* cancel = alert->getButton("Cancel");
+    auto* confirm = alert->getButton("Restore");
+    expect(cancel && cancel->isRegisteredForShortcut(juce::KeyPress(juce::KeyPress::escapeKey)));
+    expect(confirm && !confirm->isRegisteredForShortcut(juce::KeyPress(juce::KeyPress::returnKey)));
   }
 };
 

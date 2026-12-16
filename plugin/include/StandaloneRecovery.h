@@ -18,10 +18,11 @@ public:
   StandaloneRecovery(TONE3000Processor& owner, t3k::ui::UiPrefs& prefs, juce::File root = {});
   ~StandaloneRecovery() override;
 
-  juce::Result prepareRestore(juce::String& savedAt) override;
+  bool hasBackup(Copy copy) const override;
+  juce::Result prepareRestore(juce::String& savedAt, Copy copy = Copy::latest) override;
   juce::Result confirmRestore() override;
   void cancelRestore() override { pending_ = {}; }
-  bool lastWriteFailed() const override { return writeFailed_.load(); }
+  Issue issue() const override { return issue_.load(); }
 
   // Message thread. No writes on enable, during restore or without edits.
   void checkpoint();
@@ -32,13 +33,16 @@ private:
   void prefChanged(const juce::String& key) override;
   void sync();
   void observe(bool baseline);
+  void setIssue(Issue next);
+  juce::File fileFor(Copy copy) const;
 
   TONE3000Processor& owner_;
   t3k::ui::UiPrefs& prefs_;
-  const juce::File file_;
+  const juce::File root_;
   juce::ValueTree observed_, pending_;
   juce::uint32 revision_ = 0;
-  std::atomic<bool> writeFailed_{false};
+  std::atomic<Issue> issue_{Issue::none};
   std::atomic<unsigned> generation_{0};
+  bool wroteThisSession_ = false;  // worker only, across preference changes
   std::unique_ptr<juce::ThreadPool> writer_;
 };

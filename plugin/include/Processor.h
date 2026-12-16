@@ -1048,7 +1048,14 @@ private:
   static const std::vector<juce::String>& presetParameterIds();
   struct PresetBaseline;
   std::shared_ptr<const PresetBaseline> presetBaseline;
+  enum class PresetComparison { unavailable, clean, modified };
+  PresetComparison comparePreset(const juce::String& presetId);
   juce::ValueTree capturePresetParameters() const;
+  struct HistoryPreset;
+  void captureHistoryRig(juce::ValueTree& snapshot, bool includeIdentity) const;
+  void exchangeHistoryRig(juce::ValueTree& current, const juce::ValueTree& params);
+  void applyHistoryParams(const juce::ValueTree& params);
+  std::function<void()> onRecoveryRecall;
   bool startPresetLoad(const juce::String& presetId, bool revert);
   // True when nothing distinguishes the state from a fresh instance: no
   // active preset, mono mode, no tone blocks, every preset-managed parameter
