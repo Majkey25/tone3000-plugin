@@ -13,7 +13,11 @@ MidiMapState MidiMapState::parse(const juce::var& v) {
   s.mappings = list<MidiMapping>(v, "mappings", [](const juce::var& m) {
     return MidiMapping{str(m, "targetId"),
                        str(m, "source", "cc") == "note" ? MidiSource::note : MidiSource::cc,
-                       integer(m, "number")};
+                       integer(m, "number"),
+                       static_cast<float>(num(m, "minimum")),
+                       static_cast<float>(num(m, "maximum", 1.0)),
+                       boolean(m, "reverse"),
+                       boolean(m, "pickup")};
   });
   return s;
 }

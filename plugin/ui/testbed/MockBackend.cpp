@@ -461,6 +461,14 @@ bool MockBackend::removeMidiMapping(const juce::String& targetId) {
 // typed number supersedes a learn armed for the same target.
 bool MockBackend::setMidiCcMapping(const juce::String& targetId, int cc) {
   if (cc < 0 || cc > 127) return false;
+  for (auto& m : *midiMap_["mappings"].getArray()) {
+    if (m["targetId"].toString() != targetId || m["source"].toString() != "cc") continue;
+    m.getDynamicObject()->setProperty("number", cc);
+    if (midiMap_["learnTargetId"].toString() == targetId)
+      midiMap_.getDynamicObject()->setProperty("learnTargetId", "");
+    notifyMidiMapChanged();
+    return true;
+  }
   juce::Array<juce::var> kept;
   for (const auto& m : *midiMap_["mappings"].getArray())
     if (m["targetId"].toString() != targetId)
@@ -475,6 +483,21 @@ bool MockBackend::setMidiCcMapping(const juce::String& targetId, int cc) {
   if (map->getProperty("learnTargetId").toString() == targetId) map->setProperty("learnTargetId", "");
   notifyMidiMapChanged();
   return true;
+}
+
+bool MockBackend::setMidiCcOptions(const juce::String& targetId, float minimum, float maximum,
+                                   bool reverse, bool pickup) {
+  for (auto& m : *midiMap_["mappings"].getArray()) {
+    if (m["targetId"].toString() != targetId || m["source"].toString() != "cc") continue;
+    auto& o = *m.getDynamicObject();
+    o.setProperty("minimum", minimum);
+    o.setProperty("maximum", maximum);
+    o.setProperty("reverse", reverse);
+    o.setProperty("pickup", pickup);
+    notifyMidiMapChanged();
+    return true;
+  }
+  return false;
 }
 
 juce::var MockBackend::getMeterLevels() {

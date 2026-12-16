@@ -21,6 +21,9 @@ constexpr int kCcFieldWidth = 54;
 
 const juce::String kEmptyCopy =
     "No mappings yet. Choose a control, then move it on your MIDI device or type its CC number.";
+const juce::String kExpressionHelp =
+    "Assign the same CC to several controls to move them together. Min and Max limit each control's travel. "
+    "Reverse swaps the pedal direction. Pickup waits until the pedal reaches the current setting.";
 const juce::String kPresetsCaption =
     "Map Previous / Next Preset to step through presets from CC or note buttons. Program change messages also "
     "switch presets directly; each preset shows its PC number in the preset browser.";
@@ -64,7 +67,8 @@ public:
   static int targetCellHeight() { return lineHeight(kTitlePx) + kSubtitleGap + lineHeight(kSubtitlePx); }
   // The row's content height (flex align center) before padding.
   virtual int contentHeight() const { return juce::jmax(targetCellHeight(), kIconButton); }
-  int height() const { return 2 * kRowPadY + contentHeight() + (first_ ? 0 : 1); }
+  virtual int extraHeight() const { return 0; }
+  int height() const { return 2 * kRowPadY + contentHeight() + extraHeight() + (first_ ? 0 : 1); }
 
   void paint(juce::Graphics& g) override {
     if (!first_) {
@@ -83,7 +87,8 @@ public:
 protected:
   // Content box: inside the padding and the top hairline.
   juce::Rectangle<int> contentBox() const {
-    return getLocalBounds().withTrimmedTop(first_ ? 0 : 1).reduced(kRowPadX, kRowPadY);
+    return getLocalBounds().withTrimmedTop(first_ ? 0 : 1).withTrimmedBottom(extraHeight())
+                           .reduced(kRowPadX, kRowPadY);
   }
   // Width taken by the right-hand controls (including the gaps before them).
   virtual int trailingWidth() const = 0;
@@ -98,16 +103,117 @@ private:
   bool first_ = true;
 };
 
+// Each destination has its own travel and pickup latch, even for a shared
+// pedal. Keep numeric drafts local until Return or blur.
+class MidiMapSection::ExpressionControls : public juce::Component {
+public:
+  using Commit = std::function<void(const MidiMapping&)>;
+
+  ExpressionControls(const MidiMapping& mapping, Commit onCommit) : commit_(std::move(onCommit)) {
+    configureField(minimum_, "Min %", true);
+    configureField(maximum_, "Max %", false);
+    reverse_.setName("Reverse");
+    reverse_.setDescription("Swap the heel and toe values");
+    pickup_.setName("Pickup");
+    pickup_.setDescription("Wait until the pedal reaches the current value");
+    reverse_.onChange = [this](bool on) {
+      mapping_.reverse = on;
+      commit_(mapping_);
+    };
+    pickup_.onChange = [this](bool on) {
+      mapping_.pickup = on;
+      commit_(mapping_);
+    };
+    addAndMakeVisible(reverse_);
+    addAndMakeVisible(pickup_);
+    sync(mapping);
+  }
+
+  void sync(const MidiMapping& mapping) {
+    mapping_ = mapping;
+    if (!minimum_.hasFocus()) minimum_.setText(percent(mapping.minimum));
+    if (!maximum_.hasFocus()) maximum_.setText(percent(mapping.maximum));
+    if (reverse_.value() != mapping.reverse) reverse_.setValue(mapping.reverse, false);
+    if (pickup_.value() != mapping.pickup) pickup_.setValue(mapping.pickup, false);
+  }
+
+  static int height() { return lineHeight(kSmallPx) + 5 + kFieldHeight; }
+
+  void resized() override {
+    const auto width = columnWidth();
+    const int fieldWidth = juce::jmin(60, width - 6);
+    const int y = getHeight() - kFieldHeight;
+    minimum_.setBounds((width - fieldWidth) / 2, y, fieldWidth, kFieldHeight);
+    maximum_.setBounds(width + minimum_.getX(), y, fieldWidth, kFieldHeight);
+    reverse_.setCentrePosition(2 * width + width / 2, y + kFieldHeight / 2);
+    pickup_.setCentrePosition(3 * width + width / 2, y + kFieldHeight / 2);
+  }
+
+  void paint(juce::Graphics& g) override {
+    const auto width = static_cast<float>(columnWidth());
+    float x = 0;
+    for (const auto* label : {"Min %", "Max %", "Reverse", "Pickup"}) {
+      paint::cssLine(g, label, x, 0, static_cast<float>(lineHeight(kSmallPx)), width,
+                     Fonts::sans(kSmallPx), theme::kSubtle, juce::Justification::centred);
+      x += width;
+    }
+  }
+
+private:
+  static constexpr int kFieldHeight = 28;
+  int columnWidth() const { return juce::jmin(84, getWidth() / 4); }
+  static juce::String percent(float value) {
+    return juce::String(value * 100.0f, 2).trimCharactersAtEnd("0").trimCharactersAtEnd(".");
+  }
+
+  void configureField(TextField& field, const juce::String& label, bool minimum) {
+    field.setName(label);
+    field.setAccessibleLabel(minimum ? "Minimum percent" : "Maximum percent");
+    field.setFont(Fonts::mono(kSmallPx));
+    field.setCornerRadius(form::kFieldRadius);
+    field.setBorder(form::kFieldBorder);
+    field.setPadding(4, 3, 3);
+    field.setJustification(juce::Justification::centred);
+    field.onEnter = field.onBlur = [this, minimum] { commitField(minimum); };
+    field.onEscape = [this, minimum] {
+      (minimum ? minimum_ : maximum_).setText(percent(minimum ? mapping_.minimum : mapping_.maximum));
+    };
+    addAndMakeVisible(field);
+  }
+
+  void commitField(bool minimum) {
+    auto& field = minimum ? minimum_ : maximum_;
+    auto& bound = minimum ? mapping_.minimum : mapping_.maximum;
+    const auto text = field.text().trim().replaceCharacter(',', '.');
+    if (text == percent(bound)) return;
+    const float next = text.getFloatValue() / 100.0f;
+    const bool validNumber = text.isNotEmpty() && text != "." && text.containsOnly("0123456789.") &&
+                             text.indexOfChar('.') == text.lastIndexOfChar('.');
+    if (validNumber && next >= 0.0f && next <= 1.0f &&
+        (minimum ? next < mapping_.maximum : next > mapping_.minimum)) {
+      bound = next;
+      commit_(mapping_);
+    } else {
+      help::announce("Enter 0 to 100 percent, with Min below Max.");
+    }
+    field.setText(percent(bound));
+  }
+
+  MidiMapping mapping_;
+  Commit commit_;
+  TextField minimum_, maximum_;
+  PillToggle reverse_, pickup_;
+};
+
 // MappingRow
 // Source + behaviour on the right, then the borderless re-learn / remove
 // icon buttons (muted at rest, white on hover).
 class MidiMapSection::MappingRow : public Row {
 public:
   MappingRow(const MidiMapping& mapping, juce::String context, std::function<void()> onRelearn,
-             std::function<void()> onRemove)
+             std::function<void()> onRemove, ExpressionControls::Commit onEdit)
       : Row(mapping.targetId, std::move(context)),
         source_(midi::sourceLabel(mapping)),
-        behaviour_(midi::behaviorLabel(mapping)),
         relearn_(Icon::RotateCcw, kIconButton, 14),
         remove_(Icon::X, kIconButton, 15) {
     for (auto* b : {&relearn_, &remove_}) {
@@ -119,16 +225,33 @@ public:
     // Spoken: which mapping each button acts on, and what it maps from.
     relearn_.setTitle("Re-learn " + targetTitle());
     remove_.setTitle("Remove " + targetTitle());
+    relearn_.onClick = std::move(onRelearn);
+    remove_.onClick = std::move(onRemove);
+    if (onEdit) {
+      expression_ = std::make_unique<ExpressionControls>(mapping, std::move(onEdit));
+      addAndMakeVisible(*expression_);
+    }
+    sync(mapping);
+  }
+
+  bool matches(const MidiMapping& mapping, const juce::String& context, bool editable) const {
+    return source_ == midi::sourceLabel(mapping) && context == Row::context() &&
+           editable == (expression_ != nullptr);
+  }
+
+  void sync(const MidiMapping& mapping) {
+    if (expression_) expression_->sync(mapping);
+    behaviour_ = midi::behaviorLabel(mapping);
     const auto spoken = source_ + ", " + behaviour_;
     relearn_.setDescription(spoken);
     remove_.setDescription(spoken);
     auto groupDescription = spokenContext(Row::context());
     setDescription(groupDescription.isNotEmpty() ? groupDescription + ", " + spoken : spoken);
-    relearn_.onClick = std::move(onRelearn);
-    remove_.onClick = std::move(onRemove);
+    repaint();
   }
 
   int contentHeight() const override { return juce::jmax(Row::contentHeight(), sourceCellHeight()); }
+  int extraHeight() const override { return expression_ ? 10 + ExpressionControls::height() : 0; }
 
   void paint(juce::Graphics& g) override {
     Row::paint(g);
@@ -148,6 +271,8 @@ public:
     const int y = box.getY() + (box.getHeight() - kIconButton) / 2;
     remove_.setBounds(box.getRight() - kIconButton, y, kIconButton, kIconButton);
     relearn_.setBounds(remove_.getX() - kIconGap - kIconButton, y, kIconButton, kIconButton);
+    if (expression_)
+      expression_->setBounds(box.getX(), box.getBottom() + 10, box.getWidth(), ExpressionControls::height());
   }
 
 private:
@@ -161,6 +286,7 @@ private:
 
   juce::String source_, behaviour_;
   IconButton relearn_, remove_;
+  std::unique_ptr<ExpressionControls> expression_;
 };
 
 // LearningRow
@@ -255,7 +381,7 @@ public:
     rows_ = std::move(rows);
     for (size_t i = 0; i < rows_.size(); ++i) {
       rows_[i]->setFirst(i == 0);
-      addAndMakeVisible(*rows_[i]);
+      if (rows_[i]->getParentComponent() != this) addAndMakeVisible(*rows_[i]);
     }
     empty_.setVisible(rows_.empty());
     heightChanged();
@@ -265,13 +391,13 @@ public:
     resized();
   }
 
-  // Hands back the row for `targetId` (so a listening row survives a rebuild).
+  // Keep the child attached so typing or tabbing between fields survives a
+  // store refresh. A row that isn't reused detaches on destruction.
   std::unique_ptr<Row> takeRow(const juce::String& targetId) {
     for (auto it = rows_.begin(); it != rows_.end(); ++it)
       if ((*it)->targetId() == targetId) {
         auto row = std::move(*it);
         rows_.erase(it);
-        removeChildComponent(row.get());
         return row;
       }
     return nullptr;
@@ -310,6 +436,7 @@ private:
 MidiMapSection::MidiMapSection(Services& services)
     : services_(services),
       list_(std::make_unique<ListCard>()),
+      expressionHelp_(kExpressionHelp),
       caption_(kPresetsCaption),
       channel_("MIDI Channel", "Omni listens on every channel.") {
   picker_.setPlaceholder("Choose a control");
@@ -323,34 +450,36 @@ MidiMapSection::MidiMapSection(Services& services)
 
   add(*list_);
   add(picker_, form::kControlGap);
+  add(expressionHelp_, form::kControlGap);
   add(caption_, form::kControlGap);
   add(channel_, form::kSectionGap);
 
   services_.midiMap.addListener(this);
   services_.chain.addListener(this);
+  services_.prefs.addListener(this);
   rebuild();
 }
 
 MidiMapSection::~MidiMapSection() {
+  services_.prefs.removeListener(this);
   services_.chain.removeListener(this);
   services_.midiMap.removeListener(this);
 }
 
 juce::String MidiMapSection::targetContext(const juce::String& targetId) const {
-  const auto block = midi::blockPowerTarget(targetId);
-  if (!block) {
-    const auto* target = midi::targetById(targetId);
-    return target != nullptr ? target->group : juce::String();
-  }
+  const auto* target = midi::targetById(targetId);
+  if (target == nullptr) return {};
+  if (target->blockIndex < 0) return target->group;
   const auto& chain = services_.chain.state();
   const bool stereo = chain.chainRight.has_value();
   // Lanes are only worth naming while two exist.
-  const juce::String lane = block->right ? "Chain R" : stereo ? "Chain L" : "Chain";
+  const juce::String lane = target->right ? "Chain R" : stereo ? "Chain L" : "Chain";
   const juce::String sep = juce::String::fromUTF8(" \xc2\xb7 ");
-  if (block->right && !stereo) return lane + sep + "Stereo off";
+  if (target->right && !stereo) return lane + sep + "Stereo off";
   // Positions count along the side's signal path, like the processor's.
-  const auto path = chain.pathBlocks(block->right ? ChainSide::right : ChainSide::left);
-  if (block->index < static_cast<int>(path.size())) return lane + sep + path[static_cast<size_t>(block->index)]->tone.title;
+  const auto path = chain.pathBlocks(target->right ? ChainSide::right : ChainSide::left);
+  const auto index = static_cast<size_t>(target->blockIndex);
+  if (index < path.size()) return lane + sep + path[index]->tone.title;
   return lane + sep + "Empty slot";
 }
 
@@ -358,6 +487,7 @@ void MidiMapSection::rebuild() {
   const auto& state = services_.midiMap.state();
   if (!state) return;
   const auto& learn = state->learnTargetId;
+  const bool advanced = services_.prefs.getBool(UiPrefs::kAdvancedTools, false);
 
   // The listening row survives a rebuild for the same target (its typed
   // draft with it); a new target starts clean.
@@ -384,9 +514,26 @@ void MidiMapSection::rebuild() {
       pending = false;
     } else {
       const auto id = mapping.targetId;
+      const auto context = targetContext(id);
+      const auto* target = midi::targetById(id);
+      const bool editable = mapping.source == MidiSource::cc && target != nullptr &&
+                            target->kind == midi::TargetKind::continuous && (advanced || mapping.hasCustomOptions());
+      auto existing = list_->takeRow(id);
+      auto* row = dynamic_cast<MappingRow*>(existing.get());
+      if (row != nullptr && row->matches(mapping, context, editable)) {
+        row->sync(mapping);
+        rows.push_back(std::move(existing));
+        continue;
+      }
+      ExpressionControls::Commit onEdit;
+      if (editable) {
+        onEdit = [this](const MidiMapping& next) {
+          defer([this, next] { services_.midiMap.setCcOptions(next); });
+        };
+      }
       rows.push_back(std::make_unique<MappingRow>(
-          mapping, targetContext(id), [this, id] { defer([this, id] { services_.midiMap.startLearn(id); }); },
-          [this, id] { defer([this, id] { services_.midiMap.removeMapping(id); }); }));
+          mapping, context, [this, id] { defer([this, id] { services_.midiMap.startLearn(id); }); },
+          [this, id] { defer([this, id] { services_.midiMap.removeMapping(id); }); }, std::move(onEdit)));
     }
   }
   // A learn armed for a not-yet-mapped target renders as a pending row at
@@ -394,26 +541,24 @@ void MidiMapSection::rebuild() {
   if (pending) rows.push_back(makeLearning(learn));
   list_->setRows(std::move(rows));
 
-  // Picker: still-unmapped targets; block powers only for blocks that exist.
+  // Positions include shared head and tail blocks just as in the processor.
   const auto& chain = services_.chain.state();
-  auto laneCount = [&](bool right) {
-    const auto* items = right ? (chain.chainRight ? &*chain.chainRight : nullptr) : &chain.chain;
-    int n = 0;
-    if (items != nullptr)
-      for (const auto& item : *items) n += item.isTone() ? 1 : 0;
-    return n;
-  };
+  const auto leftCount = chain.pathBlocks(ChainSide::left).size();
+  const auto rightCount = chain.chainRight ? chain.pathBlocks(ChainSide::right).size() : 0;
   std::vector<SelectField::Option> options;
   for (const auto& target : midi::mappableTargets()) {
+    if (target.blockIndex >= 0) {
+      if (!advanced && target.kind == midi::TargetKind::continuous) continue;
+      if (static_cast<size_t>(target.blockIndex) >= (target.right ? rightCount : leftCount)) continue;
+    }
     if (state->mappingFor(target.id) != nullptr) continue;
-    if (const auto block = midi::blockPowerTarget(target.id); block && block->index >= laneCount(block->right))
-      continue;
     options.push_back({target.id, target.name, targetContext(target.id)});
   }
   const bool anyOptions = !options.empty();
   picker_.setOptions(std::move(options));
   picker_.setValue(std::nullopt);
   setShown(picker_, anyOptions);
+  setShown(expressionHelp_, advanced);
 
   channelSelect_.setValue(juce::String(state->channel));
   armTimeout();

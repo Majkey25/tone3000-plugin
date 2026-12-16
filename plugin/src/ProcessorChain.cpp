@@ -1368,6 +1368,7 @@ void TONE3000Processor::setStereoMode(bool enabled) {
   pushChainHistory();
 
   auto& right = lane(ChainSide::Right);
+  midiMapper.resetTakeover();
   stereoEnabled.store(enabled);
 
   if (!enabled)
@@ -1586,7 +1587,7 @@ bool TONE3000Processor::swapChains() {
 }
 
 bool TONE3000Processor::setBlockParam(const std::string& blockId, const juce::String& param,
-                                      double value) {
+                                      double value, bool fromExpression) {
   juce::ScopedLock lock(chainMutex);
   ChainBlock* block = findBlockById(blockId);
   if (block == nullptr || block->type == ChainBlockType::INSERT)
@@ -1600,9 +1601,12 @@ bool TONE3000Processor::setBlockParam(const std::string& blockId, const juce::St
     return false;
   }
 
-  // Continuous params coalesce a whole knob drag into one undo step.
-  pushChainHistory(isContinuous ? "param:" + juce::String(blockId) + ":" + param
-                                : juce::String());
+  // A pedal can sweep several blocks at once. Undo the whole sweep together.
+  if (fromExpression)
+    pushChainHistory("midi:expression");
+  else
+    pushChainHistory(isContinuous ? "param:" + juce::String(blockId) + ":" + param
+                                  : juce::String());
 
   if (param == "enabled") {
     block->enabled = value > 0.5;
@@ -1696,34 +1700,19 @@ bool TONE3000Processor::setBlockIrStereo(const std::string& blockId, bool stereo
   return true;
 }
 
-bool TONE3000Processor::toggleBlockPower(int position, bool rightLane) {
-  // The Right chain only processes in stereo mode; a mapped right-block
-  // stomp outside it must not edit chain state the user can't see.
-  if (rightLane && !isStereoMode())
-    return false;
+ChainBlock* TONE3000Processor::mappedBlock(int position, bool rightLane) {
+  if (position < 0 || (rightLane && !isStereoMode())) return nullptr;
+  for (const auto side : {ChainSide::Head, rightLane ? ChainSide::Right : ChainSide::Left,
+                          ChainSide::Tail})
+    for (const auto& block : lane(side))
+      if (block->type != ChainBlockType::INSERT && position-- == 0) return block.get();
+  return nullptr;
+}
 
-  // Resolve the position to a block id under the lock, then route through
-  // setBlockParam so a MIDI stomp is exactly a UI power click: undoable,
-  // revision-bumped, same validation. Positions count the tone blocks of
-  // that side's signal path: the head, the chain, the tail.
-  std::string blockId;
-  bool enabled = false;
-  {
-    juce::ScopedLock lock(chainMutex);
-    int seen = 0;
-    for (const ChainSide side :
-         {ChainSide::Head, rightLane ? ChainSide::Right : ChainSide::Left, ChainSide::Tail}) {
-      for (const auto& block : lane(side)) {
-        if (block->type == ChainBlockType::INSERT || seen++ != position)
-          continue;
-        blockId = block->id;
-        enabled = block->enabled;
-      }
-    }
-  }
-  if (blockId.empty())
-    return false;  // path shorter than the mapped slot
-  return setBlockParam(blockId, "enabled", enabled ? 0.0 : 1.0);
+bool TONE3000Processor::toggleBlockPower(int position, bool rightLane) {
+  juce::ScopedLock lock(chainMutex);
+  const auto* block = mappedBlock(position, rightLane);
+  return block != nullptr && setBlockParam(block->id, "enabled", block->enabled ? 0.0 : 1.0);
 }
 
 // ####################

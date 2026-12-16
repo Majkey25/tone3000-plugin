@@ -43,4 +43,12 @@ void MidiMapStore::setCcMapping(const juce::String& targetId, int number) {
   refresh();
 }
 
+void MidiMapStore::setCcOptions(const MidiMapping& mapping) {
+  const auto* current = state_ ? state_->mappingFor(mapping.targetId) : nullptr;
+  if (current == nullptr || current->source != MidiSource::cc || current->number != mapping.number)
+    return;  // deferred edit for a mapping that has since been replaced
+  backend_.setMidiCcOptions(mapping.targetId, mapping.minimum, mapping.maximum, mapping.reverse, mapping.pickup);
+  refresh();
+}
+
 }  // namespace t3k::ui

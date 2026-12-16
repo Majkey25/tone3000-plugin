@@ -279,6 +279,11 @@ bool ProcessorBackend::setMidiCcMapping(const juce::String& targetId, int cc) {
   return processor_.midiMapper.setCcMapping(targetId, cc);
 }
 
+bool ProcessorBackend::setMidiCcOptions(const juce::String& targetId, float minimum, float maximum,
+                                        bool reverse, bool pickup) {
+  return processor_.midiMapper.setCcOptions(targetId, minimum, maximum, reverse, pickup);
+}
+
 // Meters / tuner / auto-measure
 juce::var ProcessorBackend::getMeterLevels() { return processor_.getMeterLevels(); }
 void ProcessorBackend::setTunerEnabled(bool enabled) { processor_.setTunerEnabled(enabled); }

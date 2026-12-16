@@ -222,6 +222,7 @@ void TONE3000Processor::reconcileChainFromTree(const juce::ValueTree& chainState
 }
 
 TONE3000Processor::Lane TONE3000Processor::restoreChainSnapshot(const juce::ValueTree& stored) {
+  midiMapper.resetTakeover();
   Lane retired;
   if (!stored.isValid())
     return retired;

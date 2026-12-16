@@ -5,7 +5,7 @@
 // gives up an armed learn after kLearnTimeoutMs unless the user is typing a
 // CC number into the listening row.
 //
-// Block-power targets are positional, so rows and the picker name each
+// Block targets are positional, so rows and the picker name each
 // chain slot after the tone currently in it (from the chain state).
 #pragma once
 
@@ -20,7 +20,8 @@
 
 namespace t3k::ui {
 
-class MidiMapSection : public FormStack, private MidiMapStore::Listener, private ChainStore::Listener {
+class MidiMapSection : public FormStack, private MidiMapStore::Listener, private ChainStore::Listener,
+                       private UiPrefs::Listener {
 public:
   static constexpr int kLearnTimeoutMs = 10000;
   // The list card and its rows.
@@ -36,13 +37,17 @@ public:
 private:
   class ListCard;
   class Row;
+  class ExpressionControls;
   class MappingRow;
   class LearningRow;
 
   void midiMapChanged() override { rebuild(); }
   void chainChanged(const ChainState&) override { rebuild(); }
+  void prefChanged(const juce::String& key) override {
+    if (key == UiPrefs::kAdvancedTools) rebuild();
+  }
   void rebuild();
-  // Row / picker subtitle: group, plus lane and live tone title for block powers.
+  // Row / picker subtitle: group, plus lane and live tone title for block controls.
   juce::String targetContext(const juce::String& targetId) const;
   void armTimeout();
   void commitCc();
@@ -53,7 +58,7 @@ private:
   Services& services_;
   std::unique_ptr<ListCard> list_;
   SelectField picker_{"Control to map"};
-  Paragraph caption_;
+  Paragraph expressionHelp_, caption_;
   FieldRow channel_;
   SelectField channelSelect_{"MIDI channel"};
   // Digits-only draft of a typed CC number for the listening row; one learn

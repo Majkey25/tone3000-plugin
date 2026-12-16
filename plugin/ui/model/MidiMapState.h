@@ -13,6 +13,12 @@ struct MidiMapping {
   juce::String targetId;
   MidiSource source = MidiSource::cc;
   int number = 0;
+  float minimum = 0.0f, maximum = 1.0f;
+  bool reverse = false, pickup = false;
+
+  bool hasCustomOptions() const {
+    return minimum != 0.0f || maximum != 1.0f || reverse || pickup;
+  }
 };
 
 struct MidiMapState {

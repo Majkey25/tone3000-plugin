@@ -126,6 +126,8 @@ public:
   void cancelMidiLearn() override;
   bool removeMidiMapping(const juce::String& targetId) override;
   bool setMidiCcMapping(const juce::String& targetId, int cc) override;
+  bool setMidiCcOptions(const juce::String& targetId, float minimum, float maximum,
+                        bool reverse, bool pickup) override;
 
   juce::var getMeterLevels() override;
   // As the processor: closing the tuner clears the mute.

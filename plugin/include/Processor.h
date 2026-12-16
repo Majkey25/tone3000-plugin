@@ -275,7 +275,8 @@ public:
   // (normalized 0..1). Returns false for unknown blocks/params. Continuous
   // params defer their revision bump to the end of the gesture (see
   // deferredRevisionBump) so drag-rate calls never force full chain resyncs.
-  bool setBlockParam(const std::string& blockId, const juce::String& param, double value);
+  bool setBlockParam(const std::string& blockId, const juce::String& param, double value,
+                     bool fromExpression = false);
 
   // Per-block NAM A2 size, in NAM's slimmable-size domain (0..1, clamped;
   // 0.0 = lite, 1.0 = full; see ChainBlock::namSlimSize). Chain state like
@@ -1011,6 +1012,8 @@ private:
   // loads. No-op when the lane is shorter than N, and for the Right lane
   // outside stereo mode, so an inert lane is never edited invisibly.
   bool toggleBlockPower(int position, bool rightLane);
+  // Caller holds chainMutex. MIDI positions count tone blocks along a signal path.
+  ChainBlock* mappedBlock(int position, bool rightLane);
 
   // Preset internals (ProcessorPresets.cpp).
   // The faceplate parameters a preset carries. Explicitly scoped: rig

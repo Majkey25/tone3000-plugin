@@ -56,11 +56,16 @@ const std::vector<MappableTarget>& mappableTargets() {
         {"chainInvertLeft", "Invert L", "Stereo", K::toggle},
         {"chainInvertRight", "Invert R", "Stereo", K::toggle},
     };
-    for (int i = 1; i <= kBlockPowerTargets; ++i)
-      t.push_back({"block" + juce::String(i) + "Power", "Block " + juce::String(i) + " Power", "Chain", K::toggle});
-    for (int i = 1; i <= kBlockPowerTargets; ++i)
-      t.push_back({"rightBlock" + juce::String(i) + "Power", "Block " + juce::String(i) + " Power", "Chain R",
-                   K::toggle});
+    for (const bool right : {false, true}) {
+      for (int i = 1; i <= kBlockPositions; ++i) {
+        const auto id = (right ? "rightBlock" : "block") + juce::String(i);
+        const auto name = "Block " + juce::String(i) + " ";
+        const auto group = right ? "Chain R" : "Chain";
+        t.push_back({id + "Power", name + "Power", group, K::toggle, i - 1, right});
+        for (const auto* control : {"Input", "Mix", "Output"})
+          t.push_back({id + control, name + control, group, K::continuous, i - 1, right});
+      }
+    }
     return t;
   }();
   return table;
@@ -70,16 +75,6 @@ const MappableTarget* targetById(const juce::String& id) {
   for (const auto& t : mappableTargets())
     if (t.id == id) return &t;
   return nullptr;
-}
-
-std::optional<BlockPowerTarget> blockPowerTarget(const juce::String& targetId) {
-  // ^(right)?[bB]lock(\d+)Power$
-  const bool right = targetId.startsWith("right");
-  auto rest = right ? targetId.substring(5) : targetId;
-  if (!(rest.startsWith("block") || rest.startsWith("Block")) || !rest.endsWith("Power")) return std::nullopt;
-  const auto digits = rest.substring(5, rest.length() - 5);
-  if (digits.isEmpty() || !digits.containsOnly("0123456789")) return std::nullopt;
-  return BlockPowerTarget{digits.getIntValue() - 1, right};
 }
 
 juce::String noteName(int note) {
@@ -94,10 +89,10 @@ juce::String sourceLabel(const MidiMapping& mapping) {
 
 juce::String behaviorLabel(const MidiMapping& mapping) {
   const auto* target = targetById(mapping.targetId);
-  const auto kind = target != nullptr ? std::optional(target->kind) : std::nullopt;
-  if (kind == TargetKind::trigger) return "Trigger";
-  if (kind == TargetKind::toggle || mapping.source == MidiSource::note) return "Toggle";
-  return "Absolute";
+  if (target != nullptr && target->kind == TargetKind::trigger) return "Trigger";
+  if ((target != nullptr && target->kind == TargetKind::toggle) || mapping.source == MidiSource::note)
+    return "Toggle";
+  return mapping.pickup ? "Pickup" : "Absolute";
 }
 
 }  // namespace t3k::ui::midi

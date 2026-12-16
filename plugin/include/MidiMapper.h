@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <functional>
+#include <optional>
 #include <vector>
 
 /**
@@ -18,11 +19,12 @@
  *
  * Targets come in five kinds:
  *   - APVTS parameters ("gateThreshold").
- *   - Positional block powers ("block1Power" = the first tone block in the
+ *   - Positional block controls ("block1Power" = the first tone block in the
  *     Left lane, "rightBlock1Power" = the first in the Right lane; stereo
  *     only). Positional addressing is deliberate: block ids are ephemeral
  *     (tone swaps, preset loads), but "my second stomp bypasses block 2" is
- *     a pedalboard fact that should survive all of that.
+ *     a pedalboard fact that should survive all of that. Input, Mix and
+ *     Output use the same positions, e.g. "rightBlock2Mix".
  *   - Stereo mode ("stereoEnabled"): chain state, not a parameter, so it
  *     gets the same virtual-target treatment as block powers.
  *   - Preset steps ("presetPrevious" / "presetNext"): fire-per-press
@@ -35,7 +37,8 @@
  * control may drive any number of targets. A global channel filter (omni by
  * default) gates everything, program changes included. Behavior is derived
  * from the pairing instead of configured:
- *   - CC on a continuous parameter → absolute (value/127 → normalized).
+ *   - CC on a continuous parameter → absolute (value/127 → normalized),
+ *     optionally with an output range, direction and soft takeover.
  *   - CC on any toggle/trigger target (boolean parameter, block power,
  *     stereo mode, preset step) → fires once per press. Press detection
  *     (see applyEvent): value ≥ 64 fires; a value < 64 also fires unless it
@@ -53,15 +56,16 @@
  * Threading: the audio thread applies mappings under a SpinLock try-lock
  * (skipping one buffer on the rare contended edit) and never mutates the map.
  * Parameter writes go through setValueNotifyingHost, the standard MIDI-learn
- * path, which hosts accept from the processing callback. Everything else is
- * deferred to the message thread via AsyncUpdater: learn captures, program
+ * path, which hosts accept from the processing callback. Continuous block
+ * messages accumulate in the mapping and a message-thread timer drains
+ * them at most once per frame. AsyncUpdater handles learn captures, program
  * changes, preset steps, and block-power / stereo toggles (chain edits take
  * the chain lock and are undoable, so they must never run on the audio
  * thread). Pending toggles are parity-coalesced (XOR per block, a flip
  * counter for stereo, a signed step sum for presets), so two stomps before
  * the async hop still net out to the right state.
  */
-class MidiMapper : private juce::AsyncUpdater {
+class MidiMapper : private juce::AsyncUpdater, private juce::Timer {
 public:
   explicit MidiMapper(juce::AudioProcessorValueTreeState& parameters);
   ~MidiMapper() override;
@@ -70,7 +74,7 @@ public:
   void processMidi(const juce::MidiBuffer& midi);
 
   // Message thread (the UI's calls).
-  /** { channel, learnTargetId, mappings: [{ targetId, source, number }] } */
+  /** Continuous CC mappings include minimum, maximum, reverse and pickup. */
   juce::var getState() const;
   /** Global channel filter: 0 = omni, 1-16 = that channel only. */
   void setChannelFilter(int channel);
@@ -85,6 +89,15 @@ public:
       learn armed for it. Rejects unknown targets and numbers outside
       0-127. */
   bool setCcMapping(const juce::String& targetId, int ccNumber);
+  /** Edit a continuous CC assignment. Bounds are normalized, minimum < maximum. */
+  bool setCcOptions(const juce::String& targetId, float minimum, float maximum,
+                    bool reverse, bool pickup);
+  /** Invalidate pending expression edits and re-arm soft takeover when a
+      new chain snapshot replaces the current rig. Safe under the chain lock. */
+  void resetTakeover() noexcept { generation.fetch_add(1); }
+  /** Check inside the chain lock when applying onBlockParam. A host restore
+      can invalidate a pending edit while the message thread waits for it. */
+  bool isBlockEditCurrent() const noexcept { return deliveryGeneration == generation.load(); }
 
   // Plugin state.
   juce::ValueTree toValueTree() const;
@@ -103,6 +116,10 @@ public:
   /** A mapped block-power control fired for the given chain position
       (rightLane = the Right lane's Nth tone block, stereo mode only). */
   std::function<void(int blockIndex, bool rightLane)> onBlockPowerToggle;
+  /** Same position and lane as power, parameter = inputGain, mix or outputGain.
+      Read returns nullopt for a missing slot or a disabled right lane. */
+  std::function<std::optional<float>(int, bool, const char*)> readBlockParam;
+  std::function<void(int, bool, const char*, float)> onBlockParam;
   /** A mapped stereo-mode control fired (net of parity coalescing). */
   std::function<void()> onStereoToggle;
   /** Mapped preset prev/next controls fired; delta is the net step count
@@ -114,7 +131,7 @@ public:
 
 private:
   enum class Source : int { cc = 0, note = 1 };
-  enum class Kind : int { parameter = 0, blockPower = 1, stereoMode = 2, presetStep = 3, tuner = 4 };
+  enum class Kind { parameter, blockPower, blockParam, stereoMode, presetStep, tuner };
 
   /** Virtual target id for the chain's stereo on/off (chain state, not an
       APVTS parameter; the UI catalog uses the same id). */
@@ -126,19 +143,50 @@ private:
   /** Virtual target id for the tuner screen (the UI catalog uses the same id). */
   static constexpr const char* kTunerTarget = "tuner";
 
+  struct BlockTarget {
+    int index = -1;
+    bool right = false;
+    const char* param = nullptr;  // nullptr for power
+  };
+  static BlockTarget blockTargetFor(const juce::String& targetId);
+
+  // Retain the path of a fast pedal sweep as well as its final value.
+  // A move across the pickup point and back between ticks still counts.
+  struct Sweep {
+    int low = 127, high = 0, last = -1;
+    void add(int value) noexcept;
+  };
+
+  struct CcOptions {
+    float minimum = 0.0f, maximum = 1.0f;
+    bool reverse = false, pickup = false;
+    bool valid() const noexcept { return minimum >= 0 && minimum < maximum && maximum <= 1; }
+    float valueFor(int cc) const noexcept;
+  };
+
+  struct Takeover {
+    int previous = -1;
+    float lastTarget = -1;
+    bool active = false;
+    bool accepts(const CcOptions&, Sweep, float current) noexcept;
+  };
+
   struct Mapping {
     juce::String targetId;
     Kind kind = Kind::parameter;
     juce::RangedAudioParameter* param = nullptr;  // Kind::parameter only
-    int blockIndex = -1;                          // Kind::blockPower only
-    bool rightBlock = false;                      // Kind::blockPower only: Right lane
+    BlockTarget block;
     int presetDelta = 0;                          // Kind::presetStep only: +1 / -1
     Source source = Source::cc;
     int number = 0;       // CC number or note number
-    bool toggle = false;  // derived: non-parameter kind, boolean param, or note source
+    bool toggle = false;
     // Audio-thread scratch for CC press detection (see applyEvent): the last
     // controller value seen for this mapping, -1 before the first event.
     int lastCcValue = -1;
+    CcOptions options;
+    Takeover takeover;
+    Sweep pending;  // block CCs or parity of note-on events
+    juce::uint32 generation = 0;
   };
 
   static Source sourceFromString(const juce::String& s) {
@@ -146,26 +194,18 @@ private:
   }
   static const char* sourceToString(Source s) { return s == Source::note ? "note" : "cc"; }
 
-  /** Parsed block-power target: index -1 for anything else. */
-  struct BlockPowerTarget {
-    int index = -1;
-    bool right = false;
-  };
-
-  /** "block3Power" → {2, left}, "rightBlock3Power" → {2, right}; index -1
-      for anything else. Bounded by the width of the pending-toggle bitmask. */
-  static BlockPowerTarget blockPowerTargetFor(const juce::String& targetId);
-
   bool isValidTarget(const juce::String& targetId) const {
-    return blockPowerTargetFor(targetId).index >= 0 || targetId == kStereoTarget ||
+    return blockTargetFor(targetId).index >= 0 || targetId == kStereoTarget ||
            targetId == kPresetPrevTarget || targetId == kPresetNextTarget ||
            targetId == kTunerTarget || parameters.getParameter(targetId) != nullptr;
   }
 
   Mapping makeMapping(const juce::String& targetId, Source source, int number) const;
+  void replaceMapping(Mapping mapping);  // caller holds mapLock
   void applyEvent(Mapping& mapping, const juce::MidiMessage& msg);
+  void timerCallback() override;
 
-  /** All deferred work lands here on the message thread: commit a pending
+  /** Message thread: commit a pending
       learn capture, deliver program changes and block toggles, and fire
       onChanged when the map/learn state actually moved. */
   void handleAsyncUpdate() override;
@@ -177,12 +217,15 @@ private:
 
   mutable juce::SpinLock mapLock;
   std::vector<Mapping> mappings;
+  std::atomic<juce::uint32> generation{1};
+  juce::uint32 deliveryGeneration = 0;  // message thread only
+  std::atomic<bool> blockPending{false};
 
   std::atomic<int> channelFilter{0};  // 0 = omni
 
   // Learn handshake. The audio thread disarms on first capture and records
   // the source into the atomics; handleAsyncUpdate turns them into a mapping.
-  // learnTargetId is message-thread-only (set before arming, read on commit).
+  // mapLock also protects learnTargetId against off-thread state restore.
   std::atomic<bool> learnArmed{false};
   std::atomic<int> capturedSource{0};
   std::atomic<int> capturedNumber{-1};  // -1 = nothing captured

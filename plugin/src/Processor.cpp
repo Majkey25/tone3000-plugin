@@ -108,6 +108,21 @@ TONE3000Processor::TONE3000Processor()
   midiMapper.onBlockPowerToggle = [this](int index, bool right) {
     toggleBlockPower(index, right);
   };
+  midiMapper.readBlockParam = [this](int index, bool right, const char* name) -> std::optional<float> {
+    juce::ScopedLock lock(chainMutex);
+    if (const auto* block = mappedBlock(index, right)) {
+      if (std::strcmp(name, "inputGain") == 0) return block->inputGainNormalized;
+      if (std::strcmp(name, "outputGain") == 0) return block->outputGainNormalized;
+      if (std::strcmp(name, "mix") == 0) return block->mixNormalized;
+    }
+    return std::nullopt;
+  };
+  midiMapper.onBlockParam = [this](int index, bool right, const char* name, float value) {
+    juce::ScopedLock lock(chainMutex);
+    if (!midiMapper.isBlockEditCurrent()) return;
+    if (const auto* block = mappedBlock(index, right))
+      setBlockParam(block->id, name, value, true);
+  };
   midiMapper.onStereoToggle = [this] { setStereoMode(!isStereoMode()); };
 
   // Both chains start at their minimum slot layout (kMinLaneSlots
