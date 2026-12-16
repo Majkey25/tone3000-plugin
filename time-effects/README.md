@@ -1,76 +1,114 @@
-# Flanger and digital delay
+# T3K FX
 
-[Watch with sound](compare.mp4) · [Control ranges and signal path](https://github.com/Majkey25/tone3000-plugin/blob/d23c08a0b8e5216adacf93b545a114d4c387aec2/plugin/docs/time-effects.md) · [Fork checks](https://github.com/Majkey25/tone3000-plugin/actions/runs/49807120625)
+[Player guide and control ranges](https://github.com/Majkey25/tone3000-plugin/blob/dd35a47eca515bea540018a725b665ac66345e6e/plugin/docs/chain-effects.md) · [Watch the 30-second placement test](compare.mp4) · [Hear all twelve effects](library.mp4)
 
-Turn on **Show time effects** in Plugin Settings to reveal **FX** next to Output. Open the panel and power on just the sound you need. Both effects start off. Loading a preset that uses them brings the button back even when the preference is off.
+**What happens if you move a delay in front of a driven amp?** The repeats hit the amp together with the next attack. Put the delay after the amp and it echoes the already distorted note. The second and third clips below let you hear the difference using the same phrase, model and gain.
 
-[![Four states of the time effects panel](compare.gif)](compare.mp4)
+[![Five signal paths with the same test amp, including Delay before and after the amp](compare.gif)](compare.mp4)
 
-## Listen for the difference
-
-The same phrase plays four times without level normalisation. Listen to the chord at 2.12 seconds and the quiet space after the last note. In the last pass the delay repeats the sweep you already heard.
-
-| Start | Panel | WAV | What to listen for |
+| Start | Chain and screenshot | Stereo WAV | Listen for |
 | --- | --- | --- | --- |
-| 0 s | [Both off](dry.png) | [Dry](dry.wav) | Single attacks, then silence |
-| 6 s | [Flanger](flanger.png) | [Sweep](flanger.wav) | A change of colour as the chord rings |
-| 12 s | [Delay](delay.png) | [Repeats](delay.wav) | A distinct first echo 375 ms after the note |
-| 18 s | [Both on](both.png) | [Combined](both.wav) | The same moving timbre in successive repeats |
+| 0 s | [Amp only](dry.png) | [Reference](dry.wav) | The short plucks, then the held chord and the rest at the end. |
+| 6 s | [Delay → Amp](before.png) | [Before](before.wav) | Echoes interacting with the next note at the amp input. |
+| 12 s | [Amp → Delay](after.png) | [After](after.wav) | The amplified attack recurring every 375 ms. |
+| 18 s | [Amp → Flanger](flanger.png) | [Flanger](flanger.wav) | A slow moving notch across the chord. |
+| 24 s | [Amp → Delay → Flanger](both.png) | [Both](both.wav) | The sweep moving through the repeats. |
 
-![RMS level over six seconds, with a shaded interval after the last note](levels.svg)
+## Try it in the standalone app
 
-[Download the 50 ms RMS readings](levels.csv). The shaded area starts when the synthetic instrument stops. The graph uses the same vertical scale for all four passes. Its display floor is −80 dBFS.
+1. Enable [**Show T3K FX**](settings.png) under **Plugin Settings → Display**. It starts off. [The default editor](plain.png) keeps its original controls.
+2. Select an empty **+** and open [**T3K FX** on Select tone](browser.png). These effects are built in. [The picker works offline](offline.png).
+3. Pick **Delay**, drag the tile across the amp and use its power switch to compare. For a slapback, set Time to 95 ms, Feedback to 0% and Mix to 15%.
+4. Choose **Advanced** to [filter the echoes or follow the song tempo](sync.png). Try a dotted eighth at 120 BPM. For a different texture add **Flanger** and [adjust its centre time, stereo phase and cuts](negative.png).
+5. Save your preset. Hiding the picker leaves existing blocks audible and editable. To remove an effect, remove its tile.
 
-## Recreate the sound
+![Three groups in the native effect picker](picker.png)
 
-| Section | Settings |
-| --- | --- |
-| Flanger | Rate 0.25 Hz, Depth 50%, Feedback +25%, Mix 35% |
-| Delay | Time 375 ms, Feedback 35%, Mix 25% |
+## Twelve effects in 72 seconds
 
-The delay time is in milliseconds. At 120 BPM the default matches a dotted eighth note. For other tempos divide 45,000 by BPM. For a short slap, set Time to 95 ms, Feedback to 0% and Mix to 15%.
+[Play the video with sound](library.mp4). Each six-second passage starts with a basic view, then shows the advanced controls without changing the sound. Use the WAV links for lossless audio. All twelve passes put the effect after the test amp.
+
+| Start | Effect | Try this | Controls | Audio |
+| --- | --- | --- | --- | --- |
+| 0 s | **Delay** | Sync a repeat to the song, then use Duck to leave space for the attack. | [Basic](basic-after.png) · [Advanced](advanced-after.png) | [WAV](after.wav) |
+| 6 s | **Tape Echo** | Darken the repeats with High cut and add a little Flutter. | [Basic](basic-echo.png) · [Advanced](advanced-echo.png) | [WAV](echo.wav) |
+| 12 s | **Reverb** | Separate the pick attack from the room with Pre-delay. | [Basic](basic-reverb.png) · [Advanced](advanced-reverb.png) | [WAV](reverb.wav) |
+| 18 s | **Chorus** | Widen a held chord with a slow Rate and a stereo Phase offset. | [Basic](basic-chorus.png) · [Advanced](advanced-chorus.png) | [WAV](chorus.wav) |
+| 24 s | **Flanger** | Change Delay to move the comb notches, then reverse the sign of Feedback. | [Basic](basic-flanger.png) · [Advanced](advanced-flanger.png) | [WAV](flanger.wav) |
+| 30 s | **Phaser** | Increase Stages for more notches and set the sweep Centre. | [Basic](basic-phaser.png) · [Advanced](advanced-phaser.png) | [WAV](phaser.wav) |
+| 36 s | **Tremolo** | Move Shape from smooth pulses towards a square wave. | [Basic](basic-tremolo.png) · [Advanced](advanced-tremolo.png) | [WAV](tremolo.wav) |
+| 42 s | **Rotary** | Change Speed and let Ramp control how fast the horn catches up. | [Basic](basic-rotary.png) · [Advanced](advanced-rotary.png) | [WAV](rotary.wav) |
+| 48 s | **Octaver** | Drop a bass line an octave. Try a longer Window on low notes. | [Basic](basic-octaver.png) · [Advanced](advanced-octaver.png) | [WAV](octaver.wav) |
+| 54 s | **Harmonizer** | Balance two fixed intervals with Blend. The voices do not follow a musical key. | [Basic](basic-harmonizer.png) · [Advanced](advanced-harmonizer.png) | [WAV](harmonizer.wav) |
+| 60 s | **Pitch Pedal** | Move an expression pedal from unison to an octave up and back. | [Basic](basic-whammy.png) · [Advanced](advanced-whammy.png) | [WAV](whammy.wav) |
+| 66 s | **Envelope Filter** | Play harder to move Cutoff. Use Release to set the return speed. | [Basic](basic-envelope.png) · [Advanced](advanced-envelope.png) | [WAV](envelope.wav) |
+
+<details>
+<summary>Preview the basic controls without sound</summary>
+
+[![Twelve effects shown in the native editor testbed](library.gif)](library.mp4)
+
+</details>
+
+For **Pitch Pedal**, learn a continuous CC at the block's position in MIDI Mapping. The audio sweeps CC11 on channel 1 from 0 to 127 between 0.7 and 1.7 seconds, holds it and returns from 2.6 to 3.6 seconds. The screenshot shows the heel position. Check the mapping after reordering. The **Harmonizer** uses 50% Blend. Other effect values use the defaults.
+
+## Signal and measurement
 
 ```mermaid
 flowchart LR
-    Rig["Rig output"] --> F["Flanger"]
-    F --> D["Digital delay"]
-    D --> EQ["Tone controls"]
-    EQ --> Level["Output"]
+    phrase["Same synthesized phrase"] --> pre["Delay"] --> amp1["NAM amp"] --> a["before.wav"]
+    phrase --> amp2["NAM amp"] --> post["Delay"] --> b["after.wav"]
+    a --> rms["Stereo RMS per 50 ms"]
+    b --> rms
 ```
 
-[Default editor](plain.png) · [Both effects with Gate and Pitch visible](full.png) · [Plugin Settings](settings.png)
+![Measured level of both delay placements over six seconds](levels.svg)
 
-## How the demo was made
+[Measured levels](levels.csv) use both channels. The plot stops at −80 dBFS. The WAVs retain the original gain, including differences in loudness. No normalisation, extra fades or added effects were applied after rendering.
 
-Windows Release at [`d23c08a`](https://github.com/Majkey25/tone3000-plugin/commit/d23c08a0b8e5216adacf93b545a114d4c387aec2). The native UiTestbed drove the power switches by keyboard. The video pairs its panel captures with separate processor renders. The on-screen meters belong to the fixture and do not measure the WAV files.
+The Windows Release screenshots, videos, [first timing run](callback.csv) and listening clips come from [5060a99](https://github.com/Majkey25/tone3000-plugin/commit/5060a99b3914caf68f20ff610e3797cb3fd10862). The JUCE testbed rendered the screenshots with repeatable fixture data. The videos pair those stills with separate audio renders through the actual processor and the bundled test amp. Screen meters are illustrative. At [dd35a47](https://github.com/Majkey25/tone3000-plugin/commit/dd35a47eca515bea540018a725b665ac66345e6e) I re-rendered 45 gallery captures and 16 editor scenarios. The images matched the earlier files byte for byte. Both repeat renders of all 15 audio passes matched the original floating-point output exactly. No physical instrument, audio interface or commercial DAW was used.
 
-A six-second synthetic plucked-string phrase with decaying harmonics went into both channels of a fresh processor for each pass. The rack was empty, the gate was off and the effects used the settings above. Each WAV contains one channel of the result, 288,000 samples at 48 kHz, exported as 24-bit PCM. The MP4 uses AAC. No microphone, external effects or recorded performance were used.
+### Reproduce the audio
 
-The default delay's first repeat starts 18,000 samples after its source. Before WAV encoding, the first two 375 ms windows matched the expected dry and first-repeat gains within 0.00001 in linear sample value.
-
-## Render the four WAVs
-
-The [optional listening test](render.cpp) makes the input from eight plucked notes. It drives the normal processor callback and writes four six-second, little-endian float files. It does not use a sound card. The test only runs when selected explicitly.
-
-1. In a disposable checkout of [the effects branch at 95b6deb](https://github.com/Majkey25/tone3000-plugin/tree/95b6debb547f7622b443b3c2c8bcf77a7c804cd9), configure a Release build as described in the project README.
-2. Download [render.cpp](render.cpp) and append its contents to the end of `test/src/time_effects_processor_tests.cpp`, after the closing namespace. Rebuild the `DspTests` target. This changes only the test translation unit in your checkout.
-3. From an empty directory, run the following commands with the built test executable and FFmpeg on your path. The test refuses to overwrite an existing `time-effects-demo` directory. The loop uses a POSIX shell.
+1. Check out [dd35a47](https://github.com/Majkey25/tone3000-plugin/commit/dd35a47eca515bea540018a725b665ac66345e6e). In a disposable checkout, append [render.cpp](render.cpp) to `test/src/time_effects_processor_tests.cpp` and rebuild `DspTests` in Release. This only adds a disabled test. Run it from a new empty directory.
+2. Use the following commands with the executable on your path. The test creates a new `chain-effects-demo` directory and refuses to replace an earlier run.
 
 ```sh
 DspTests --gtest_also_run_disabled_tests --gtest_filter=TimeEffectsDemo.DISABLED_Render
-cd time-effects-demo
-for pass in dry flanger delay both
-do
-  ffmpeg -n -f f32le -ar 48000 -ac 1 -i "$pass.f32" -c:a pcm_s24le "$pass.wav"
-done
+cd chain-effects-demo
+ffmpeg -f f32le -ar 48000 -ac 2 -i before.f32 -c:a pcm_s24le before.wav
 ```
 
-I repeated the render on Windows at `95b6deb` after adding the tuner and alignment fixes. All four raw float files and all four WAVs were byte-identical to the original run on the same machine. On other builds, compare sample counts and timing first. Floating-point rounding and WAV metadata can vary.
+3. Repeat the last command for each render. Each file contains 288,000 stereo frames. The amp plays half a second of silence before the six-second phrase to settle the rig. The gate is off. The test moves the same type of block with the normal chain reorder operation.
 
-## Reproduce the checks
+The [first run on dd35a47](callback-final.csv) and [repeat run](callback-repeat.csv) each cover 4,500 calls per pass at 48 kHz and 64 frames per call. The single-buffer budget is 1,333 μs. Times include the full rig. All 67,500 calls in each run finished within that budget. The longest call took 1,284.2 μs in the first run, while other test activity was in progress, and 467.8 μs in the repeat. These are elapsed times from an unpaced offline run and include scheduling delays. They cannot establish a safe live buffer size on another machine.
 
-- Run `DspTests --gtest_filter=TimeEffects*`. This covers bypass, interpolation, stereo isolation, timing, rapid changes, old sessions, MIDI, the tuner and the alignment probe. The processor comparison checks the full wet waveform against a delayed dry reference at 44.1, 48 and 96 kHz in mono and stereo. A single-sample stimulus can fall between decimation phases at 96 kHz. The final regression uses a raised cosine.
-- Run `UiTestbed --selftest` and `UiTestbed --capture shots chrome-time-effects`. With **Show time effects** off, turn on Delay from the host. **FX** must appear. Open it, turn Delay off and press Escape. The button stays while focused and disappears after focus moves.
-- Try **MIDI Learn** on Delay Power and Feedback. Bypass the host, then resume processing. A bypass callback or a transport reset clears the old echoes. A host that sends neither signal can pause and later resume the delay history.
+### Verify playback in a VST3 host
 
-These are post-rig effects with a fixed order. Time is set manually. A physical pedal, a real instrument and dynamic tempo changes are outside the recorded demo.
+The [small Windows SDK host](vst3.cpp) loads the Release module, connects the controller and audio component, restores each effect, and checks the effect identifier on readback. It activates the buses, plays half a second of silence followed by the same 288,000 input frames, stops processing and deactivates the component before the next case. This exercises the VST3 audio path without opening an editor or audio device. The host supplies the same samples at each rate, so the phrase lasts a different amount of time at each rate.
+
+[Results for dd35a47](vst3.csv) cover 361 renders and 301 comparisons. Each rig has one effect and no amp. The block-size tests keep Pitch Pedal at 75%. This isolates wrapper, restore and timing differences from model loading.
+
+- At 48 kHz stereo with 64 frames, compare all twelve effects against their direct processor renders, sample by sample.
+- At 44.1, 48 and 96 kHz, in mono and stereo, compare each effect with its own 64-frame VST3 render. Test 16, 257 and 512 frames and a variable sequence of 1, 17, 127, 3, 257, 64 and 512. The variable run follows the 512-frame run with the same advertised maximum.
+- At 48 kHz stereo with 64 frames, send the same CC11 sweep through two routes. The direct processor receives raw MIDI. The SDK host asks the controller for the CC11 parameter and sends the gesture through VST3 parameter queues. The direct sweep must differ from the static pedal before comparing both routes.
+- Reject any non-finite result, a peak below or equal to 0.0001, or an absolute sample difference of 0.00001 or more.
+
+**What the test caught.** [Before the restart fix](vst3-before.csv) at 5060a99, 24 of 300 comparisons exceeded the tolerance. All involved reactivating the processor at 44.1 kHz using the same maximum block size. The largest error was 0.180054 on Pitch Pedal. Reinitialising the rate converter on prepare gives it a fresh fractional sample position and enough startup space even at 16 frames. A separate regression test feeds a note during the host's program-change notification and checks that a late reset cannot erase the first repeat.
+
+**Result at dd35a47.** All 301 comparisons passed. The largest absolute sample difference was 0.000000536442. Direct processor and VST3 output matched exactly for all twelve stereo references and for the additional CC11 sweep.
+
+Run these commands from a Visual Studio x64 developer prompt in the directory containing the demo sources. Use a disposable user profile and the same checkout for both builds. The flag acknowledges that you isolated the profile yourself. It does not sandbox the module. Replace the three paths with the checkout, demo and generated audio directories.
+
+```bat
+set "SOURCE=C:\work\tone3000-plugin"
+set "DEMO=C:\work\time-effects"
+set "AUDIO=C:\work\renders\chain-effects-demo"
+set "SDK=%SOURCE%\libs\juce\modules\juce_audio_processors_headless\format_types\VST3_SDK"
+set "MODULE=%SOURCE%\build\plugin\TONE3000_artefacts\Release\VST3\TONE3000.vst3\Contents\x86_64-win\TONE3000.vst3"
+cl /nologo /std:c++20 /EHsc /O2 /I"%SDK%" /Fe:fx-host.exe vst3.cpp ole32.lib user32.lib
+cd /d "%AUDIO%"
+"%DEMO%\fx-host.exe" --isolated-profile "%MODULE%" > vst3.csv
+```
+
+The test prints **Clean shutdown PASS** after all comparisons and module teardown. The local build disabled network services and redirected JUCE's application data and document paths to scratch directories. The test does not cover a commercial DAW's MIDI translation or behaviour when a host stops sending callbacks without deactivating the processor.
