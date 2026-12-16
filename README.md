@@ -1,0 +1,33 @@
+# TONE3000 contributions
+
+Each PR targets `main` independently. [Hear Delay before and after the amp](time-effects/compare.mp4) in 30 seconds, [watch a four-bar take](integration/bars.mp4) or [compare the two editor runs](editor-refresh/README.md). For more than one change, check the [pairwise merge table](COMBINING.md) first.
+
+## Focused fixes
+
+| PR | What to check | Evidence |
+| --- | --- | --- |
+| [#399 Balance](https://github.com/tone-3000/tone3000-plugin/pull/399) | Scroll through 0 dB in either direction. A drag still snaps to centre. | [Video](balance/wheel.mp4) · [Wheel values](balance/README.md) · [Tests](https://github.com/Majkey25/tone3000-plugin/blob/8d5de5afc5b13b5c58d43a83349f154cf0abb52d/plugin/ui/testbed/SelfTests.cpp#L1498) |
+| [#398 Profiler](https://github.com/tone-3000/tone3000-plugin/pull/398) | The offline Python report separates callbacks by frame count and exact deadline, even when two deadlines round to the same value. | [Compare reports](profiler/README.md) · [Test cases](https://github.com/Majkey25/tone3000-plugin/blob/a0a2abead7d19483ee99c2319e2c04633c888dbf/script/test_profile_report.py) |
+| [#396 Host compatibility](https://github.com/tone-3000/tone3000-plugin/pull/396) | At 96 kHz the reported delay matches the measured 45 samples. CLAP rejects a damaged session without replacing the rig. | [Reproduction steps](integration/host.md) · [Measurements](integration/latency.csv) |
+| [#401 Editor refresh](https://github.com/tone-3000/tone3000-plugin/pull/401) | Keep keyboard focus, reuse unchanged artwork and reduce window churn during tests. | [Full runs and counts](editor-refresh/README.md) · [GIF](editor-refresh/editor.gif) |
+
+## Player workflows
+
+| PR | What to try | Demo |
+| --- | --- | --- |
+| [#389 Input profiles](https://github.com/tone-3000/tone3000-plugin/pull/389) | [Estimate trim by playing](integration/profiles.md) or calibrate against a known reference. | [Video](integration/profiles.mp4) |
+| [#400 Gate](https://github.com/tone-3000/tone3000-plugin/pull/400) | [Learn the idle noise](optional-tools/README.md#smart-noise-gate). Only **Apply** changes the threshold. | [Video](optional-tools/gate.mp4) · [Before](optional-tools/before.wav) · [After](optional-tools/after.wav) |
+| [#393 Frequency Split](https://github.com/tone-3000/tone3000-plugin/pull/393) | [Keep the bass clean](integration/split.md) and distort the attack. | [Video](integration/split.mp4) · [Low](split/low.wav) · [High](split/high.wav) · [Sum](split/joined.wav) |
+| [#402 T3K FX](https://github.com/tone-3000/tone3000-plugin/pull/402) | [Place twelve optional effects](time-effects/README.md) before or after an amp, on a branch or after the merge. | [All twelve in 72 s](time-effects/library.mp4) · [Delay before](time-effects/before.wav) · [Delay after](time-effects/after.wav) |
+| [#394 Loudness Match](https://github.com/tone-3000/tone3000-plugin/pull/394) | [Compare two cabinets](integration/match.md) at similar loudness using a fixed trim. | [Video](integration/match.mp4) · [Before](match/before.wav) · [After](match/after.wav) |
+| [#390 Recorder](https://github.com/tone-3000/tone3000-plugin/pull/390) | [Save the last riff](integration/record.md) or use four clicks to get ready for a timed take. | [History](integration/record.mp4) · [Bars](integration/bars.mp4) · [DI](integration/DI.wav) · [Processed](integration/Processed.wav) |
+| [#391 Scenes](https://github.com/tone-3000/tone3000-plugin/pull/391) | [Recall four sounds](integration/scenes.md) within one preset by keyboard or MIDI. | [Video](integration/scenes.mp4) · [Verse](scenes/before.wav) · [Chorus](scenes/after.wav) |
+| [#392 Live](https://github.com/tone-3000/tone3000-plugin/pull/392) | [Check a setlist offline](integration/live.md) and preload the next preset. | [Video](integration/live.mp4) · [Switches](live/switches.wav) |
+
+[![Live shows Twin cab playing, Chorus selected and Low end ready offline](integration/live.png)](integration/live.mp4)
+
+*The combined editor shows Live and Scenes together. Live can step through presets on its own. Adding the four scene buttons requires [integration work](INTEGRATION.md#combining-selected-changes).*
+
+## Reading the results
+
+The [editor gallery](integration/README.md) identifies the combined build behind each demo. The [Gate walkthrough](optional-tools/README.md#verification-notes) uses its own branch. Audio examples use synthetic inputs. Each PR lists its checks and remaining gaps. The [conflict table](COMBINING.md) lists the exact revision of each PR. See the [merge guide](INTEGRATION.md) for the original seven PRs, including conflicts and preset compatibility.
