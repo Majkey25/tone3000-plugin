@@ -108,6 +108,13 @@ juce::ValueTree TONE3000Processor::capturePreset() {
   return preset;
 }
 
+juce::Result TONE3000Processor::playDI(std::shared_ptr<const t3k::RetrospectiveRecorder::Take> take) {
+  if (!isStandalone() || isNonRealtime() || isSuspended())
+    return juce::Result::fail("Start standalone audio to play DI.");
+  if (tuner.isEnabled()) return juce::Result::fail("Close the tuner to play DI.");
+  return recorder.playDI(std::move(take));
+}
+
 std::unique_ptr<t3k::RetrospectiveRecorder::Take> TONE3000Processor::freezeRecording() {
   // Release the callback boundary before taking chainMutex for the
   // ordinary portable preset snapshot. No library entry or program change.

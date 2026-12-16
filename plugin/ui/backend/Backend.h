@@ -131,6 +131,11 @@ public:
   virtual int recordingMilliseconds() const = 0;
   virtual void clearRecording() = 0;
   virtual TakeWriter freezeRecording() = 0;
+  // The held writer owns the immutable take. Standalone can also loop
+  // its clean input through the live rig until the return fade completes.
+  virtual juce::Result playDI() = 0;
+  virtual void stopDI() = 0;
+  virtual bool pollDI() = 0;
 
   // Completion runs on the message thread. File work runs in the background.
   using PresetTransferDone = std::function<void(juce::Result)>;

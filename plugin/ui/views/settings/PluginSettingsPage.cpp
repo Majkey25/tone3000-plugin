@@ -95,6 +95,9 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
       showRecorder_("Show Recorder",
                     "Adds a button beside the tuner. Recording starts when you press Start recording. "
                     "The button stays visible until you save or clear your take."),
+      advancedTools_("Advanced Tools",
+                     "Adds Virtual Soundcheck to the recorder. Turn on Show Recorder to loop a clean "
+                     "take through your rig while you adjust the tone."),
       namSize_("NAM A2 Size",
                "Default size for new NAM blocks. Existing blocks keep their own, so presets load as saved."),
       lite_("A2-Lite", "Sounds great and uses less CPU"),
@@ -165,6 +168,10 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   add(display_, showGate_);
   add(display_, showPitch_);
   add(display_, showRecorder_);
+  if (services_.chain.state().standalone) {
+    advancedTools_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kAdvancedTools, on); };
+    add(display_, advancedTools_);
+  }
 
   // NAM A2 Size.
   namSize_.setInlineLabel();
@@ -274,7 +281,7 @@ PluginSettingsPage::~PluginSettingsPage() {
 }
 
 void PluginSettingsPage::prefChanged(const juce::String& key) {
-  if (key == UiPrefs::kShowRecorderControl) syncRecorderPref();
+  if (key == UiPrefs::kShowRecorderControl || key == UiPrefs::kAdvancedTools) syncRecorderPref();
   if (key == UiPrefs::kShowHints || key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl ||
       key == UiPrefs::kShowBlockSizeControl || key == UiPrefs::kShowBlockNormalizeControl)
     syncPrefs();
@@ -282,6 +289,7 @@ void PluginSettingsPage::prefChanged(const juce::String& key) {
 
 void PluginSettingsPage::syncRecorderPref() {
   showRecorder_.setValue(services_.prefs.getBool(UiPrefs::kShowRecorderControl, false));
+  advancedTools_.setValue(services_.prefs.getBool(UiPrefs::kAdvancedTools, false));
 }
 
 void PluginSettingsPage::syncPrefs() {

@@ -54,9 +54,10 @@ private:
     SegmentedText countIn, click;
     PillButton folder{"Choose folder", PillButton::Style::outline};
     PillButton forget{"Off", PillButton::Style::outline};
+    ArmButton play{"Play DI", PillButton::Style::outline};
     ArmButton arm{"Start recording", PillButton::Style::outline};
     PillButton save{"Save take", PillButton::Style::filled};
-    juce::String status, duration, notice;
+    juce::String status, duration, notice, hint;
     juce::String destination;
     bool timed = false;
     float fill = 0;
@@ -71,7 +72,8 @@ private:
   void refresh();
   void syncVisibility();
   void prefChanged(const juce::String& key) override;
-  void sharedPrefsChanged() override { syncVisibility(); }
+  void sharedPrefsChanged() override;
+  bool soundcheckEnabled() const;
   bool freeze();
   void pick(const juce::File& suggested);
   void write(const juce::File& target);
@@ -87,6 +89,7 @@ private:
   int seconds_ = 60;
   int elapsed_ = -1;
   bool busy_ = false;
+  bool playing_ = false;
   bool retry_ = false;
   Backend::TakeWriter frozen_;
   Backend::TakeExport export_;

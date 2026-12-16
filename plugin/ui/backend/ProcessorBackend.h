@@ -80,6 +80,9 @@ public:
   int recordingMilliseconds() const override;
   void clearRecording() override;
   TakeWriter freezeRecording() override;
+  juce::Result playDI() override;
+  void stopDI() override;
+  bool pollDI() override;
 
   void exportPresetBackup(const juce::File& file, PresetTransferDone done) override;
   void importPresets(const juce::Array<juce::URL>& urls, PresetTransferDone done) override;
@@ -141,6 +144,7 @@ private:
   TONE3000Processor& processor_;
   juce::Component& peerHost_;
   std::unique_ptr<StandaloneAudioSettings> audioSettings_;
+  std::weak_ptr<const t3k::RetrospectiveRecorder::Take> heldTake_;
   JUCE_DECLARE_WEAK_REFERENCEABLE(ProcessorBackend)
 };
 

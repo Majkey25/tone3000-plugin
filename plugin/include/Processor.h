@@ -532,6 +532,7 @@ public:
 
   t3k::RetrospectiveRecorder recorder;
   std::unique_ptr<t3k::RetrospectiveRecorder::Take> freezeRecording();
+  juce::Result playDI(std::shared_ptr<const t3k::RetrospectiveRecorder::Take> take);
 
   // Internal presets (ProcessorPresets.cpp).
   // A preset = chain snapshot (with embedded model bytes, so it loads
@@ -574,6 +575,7 @@ public:
   // once the screen that offers the toggle is gone.
   void setTunerEnabled(bool enabled) {
     tuner.setEnabled(enabled);
+    if (enabled) recorder.stopDI();
     if (!enabled) tunerMuted.store(false);
   }
   // Silences the output (faded) while the tuner screen is open; no effect otherwise.

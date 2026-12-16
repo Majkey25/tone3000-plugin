@@ -474,6 +474,29 @@ retry. No history or armed state travels with a project. The ring reserves
 room for a temporary copy of one WAV in memory during ZIP export.
 Choose a shorter history if the selected rate would exceed that limit.
 
+#### Virtual Soundcheck (standalone)
+
+In **Plugin Settings**, turn on **Show Recorder** and **Advanced Tools**.
+Both are off by default. In **History**, play a riff while recording and
+press **Play DI** to keep it and start looping. You can also play a take
+held with **Keep Take** or a finished **Bars** take with auto-save off.
+
+Close the panel and adjust the rig. The yellow loop icon marks playback.
+The clean recording replaces the live input before gain and gate, with a
+5 ms transition each way. Short fades at the loop edges keep the original
+length, including the exact beat count of a completed take. The input
+selection you recorded stays fixed. The rig processes the DI on each pass.
+
+Reopen the panel and press **Stop** to return to live input. The original
+take stays available. **Save take** exports the original DI, processed audio
+and preset from when you held the take. Save a new tone separately in the
+preset browser.
+
+Opening the tuner, turning off **Advanced Tools**, saving, discarding or
+restarting the audio device stops playback. To play again, use the same
+sample rate and channel count. Save before closing the editor. Playback is
+unavailable in DAWs and never starts automatically.
+
 ### Settings and where they live
 
 Every setting belongs to exactly one of these stores, which decides what
@@ -506,7 +529,7 @@ app-data root: `~/Library/Application Support/TONE3000` on macOS,
   moving the same parameter does not).
 - **Machine-wide UI preferences** (`ui-preferences.settings`,
   `plugin/ui/services/UiPrefs.h`). View toggles (Info Bar, which effects the
-  faceplate shows, Show Recorder, per-block size and normalization, preset PC
+  faceplate shows, Show Recorder, Advanced Tools, per-block size and normalization, preset PC
   numbers), the TONE3000 sign-in, dismissed banners and update notices.
   Merged across processes under a lock, so a DAW and the standalone never
   overwrite each other's writes.

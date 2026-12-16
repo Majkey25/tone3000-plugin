@@ -66,6 +66,7 @@ RecordingButton::Panel::Panel()
   addChildComponent(click);
   addChildComponent(folder);
   addChildComponent(forget);
+  addChildComponent(play);
   addAndMakeVisible(arm);
   addAndMakeVisible(save);
   bars.setAccessibleLabel("Bars to record, 1 to 64");
@@ -85,7 +86,6 @@ RecordingButton::Panel::Panel()
   click.onCellClick = [this](int i) { click.select(i); };
   folder.setHelpText("Auto-save each complete take in a new folder until you close the editor.");
   forget.setHelpText("Turn off auto-save. Completed takes stay in memory until you save or close the editor.");
-  save.setHelpText(help::text(help::Key::recordingSave));
   setBars(false);
 }
 
@@ -102,7 +102,7 @@ void RecordingButton::Panel::setBars(bool enabled) {
   folder.setVisible(timed);
 #endif
   forget.setVisible(timed && destination.isNotEmpty());
-  setSize(380, timed ? 390 : 226);
+  setSize(380, (timed ? 390 : 226) + (play.isVisible() ? 40 : 0));
   if (isOpen()) reposition();
 }
 
@@ -160,6 +160,7 @@ void RecordingButton::Panel::resized() {
   right(click, 150);
   right(folder, 190);
   if (forget.isVisible()) forget.setBounds(folder.getX() - forget.getWidth() - 6, y + 190, forget.getWidth(), 30);
+  if (play.isVisible()) right(play, timed ? 230 : 82);
   auto row = area.removeFromBottom(36);
   arm.setBounds(row.removeFromLeft(150));
   save.setBounds(row.withTrimmedLeft(10));
@@ -192,6 +193,10 @@ void RecordingButton::Panel::paint(juce::Graphics& g) {
   } else {
     label("History");
   }
+  if (play.isVisible()) {
+    area.removeFromTop(10);
+    label("Virtual Soundcheck");
+  }
   area = area.withTop(arm.getY() - 68);
   auto line = area.removeFromTop(18);
   if (duration.isNotEmpty()) {
@@ -208,9 +213,7 @@ void RecordingButton::Panel::paint(juce::Graphics& g) {
   if (fill > 0) paint::fill(g, track.withWidth(juce::jmax(track.getHeight(), fill * track.getWidth())),
                             2, theme::kBrandYellow);
   area.removeFromTop(9);
-  const auto hint = timed ? "Click goes to the output, never to the saved WAVs."
-                          : "Includes DI, processed audio and the current preset.";
-  paint::text(g, notice.isEmpty() ? juce::String(hint) : notice, area.removeFromTop(18), Fonts::sans(13),
+  paint::text(g, notice.isEmpty() ? hint : notice, area.removeFromTop(18), Fonts::sans(13),
               notice.isEmpty() ? theme::kMuted : theme::kBrandYellow);
 }
 
@@ -275,6 +278,7 @@ RecordingButton::RecordingButton(Services& services)
       }
       confirmClear_ = false;
       stopTimer();
+      if (playing_) services_.backend.stopDI();
       services_.backend.clearRecording();
       frozen_ = {};
       panel_.notice.clear();
@@ -283,6 +287,23 @@ RecordingButton::RecordingButton(Services& services)
     } else {
       start();
     }
+  };
+  panel_.play.onClick = [this] {
+    if (busy_ || !panel_.isOpen() || !soundcheckEnabled()) return;
+    confirmClear_ = false;
+    panel_.notice.clear();
+    if (playing_) {
+      services_.backend.stopDI();
+    } else {
+      // History has no end marker. Hold it here without opening a picker.
+      // Timed takes honour their existing finish and auto-save policy.
+      if (!frozen_ && (panel_.timed || !freeze())) return;
+      if (auto result = services_.backend.playDI(); result.failed())
+        return report(result.getErrorMessage());
+      playing_ = true;
+      help::announce("Virtual Soundcheck playing. Live input replaced by the take.");
+    }
+    refresh();
   };
   panel_.save.onClick = [this] { save(); };
   juce::Component::SafePointer<RecordingButton> self(this);
@@ -309,6 +330,7 @@ RecordingButton::RecordingButton(Services& services)
 
 RecordingButton::~RecordingButton() {
   stopTimer();
+  if (playing_) services_.backend.stopDI();
   // The host may close the editor after the final sample but before our
   // next message-thread tick. Honour a previously chosen destination.
   if (panel_.timed && destination_ != juce::File{} && services_.backend.barPosition().complete)
@@ -322,6 +344,16 @@ RecordingButton::~RecordingButton() {
 
 void RecordingButton::prefChanged(const juce::String& key) {
   if (key == UiPrefs::kShowRecorderControl) syncVisibility();
+  if (key == UiPrefs::kAdvancedTools) refresh();
+}
+
+bool RecordingButton::soundcheckEnabled() const {
+  return services_.chain.state().standalone && services_.prefs.getBool(UiPrefs::kAdvancedTools, false);
+}
+
+void RecordingButton::sharedPrefsChanged() {
+  if (panel_.play.isVisible() != soundcheckEnabled()) refresh();
+  else syncVisibility();
 }
 
 void RecordingButton::syncVisibility() {
@@ -340,6 +372,11 @@ void RecordingButton::syncVisibility() {
 }
 
 void RecordingButton::tick() {
+  if (playing_ && !services_.backend.pollDI()) {
+    playing_ = false;
+    refresh();
+    help::announce("Virtual Soundcheck stopped.");
+  }
 #if !JUCE_IOS
   // Release the native picker after its callback unwinds, without posting
   // a cleanup task that could outlive the plugin.
@@ -444,10 +481,23 @@ void RecordingButton::refresh() {
   if (!frozen_) elapsed_ = services_.backend.recordingMilliseconds();
   const bool active = elapsed_ >= 0 && !frozen_;
   const bool hasTake = active || frozen_;
-  setIcon(frozen_ ? Icon::Save : Icon::AudioLines);
+  const bool enabled = soundcheckEnabled();
+  if (panel_.play.isVisible() != enabled) {
+    if (!enabled && playing_) services_.backend.stopDI();
+    panel_.play.setVisible(enabled);
+    panel_.setBars(panel_.timed);
+  }
+  const bool playing = enabled && playing_ && frozen_ && !busy_;
+  panel_.play.setEnabled(enabled && !busy_ && (frozen_ || (!panel_.timed && elapsed_ > 0)));
+  panel_.play.setLabel(playing ? "Stop" : "Play DI");
+  panel_.play.setName(panel_.play.getButtonText());
+  panel_.play.setHelpText(playing ? "Stop: return to live input and keep the take."
+                                 : "Play DI: hold the take and loop its clean input through the current rig.");
+  setIcon(playing ? Icon::RotateCcw : frozen_ ? Icon::Save : Icon::AudioLines);
   setColour(active ? theme::kBrandRed : frozen_ ? theme::kBrandYellow : theme::kWhite);
   setFillWhenActive(hasTake);
-  setTitle(active ? "Retrospective recording on" : frozen_ ? "Unsaved take" : "Retrospective recording");
+  setTitle(playing ? "Virtual Soundcheck playing" : active ? "Retrospective recording on"
+           : frozen_ ? "Unsaved take" : "Retrospective recording");
   for (int i = 0; i < static_cast<int>(std::size(kLengths)); ++i)
     if (seconds_ == kLengths[i]) panel_.window.select(i);
   panel_.setEditing(!hasTake && !busy_);
@@ -471,6 +521,11 @@ void RecordingButton::refresh() {
   panel_.save.setName(panel_.save.getButtonText());
   panel_.save.setEnabled(!busy_ && (frozen_ || elapsed_ > 0));
   panel_.save.setLoading(busy_);
+  panel_.hint = frozen_ ? "Save take keeps the original sound and preset."
+                : panel_.timed ? "Click goes to the output, never to the saved WAVs."
+                               : "Includes DI, processed audio and the current preset.";
+  panel_.save.setHelpText(frozen_ ? "Save take: export the original DI, processed audio and preset."
+                                 : help::text(help::Key::recordingSave));
   const double durationMs = panel_.timed && hasTake
       ? plan_.bars * plan_.numerator * 240000.0 / (plan_.denominator * plan_.bpm)
       : seconds_ * 1000.0;
@@ -480,7 +535,9 @@ void RecordingButton::refresh() {
                   : active ? "Recording in memory"
                            : "Off. History clears when the editor closes.";
   panel_.duration = active ? clockTime(elapsed_ / 1000) + " / " + clockTime(seconds_) : juce::String();
-  if (panel_.timed && active) {
+  if (playing) {
+    panel_.status = "Looping DI in place of live input.";
+  } else if (panel_.timed && active) {
     position_ = services_.backend.barPosition();
     const bool counting = position_.countInBeats > 0;
     panel_.status = position_.interrupted ? "Check timing" : counting ? "Count-in" : "Recording";
@@ -560,6 +617,7 @@ bool RecordingButton::save() {
   }
   retry_ = true;
   busy_ = true;
+  if (playing_) services_.backend.stopDI();
   panel_.close();
   refresh();
 #if JUCE_IOS

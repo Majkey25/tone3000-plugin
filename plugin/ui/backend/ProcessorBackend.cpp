@@ -204,11 +204,16 @@ void ProcessorBackend::clearRecording() {
 
 Backend::TakeWriter ProcessorBackend::freezeRecording() {
   std::shared_ptr<t3k::RetrospectiveRecorder::Take> take = processor_.freezeRecording();
+  heldTake_ = take;
   if (!take) return {};
   return [this, take = std::move(take)](const juce::File& directory, std::shared_ptr<juce::TemporaryFile> archive) {
     return processor_.recorder.exportTake(take, directory, std::move(archive));
   };
 }
+
+juce::Result ProcessorBackend::playDI() { return processor_.playDI(heldTake_.lock()); }
+void ProcessorBackend::stopDI() { processor_.recorder.stopDI(); }
+bool ProcessorBackend::pollDI() { return processor_.recorder.pollDI(); }
 
 void ProcessorBackend::exportPresetBackup(const juce::File& file, PresetTransferDone done) {
   // The worker owns a file-store copy, never an editor or processor pointer.

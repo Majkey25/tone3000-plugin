@@ -122,6 +122,13 @@ public:
     position = {};
     return {};
   }
+  juce::Result playDI() override {
+    playingDI = true;
+    return juce::Result::ok();
+  }
+  void stopDI() override { playingDI = false; }
+  bool pollDI() override { return playingDI; }
+  bool playingDI = false;
   int recordingWindow = 0;
   int recordedMs = 0;
   struct Move {

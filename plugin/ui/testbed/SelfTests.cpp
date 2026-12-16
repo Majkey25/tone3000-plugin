@@ -2392,24 +2392,78 @@ struct LiveScenario {
 struct RecordingButtonTests : juce::UnitTest {
   RecordingButtonTests() : juce::UnitTest("Retrospective recording", "ui") {}
 
+  struct TakeBackend : MockBackend {
+    using MockBackend::MockBackend;
+    TakeWriter freezeRecording() override {
+      ++freezes;
+      clearRecording();
+      return [this](const juce::File&, std::shared_ptr<juce::TemporaryFile>) {
+        ++writes;
+        return TakeExport{};
+      };
+    }
+    int freezes = 0, writes = 0;
+  };
+
+  void soundcheck() {
+    beginTest("Virtual Soundcheck holds history without opening a picker and restores the live input");
+    const auto fixtures = Fixtures::load(fixturesDir().getChildFile("scenarios.json"));
+    const auto* scenario = fixtures.find("settings-system");  // standalone
+    expect(scenario != nullptr);
+    if (!scenario) return;
+    TakeBackend backend(scenario->data);
+    {
+      juce::DocumentWindow window("soundcheck", juce::Colours::black, 0);
+      ScaledHost host(backend, *scenario, fixtures.root);
+      window.setContentNonOwned(&host, true);
+      showTestWindow(window);
+      auto& root = host.pluginRoot();
+      auto& prefs = root.services().prefs;
+      prefs.setBool(UiPrefs::kShowRecorderControl, true);
+      auto* recorder = drive::byHelpPrefix(root, "Retrospective recording:");
+      expect(recorder != nullptr);
+      if (!recorder) return;
+      drive::click(root, *recorder);
+      expect(drive::buttonNamed(root, "Play DI") == nullptr);
+      prefs.setBool(UiPrefs::kAdvancedTools, true);
+      auto* play = drive::buttonNamed(root, "Play DI");
+      expect(play && !play->isEnabled());
+      if (!play) return;
+      backend.onRecorderStart();
+      expect(!play->isEnabled());
+      backend.recordedMs = 321;
+      expect(LiveScenario::until([&] { return play->isEnabled(); }));
+      drive::click(root, *play);
+      expect(LiveScenario::until([&] { return drive::buttonNamed(root, "Stop") == play; }));
+      expect(backend.playingDI && !backend.recordingWindow && backend.freezes == 1 && backend.writes == 0);
+      expect(recorder->getTitle().contains("Soundcheck"));
+      drive::click(root, *recorder);
+      expect(!play->isShowing() && backend.playingDI, "close the panel to adjust the rig");
+      drive::click(root, *recorder);
+      drive::click(root, *play);
+      expect(LiveScenario::until([&] { return drive::buttonNamed(root, "Play DI") == play; }));
+      expect(!backend.playingDI && recorder->getTitle() == "Unsaved take");
+      drive::click(root, *play);
+      expect(backend.playingDI && backend.freezes == 1);
+      prefs.setBool(UiPrefs::kAdvancedTools, false);
+      expect(!backend.playingDI && !play->isShowing());
+      expect(LiveScenario::until([&] { return recorder->getTitle() == "Unsaved take"; }));
+      prefs.setBool(UiPrefs::kAdvancedTools, true);
+      expect(LiveScenario::until([&] { return drive::buttonNamed(root, "Play DI") == play; }));
+      drive::click(root, *play);
+      expect(backend.playingDI && backend.freezes == 1);
+      window.setVisible(false);
+    }
+    expect(!backend.playingDI && backend.writes == 0, "editor teardown stops playback without saving");
+  }
+
   void midiTake() {
     beginTest("MIDI keeps a take without opening a chooser, even over Settings");
     const auto fixtures = Fixtures::load(fixturesDir().getChildFile("scenarios.json"));
     const auto* scenario = fixtures.find("main-mono");
     expect(scenario != nullptr);
     if (!scenario) return;
-    struct TakeBackend : MockBackend {
-      using MockBackend::MockBackend;
-      TakeWriter freezeRecording() override {
-        ++freezes;
-        clearRecording();
-        return [this](const juce::File&, std::shared_ptr<juce::TemporaryFile>) {
-          ++writes;
-          return TakeExport{};
-        };
-      }
-      int freezes = 0, writes = 0;
-    } backend(scenario->data);
+    TakeBackend backend(scenario->data);
     std::function<void()> lateStart, lateSave;
     {
       juce::DocumentWindow window("recorder", juce::Colours::black, 0);
@@ -2468,6 +2522,7 @@ struct RecordingButtonTests : juce::UnitTest {
   }
 
   void runTest() override {
+    soundcheck();
     midiTake();
     beginTest("The header recorder is opt-in and empty history cannot be saved");
     LiveScenario live(*this, "main-mono");
@@ -2498,6 +2553,8 @@ struct RecordingButtonTests : juce::UnitTest {
     auto* shorter = drive::buttonNamed(root, "15s");
     auto* arm = drive::byHelpPrefix(root, "Start recording:");
     auto* save = drive::byHelpPrefix(root, "Save take:");
+    prefs.setBool(UiPrefs::kAdvancedTools, true);
+    expect(drive::buttonNamed(root, "Play DI") == nullptr, "hosted editors always leave the input alone");
     expect(defaultLength && shorter && arm && save);
     if (!defaultLength || !shorter || !arm || !save) return;
     expect(defaultLength->getToggleState());
@@ -6434,6 +6491,18 @@ struct AccessibilitySettingsTests : juce::UnitTest {
       toggle(*recorder);
       expect(!checked(*recorder) && !root.services().prefs.getBool(UiPrefs::kShowRecorderControl, true));
       expect(button != nullptr && !button->isVisible());
+    }
+
+    beginTest("Standalone Advanced Tools is opt-in and does not arm the recorder");
+    auto* advanced = speech::titled(*settings, "Advanced Tools");
+    expect(advanced != nullptr);
+    if (advanced != nullptr) {
+      expect(!checked(*advanced));
+      toggle(*advanced);
+      expect(checked(*advanced) && root.services().prefs.getBool(UiPrefs::kAdvancedTools, false));
+      expectEquals(live.backend->recordingWindow, 0);
+      toggle(*advanced);
+      expect(!checked(*advanced) && !root.services().prefs.getBool(UiPrefs::kAdvancedTools, true));
     }
 
     beginTest("period walks the Plugin Settings sections in reading order");

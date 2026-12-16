@@ -24,6 +24,13 @@ void passThrough(ChainTestProcessor& proc, juce::AudioBuffer<float>& block) {
   t3k::RetrospectiveRecorder::Block tap(proc.recorder, block, proc);
 }
 
+std::unique_ptr<ChainTestProcessor> standalone() {
+  juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
+  auto proc = std::make_unique<ChainTestProcessor>();
+  juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+  return proc;
+}
+
 void checkWave(const juce::File& file, int rate, const juce::AudioBuffer<float>& expected, int skip = 0) {
   juce::WavAudioFormat format;
   auto stream = file.createInputStream();
@@ -146,6 +153,160 @@ TEST(RetrospectiveRecording, CaptureLeavesHostAudioLatencyAndSavedStateUnchanged
   EXPECT_EQ(reference.getLatencySamples(), armed.getLatencySamples());
   armed.getStateInformation(after);
   EXPECT_TRUE(before == after);
+}
+
+TEST(RetrospectiveRecording, SoundcheckLoopsWrappedDryInputAndLeavesBothExportsIntact) {
+  constexpr int rate = 8000, frames = 15 * rate, extra = 97, fade = rate / 200;
+  auto proc = standalone();
+  auto& recorder = proc->recorder;
+  recorder.prepare(rate);
+  ASSERT_TRUE(recorder.start(15).wasOk());
+  juce::AudioBuffer<float> dry(2, frames + extra);
+  for (int i = 0; i < dry.getNumSamples(); ++i) {
+    dry.setSample(0, i, 0.25f + 0.000001f * i);
+    dry.setSample(1, i, -0.5f + 0.000001f * i);
+  }
+  auto wet = dry;
+  for (int offset : {0, frames}) {
+    juce::AudioBuffer<float> block(wet.getArrayOfWritePointers(), 2, offset, offset ? extra : frames);
+    t3k::RetrospectiveRecorder::Block tap(recorder, block, *proc);
+    block.applyGain(0.25f);
+  }
+  std::shared_ptr<const t3k::RetrospectiveRecorder::Take> take = proc->freezeRecording();
+  ASSERT_TRUE(proc->playDI(take).wasOk());
+  EXPECT_TRUE(recorder.start(15).failed());
+  EXPECT_TRUE(recorder.startBars(1, 120, 4, 4, 0, false).failed());
+  EXPECT_FALSE(recorder.recording());
+  EXPECT_EQ(proc->freezeRecording(), nullptr);
+  juce::AudioBuffer<float> loop(2, frames * 2 + 150);
+  for (int c = 0; c < 2; ++c) std::fill_n(loop.getWritePointer(c), loop.getNumSamples(), 0.8f);
+  for (int offset = 0; offset < loop.getNumSamples(); offset += 113) {
+    juce::AudioBuffer<float> block(loop.getArrayOfWritePointers(), 2, offset,
+                                   std::min(113, loop.getNumSamples() - offset));
+    passThrough(*proc, block);
+  }
+  for (int c = 0; c < 2; ++c) {
+    const auto* out = loop.getReadPointer(c);
+    EXPECT_EQ(out[0], 0.8f);
+    EXPECT_TRUE(std::equal(out + fade, out + frames - fade, dry.getReadPointer(c, extra + fade)));
+    EXPECT_TRUE(std::equal(out + fade, out + frames, out + frames + fade));
+    EXPECT_EQ(out[frames - 1], 0.0f);
+    EXPECT_EQ(out[frames], 0.0f);
+    EXPECT_NEAR(out[frames + fade / 2], dry.getSample(c, extra + fade / 2) * 0.5f, 1e-6f);
+  }
+  recorder.stopDI();
+  juce::AudioBuffer<float> tail(2, 2 * fade);
+  for (int c = 0; c < 2; ++c) std::fill_n(tail.getWritePointer(c), 2 * fade, 0.8f);
+  passThrough(*proc, tail);
+  EXPECT_EQ(tail.getSample(0, 0), dry.getSample(0, extra + 150));
+  EXPECT_NEAR(tail.getSample(0, fade / 2), 0.4f + dry.getSample(0, extra + 150 + fade / 2) * 0.5f, 1e-6f);
+  EXPECT_EQ(tail.getSample(0, fade), 0.8f);
+  EXPECT_FALSE(recorder.pollDI());
+  TakeDirectory exported;
+  ASSERT_TRUE(take->writeFolder(exported.dir).wasOk());
+  checkWave(exported.dir.getChildFile("DI.wav"), rate, dry, extra);
+  checkWave(exported.dir.getChildFile("Processed.wav"), rate, wet, extra);
+}
+
+TEST(RetrospectiveRecording, SoundcheckRunsEachBarThroughCurrentGainAndStopsForTuner) {
+  auto proc = standalone();
+  ChainTestProcessor reference;
+  constexpr int frames = 4800, block = 96;
+  for (auto* p : {proc.get(), &reference}) {
+    p->setPlayConfigDetails(2, 2, kFs, block);
+    p->prepareToPlay(kFs, block);
+  }
+  auto& recorder = proc->recorder;
+  ASSERT_TRUE(recorder.startBars(1, 300, 1, 8, 0, true).wasOk());
+  auto dry = makeNoise(frames, 711, 0.2f);
+  std::fill_n(dry.begin(), 256, 0.0f);
+  std::fill_n(dry.end() - 256, 256, 0.0f);
+  juce::AudioBuffer<float> captured(2, frames);
+  for (int c = 0; c < 2; ++c) captured.copyFrom(c, 0, dry.data(), frames);
+  {
+    t3k::RetrospectiveRecorder::Block tap(recorder, captured, *proc);
+    captured.clear();  // A silent processed track and a monitor click must both stay out.
+  }
+  ASSERT_TRUE(recorder.complete());
+  std::shared_ptr<const t3k::RetrospectiveRecorder::Take> take = proc->freezeRecording();
+  ASSERT_TRUE(proc->playDI(take).wasOk());
+  const std::vector<float> silence(frames, 0.0f);
+  for (float gain : {0.5f, 0.375f}) {
+    for (auto* p : {proc.get(), &reference})
+      p->parameters.getParameter("inputLevel")->setValueNotifyingHost(gain);
+    const auto expected = processStereo(reference, dry, block);
+    const auto actual = processStereo(*proc, silence, block);
+    EXPECT_GT(*std::max_element(actual.first.begin(), actual.first.end()), 0.01f);
+    EXPECT_TRUE(actual == expected);
+    EXPECT_TRUE(recorder.pollDI());
+  }
+  proc->setTunerEnabled(true);
+  proc->setTunerMuted(true);
+  processStereo(*proc, silence, block);
+  EXPECT_FALSE(recorder.pollDI());
+  EXPECT_TRUE(proc->playDI(take).failed());
+  const auto muted = processStereo(*proc, dry, block);
+  EXPECT_TRUE(muted.first == silence && muted.second == silence);
+  proc->setTunerEnabled(false);
+  EXPECT_FALSE(recorder.pollDI());
+  EXPECT_TRUE(proc->playDI(take).wasOk());
+}
+
+TEST(RetrospectiveRecording, SoundcheckNeverPrintsToHostsOrRestartsAfterInterruption) {
+  auto proc = standalone();
+  auto& recorder = proc->recorder;
+  recorder.prepare(kFs);
+  EXPECT_TRUE(proc->playDI({}).failed());
+  ASSERT_TRUE(recorder.start(15).wasOk());
+  juce::AudioBuffer<float> mono(1, 512);
+  std::fill_n(mono.getWritePointer(0), 512, 0.75f);
+  passThrough(*proc, mono);
+  std::shared_ptr<const t3k::RetrospectiveRecorder::Take> take = proc->freezeRecording();
+  ChainTestProcessor hosted;
+  hosted.recorder.prepare(kFs);
+  EXPECT_TRUE(hosted.playDI(take).failed());
+  ASSERT_TRUE(hosted.recorder.playDI(take).wasOk());  // Even bypassing the UI and processor guard.
+  mono.clear();
+  passThrough(hosted, mono);
+  EXPECT_EQ(mono.getMagnitude(0, 512), 0);
+  EXPECT_FALSE(hosted.recorder.pollDI());
+  ASSERT_TRUE(proc->playDI(take).wasOk());
+  proc->setNonRealtime(true);
+  passThrough(*proc, mono);
+  EXPECT_EQ(mono.getMagnitude(0, 512), 0);
+  EXPECT_FALSE(recorder.pollDI());
+  proc->setNonRealtime(false);
+  ASSERT_TRUE(proc->playDI(take).wasOk());
+  juce::AudioBuffer<float> stereo(2, 512);
+  stereo.clear();
+  passThrough(*proc, stereo);
+  EXPECT_EQ(stereo.getMagnitude(0, 512), 0);
+  EXPECT_FALSE(recorder.pollDI());
+  ASSERT_TRUE(proc->playDI(take).wasOk());
+  passThrough(*proc, mono);
+  EXPECT_EQ(mono.getMagnitude(0, 512), 0.75f);
+  recorder.suspend();
+  EXPECT_FALSE(recorder.pollDI());
+  EXPECT_TRUE(proc->playDI(take).failed());
+  recorder.prepare(44100);
+  EXPECT_TRUE(proc->playDI(take).failed());
+  recorder.prepare(kFs);
+  mono.clear();
+  passThrough(*proc, mono);
+  EXPECT_EQ(mono.getMagnitude(0, 512), 0);
+  ASSERT_TRUE(proc->playDI(take).wasOk());
+  std::weak_ptr<const t3k::RetrospectiveRecorder::Take> held = take;
+  take.reset();
+  juce::AudioBuffer<float> shortBlock(1, 17);
+  shortBlock.clear();
+  passThrough(*proc, shortBlock);
+  recorder.stopDI();  // Reverse a partial fade, with the editor already closed.
+  passThrough(*proc, mono);
+  EXPECT_GT(mono.getSample(0, 0), 0);
+  EXPECT_EQ(mono.getSample(0, 17), 0);
+  EXPECT_FALSE(held.expired());
+  EXPECT_FALSE(recorder.pollDI());
+  EXPECT_TRUE(held.expired());
 }
 
 TEST(RetrospectiveRecording, BlockLongerThanWindowAndChangedChannelCountKeepOnlyTheValidTail) {

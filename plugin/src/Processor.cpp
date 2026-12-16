@@ -1965,8 +1965,13 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     }
   }
 
-  // Save the selected input before gain and gate, then the actual host
-  // output at scope exit, including any fades, tuner mute and DSP latency.
+  // Keep the tuner on the instrument, including the transition back from
+  // Virtual Soundcheck. Mixing channels here risks phase cancellation.
+  if (tuner.isEnabled())
+    tuner.pushSamples(buffer.getReadPointer(0), numSamples);
+
+  // Capture the selected input and final output, or substitute a held DI
+  // at this same point so it runs through today's gain, gate and chains.
   t3k::RetrospectiveRecorder::Block recording(
       recorder, buffer, *this, !tunerMuteActive() && autoOffset.state() == AutoOffset::State::Idle);
 
@@ -2001,12 +2006,6 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     inputMeterLevelL.store(peakToDb(peakL * inputGain));
     inputMeterLevelR.store(peakToDb(peakR * inputGain));
   }
-
-  // Feed the tuner from the raw input (pre-gain, pre-gate) while the tuner
-  // screen is open. Channel 0 only: guitar sources are mono, and mixing
-  // channels risks phase cancellation.
-  if (tuner.isEnabled())
-    tuner.pushSamples(buffer.getReadPointer(0), numSamples);
 
   // Apply the input gain (vectorized).
   for (int ch = 0; ch < numChannels; ++ch)

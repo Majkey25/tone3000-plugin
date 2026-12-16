@@ -74,6 +74,12 @@ public:
   Position transport() const noexcept { return position.load(); }
   std::unique_ptr<Take> stop();
 
+  // Virtual Soundcheck. Only the control thread owns references. Poll
+  // until the return to live input finishes, then release the loop there.
+  juce::Result playDI(std::shared_ptr<const Take> take);
+  void stopDI() noexcept;
+  bool pollDI();
+
   // The editor can go away while we write. The processor joins the writer
   // before unloading, and no completion callback is posted into the host.
   using Export = std::pair<juce::File, juce::Result>;
@@ -99,6 +105,13 @@ public:
 
 private:
   juce::Result arm(int seconds, Timing timing);
+  enum class Replay { idle, playing, fading };
+  static_assert(std::atomic<Replay>::is_always_lock_free);
+  void renderDI(juce::AudioBuffer<float>&, const juce::AudioProcessor&, Replay) noexcept;
+  std::atomic<Replay> replay{Replay::idle};
+  std::shared_ptr<const Take> loop;
+  int cursor = 0, blend = 0;
+
   juce::CriticalSection controls;
   juce::SpinLock boundary;
   std::unique_ptr<Take> ring;
