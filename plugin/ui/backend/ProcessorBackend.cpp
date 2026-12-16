@@ -286,8 +286,12 @@ bool ProcessorBackend::setMidiCcOptions(const juce::String& targetId, float mini
 
 Backend::PerformanceSnapshot ProcessorBackend::performanceSnapshot() {
   const auto [rate, frames] = processor_.callbackFormat();
-  return {rate, frames,
-          juce::AudioProcessor::getWrapperTypeDescription(processor_.wrapperType),
+  // JUCE calls CLAP an undefined wrapper. Use the adapter's own flag.
+  auto format = juce::AudioProcessor::getWrapperTypeDescription(processor_.wrapperType);
+#if HAS_CLAP_JUCE_EXTENSIONS
+  if (processor_.is_clap) format = "CLAP";
+#endif
+  return {rate, frames, format,
           processor_.callbackLoad(), processor_.lastCallbackTimeMs(),
           processor_.callbackOverruns(), processor_.isNonRealtime()};
 }

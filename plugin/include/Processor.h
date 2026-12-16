@@ -1,5 +1,8 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#if HAS_CLAP_JUCE_EXTENSIONS
+#include <clap-juce-extensions/clap-juce-extensions.h>
+#endif
 #include <juce_dsp/juce_dsp.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -39,6 +42,9 @@
 class TONE3000Processor;
 
 class TONE3000Processor : public juce::AudioProcessor,
+#if HAS_CLAP_JUCE_EXTENSIONS
+                          public clap_juce_extensions::clap_properties,
+#endif
                           private juce::AudioProcessorValueTreeState::Listener,
                           private juce::AsyncUpdater {
 public:
