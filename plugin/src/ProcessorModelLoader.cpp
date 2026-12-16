@@ -1,6 +1,7 @@
 #include "Processor.h"
 #include "AppData.h"
 #include "ContentHash.h"
+#include "ModelDownload.h"
 #include "json.hpp"
 #include "NAM/standard/a2/model.h"
 #include <algorithm>
@@ -890,7 +891,10 @@ juce::String TONE3000Processor::authorizationHeaderFor(const juce::String& model
   return onOrigin ? "Authorization: Bearer " + token : juce::String();
 }
 
-std::vector<uint8_t> TONE3000Processor::fetchModelFromUrl(const juce::String& modelUrl) {
+std::vector<uint8_t> TONE3000Processor::fetchModelFromUrl(const juce::String& modelUrl,
+                                                           const ChainBlock::LoadTicket& ticket) {
+  if (modelUrl.isEmpty() || ticket.expired())
+    return {};
   juce::URL url(modelUrl);
 
   // Local-file models (drag-and-drop loads) resolve to their stash copy:
@@ -901,8 +905,7 @@ std::vector<uint8_t> TONE3000Processor::fetchModelFromUrl(const juce::String& mo
     const juce::File stash = resolveLocalModelFile(localModelsDir(), modelUrl);
     juce::MemoryBlock data;
     if (!stash.loadFileAsData(data) || data.getSize() == 0) {
-      juce::Logger::writeToLog("[ModelLoader] Local model file missing or unreadable: " +
-                               modelUrl);
+      juce::Logger::writeToLog("[ModelLoader] Local model file missing or unreadable");
       return {};
     }
     // In use, so keep the GC away (mtime is its liveness signal, see
@@ -912,83 +915,35 @@ std::vector<uint8_t> TONE3000Processor::fetchModelFromUrl(const juce::String& mo
     return std::vector<uint8_t>(bytes, bytes + data.getSize());
   }
 
-  // The TONE3000 API requires a Bearer token on `model_url` requests. The URL
-  // comes from a preset or project, so the token goes only to our own API
-  // origin; anything else (legacy public storage URLs) is fetched anonymously.
-  // Chain the option builders since `InputStreamOptions` has no copy-assign.
-  juce::String token, apiOrigin;
-  {
-    juce::ScopedLock lock(accessTokenMutex);
-    token = accessToken;
-    apiOrigin = accessTokenOrigin;
-  }
-  const juce::String extraHeaders = authorizationHeaderFor(modelUrl, token, apiOrigin);
-  if (token.isEmpty()) {
-    // Happens when a restore-time load misses the embedded cache before the
-    // UI has pushed the auth token; the API rejects anonymous model fetches.
-    juce::Logger::writeToLog("[ModelLoader] Fetching model without auth token (may be rejected)");
-  } else if (extraHeaders.isEmpty()) {
-    juce::Logger::writeToLog("[ModelLoader] Model URL is not on the API origin; fetching without "
-                             "auth token: " + url.getOrigin());
-  }
-
-  int statusCode = 0;
-  auto options =
-      juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
-          .withConnectionTimeoutMs(30000)
-          .withExtraHeaders(extraHeaders)
-          .withStatusCode(&statusCode);
-
-  std::unique_ptr<juce::InputStream> stream(url.createInputStream(options));
-
-  if (!stream) {
-    juce::Logger::writeToLog("[ModelLoader] Failed to open stream for model URL (network down or "
-                             "unreachable, last HTTP status " + juce::String(statusCode) +
-                             "): " + modelUrl);
-    return {};
-  }
-
-  if (statusCode < 200 || statusCode >= 300) {
-    juce::Logger::writeToLog("[ModelLoader] Model URL returned HTTP " + juce::String(statusCode) +
-                             ": " + modelUrl);
-    return {};
-  }
-
-  juce::MemoryBlock memoryBlock;
-  const size_t blockSize = 8192;
-  char buffer[blockSize];
-
-  // The connection timeout above only covers the connect; a stalled response
-  // body would otherwise pin a loader thread forever (an eternal "loading"
-  // block in the UI). Bound the whole download instead.
-  const juce::uint32 readDeadline = juce::Time::getMillisecondCounter() + 120000;
-
-  while (!stream->isExhausted()) {
-    if (juce::Time::getMillisecondCounter() > readDeadline) {
-      juce::Logger::writeToLog("[ModelLoader] Model download timed out: " + modelUrl);
-      return {};
+  // Re-evaluate the session and origin for each GET. Never hold the token
+  // lock over network I/O or replay a header captured before sign-out.
+  auto* job = juce::ThreadPoolJob::getCurrentThreadPoolJob();
+  const auto cancelled = [&] { return ticket.expired() || (job != nullptr && job->shouldExit()); };
+  const auto open = [&](int timeoutMs) {
+    t3k::model_download::Response response;
+    juce::String headers;
+    {
+      juce::ScopedLock lock(accessTokenMutex);
+      headers = authorizationHeaderFor(modelUrl, accessToken, accessTokenOrigin);
     }
-    int bytesRead = stream->read(buffer, blockSize);
-    if (bytesRead > 0) {
-      memoryBlock.append(buffer, bytesRead);
-    } else {
-      break;
-    }
-  }
-
-  if (memoryBlock.getSize() == 0) {
-    juce::Logger::writeToLog("[ModelLoader] Downloaded 0 bytes from model URL: " + modelUrl);
-    return {};
-  }
-
-  DBG("Successfully downloaded " << memoryBlock.getSize() << " bytes");
-
-  std::vector<uint8_t> result(memoryBlock.getSize());
-  std::memcpy(result.data(), memoryBlock.getData(), memoryBlock.getSize());
-
-  return result;
+    const auto options = juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
+                             .withConnectionTimeoutMs(timeoutMs)
+                             .withExtraHeaders(headers)
+                             .withResponseHeaders(&response.headers)
+                             .withStatusCode(&response.status);
+    if (!cancelled())
+      response.body = url.createInputStream(options);
+    return response;
+  };
+  auto result =
+      t3k::model_download::fetch(open, cancelled, [](int ms) { juce::Thread::sleep(ms); });
+  if (!cancelled() && (result.bytes.empty() || result.attempts > 1))
+    juce::Logger::writeToLog(juce::String("[ModelLoader] Model download ") +
+                             (result.bytes.empty() ? "failed" : "recovered") +
+                             " (attempts " + juce::String(result.attempts) +
+                             ", last HTTP status " + juce::String(result.status) + ")");
+  return std::move(result.bytes);
 }
-
 
 int TONE3000Processor::chainBaseBlockSize() const noexcept {
   // Before prepareToPlay has reported the real host config (state-restore
@@ -1269,7 +1224,8 @@ TONE3000Processor::PreparedBlockModel TONE3000Processor::prepareBlockModelOffThr
   return out;
 }
 
-void TONE3000Processor::requestSwapFadeAndWait(const std::string& blockId, bool muteWetOnly) {
+void TONE3000Processor::requestSwapFadeAndWait(const std::string& blockId, bool muteWetOnly,
+                                              const ChainBlock::LoadTicket* ticket) {
   // No callbacks running → nothing audible; the change can apply directly
   // (and a click gesture on the message thread shouldn't stall on the
   // timeout below).
@@ -1279,7 +1235,7 @@ void TONE3000Processor::requestSwapFadeAndWait(const std::string& blockId, bool 
   {
     juce::ScopedLock lock(chainMutex);
     ChainBlock* block = findBlockById(blockId);
-    if (block == nullptr)
+    if (block == nullptr || (ticket != nullptr && !block->ownsModelLoad(*ticket)))
       return;
     // Nothing audible to fade: fresh block, failed/unloaded block, powered
     // off, or no engine yet. The change can splice in directly.
@@ -1301,7 +1257,7 @@ void TONE3000Processor::requestSwapFadeAndWait(const std::string& blockId, bool 
     juce::Thread::sleep(2);
     juce::ScopedLock lock(chainMutex);
     ChainBlock* block = findBlockById(blockId);
-    if (block == nullptr || block->swapFadeDone.load())
+    if (block == nullptr || block->swapFadeDone.load() || (ticket != nullptr && ticket->expired()))
       return;
   }
 }
@@ -1450,6 +1406,7 @@ void TONE3000Processor::applyPreparedModelToChainBlock(ChainBlock& block, ChainB
   // to hear. Remember the fade's shape first; it decides how the new
   // engine fades in below.
   const bool muteWetSwap = block.swapFadePending.load() && block.swapMuteWet.load();
+  block.currentLoad.reset();  // also supersedes an in-flight load on a staged preset install
   block.modelLoading = false;
   block.swapFadePending.store(false);
   block.swapFadeDone.store(false);

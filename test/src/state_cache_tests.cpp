@@ -246,4 +246,37 @@ TEST(StateCacheTest, CachedBytesThatFailToLoadAreDroppedSoRetryRefetches) {
   EXPECT_TRUE(waitForChainLoaded(proc));
 }
 
+TEST(StateCacheTest, FailedFirstFetchRetriesOnceByHandAndSavesTheRecoveredModel) {
+  const juce::TemporaryFile source(".wav");
+  ASSERT_FALSE(source.getFile().exists());
+  const juce::String tone =
+      "{\"id\":12,\"title\":\"Cab\",\"format\":\"ir\",\"models\":[{\"id\":35,"
+      "\"name\":\"cab\",\"model_url\":\"" +
+      juce::URL(source.getFile()).toString(false) + "\"}]}";
+  ChainTestProcessor proc;
+  const auto id = proc.loadTone(tone);
+  ASSERT_FALSE(id.empty());
+  ASSERT_TRUE(waitForBlock(proc, id, [](const juce::var& block) {
+    return static_cast<bool>(block["loadFailed"]) && !static_cast<bool>(block["modelLoading"]);
+  }));
+  juce::MemoryBlock failed;
+  proc.getStateInformation(failed);
+  EXPECT_TRUE(cachedModelIds(parseStateBlob(failed), id).empty());
+
+  ASSERT_TRUE(testFile("cab-ir-test.wav").copyFileTo(source.getFile()));
+  ASSERT_TRUE(proc.retryModelLoad(id));
+  EXPECT_FALSE(proc.retryModelLoad(id));
+  ASSERT_TRUE(waitForChainLoaded(proc));
+  juce::MemoryBlock recovered;
+  proc.getStateInformation(recovered);
+  EXPECT_EQ(cachedModelIds(parseStateBlob(recovered), id), (std::vector<int>{35}));
+
+  // The source is now unreadable as an IR. Only embedded bytes can reopen it.
+  ASSERT_TRUE(source.getFile().replaceWithText("unavailable"));
+  ChainTestProcessor reopened;
+  reopened.setStateInformation(recovered.getData(), static_cast<int>(recovered.getSize()));
+  ASSERT_TRUE(waitForChainLoaded(reopened));
+  EXPECT_TRUE(static_cast<bool>(chainStateBlock(reopened, id)["loaded"]));
+}
+
 }  // namespace

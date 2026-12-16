@@ -35,6 +35,7 @@ target_sources(DspTests PRIVATE
     src/factory_preset_tests.cpp
     src/gapless_preset_tests.cpp
     src/gate_tests.cpp
+    src/model_download_tests.cpp
     src/host_program_tests.cpp
     src/ir_block_size_tests.cpp
     src/ir_classification_tests.cpp
