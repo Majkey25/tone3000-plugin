@@ -1,0 +1,42 @@
+name: T3K FX on macOS 26 Intel
+on:
+  push:
+    branches: ['ci/verify-contributions-16-12']
+    paths: ['.github/workflows/fx-editor-intel.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  editor:
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    env:
+      T3K_UPDATE_NOTICE: '0'
+      T3K_API_DOMAIN: http://127.0.0.1:1
+      SOURCE: 'c1fadb55f2c7fc1df5666999e1a9f112963ae511'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Build native UI testbed for the exact revision
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          git log -1 --oneline
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DT3K_BUILD_UI_TESTBED=ON -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" -DBUILD_AAX=OFF
+          cmake --build build --config Release --target UiTestbed --parallel "$(sysctl -n hw.ncpu)"
+      - name: Check delivery of the queued click in three fresh processes
+        run: |
+          ui=build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed.app/Contents/MacOS/UiTestbed
+          test -x "$ui"
+          for n in 1 2 3; do
+            T3K_UI_TEST_FILTER='Chain effects' "$ui" --selftest 2>&1 | tee "picker-$n.log"
+            grep -F 'Show T3K FX is opt-in and a pick fills the selected slot: 15 passed, 0 failed' "picker-$n.log"
+          done
+      - name: All native editor tests
+        if: "!cancelled()"
+        run: |
+          ctest --test-dir build/plugin/ui/testbed --no-tests=error --output-on-failure --verbose
