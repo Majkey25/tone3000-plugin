@@ -1,4 +1,5 @@
 #include "Processor.h"
+#include "BlockMeterSnapshot.h"
 #include <algorithm>
 #include <cmath>
 
@@ -1455,6 +1456,45 @@ juce::var TONE3000Processor::getChainState(int knownRevision) const {
 }
 
 juce::var TONE3000Processor::getMeterLevels() const {
+  // Two steps, so chainMutex (which the audio thread takes every callback)
+  // is held only for plain loads: copy the readings into a snapshot under the
+  // lock, then build the payload (DynamicObject / String / var, all heap
+  // work) after releasing it. The snapshot is kept per polling thread, so
+  // once it has grown to fit the chain a capture allocates nothing; if the
+  // chain outgrew it, it is grown outside the lock and the capture retried.
+  thread_local BlockMeterSnapshot snapshot;
+  constexpr int kCaptureAttempts = 3;
+  float correlation = 1.0f;
+  for (int attempt = 1;; ++attempt) {
+    const bool lastAttempt = attempt >= kCaptureAttempts;
+    {
+      juce::ScopedLock lock(chainMutex);
+      snapshot.clear();
+      // Stereo-image output correlation: whichever image engine the mode
+      // runs (Spread in mono, the Align deck in stereo; on a merged rig
+      // Align runs at the merge point). The routing state needs the lock.
+      correlation = !stereoEnabled.load() ? spreadCorrelation.value()
+                    : mergeMixing()       ? mergeMixer.correlation()
+                                          : stereoOffset.correlation();
+      for (const auto& chain : lanes) {
+        for (const auto& block : chain) {
+          if (block->type == ChainBlockType::INSERT)
+            continue;
+          const float in = block->inputMeterDb.load();
+          const float outL = block->outputMeterDbL.load(), outR = block->outputMeterDbR.load();
+          if (lastAttempt)
+            snapshot.addGrowing(block->id, in, outL, outR);  // the chain kept growing
+          else
+            snapshot.add(block->id, in, outL, outR);
+        }
+      }
+    }
+    if (!snapshot.overflowed() || lastAttempt)
+      break;
+    // Headroom so adding a block or two does not cost another retry.
+    snapshot.reserve(snapshot.neededCount() + 8, std::max<size_t>(snapshot.neededIdLength(), 64));
+  }
+
   juce::DynamicObject::Ptr root = new juce::DynamicObject();
   // Main meters ship as [L, R] pairs (mono sources report L == R). The UI
   // store derives the combined mono value as max(L, R).
@@ -1469,31 +1509,16 @@ juce::var TONE3000Processor::getMeterLevels() const {
   // Audio-callback load as a 0..1 proportion (the hint bar shows it as a %).
   root->setProperty("cpu", loadMeasurer.getLoadAsProportion());
   // Stereo-image output correlation (-1..1, 1 when the engine is idle) for
-  // the mono-compatibility meter: whichever image engine the mode runs
-  // (Spread in mono, the Align deck in stereo; on a merged rig Align runs
-  // at the merge point). Riding this poll costs no extra call.
+  // the mono-compatibility meter. Riding this poll costs no extra call.
+  root->setProperty("correlation", correlation);
   juce::DynamicObject::Ptr blocks = new juce::DynamicObject();
-  {
-    // Meter values are atomics; the lock only guards chain iteration and
-    // the routing state. Hold time is a few property writes, so contention
-    // with the audio thread is negligible even at per-frame polling rates.
-    juce::ScopedLock lock(chainMutex);
-    root->setProperty("correlation", !stereoEnabled.load()    ? spreadCorrelation.value()
-                                     : mergeMixing() ? mergeMixer.correlation()
-                                                            : stereoOffset.correlation());
-    for (const auto& chain : lanes) {
-      for (const auto& block : chain) {
-        if (block->type == ChainBlockType::INSERT)
-          continue;
-        juce::DynamicObject::Ptr levels = new juce::DynamicObject();
-        levels->setProperty("in", block->inputMeterDb.load());
-        // "out" is the louder channel; "outLR" keeps the two apart.
-        const float outL = block->outputMeterDbL.load(), outR = block->outputMeterDbR.load();
-        levels->setProperty("out", std::max(outL, outR));
-        levels->setProperty("outLR", channelPair(outL, outR));
-        blocks->setProperty(juce::String(block->id), juce::var(levels.get()));
-      }
-    }
+  for (const auto& entry : snapshot) {
+    juce::DynamicObject::Ptr levels = new juce::DynamicObject();
+    levels->setProperty("in", entry.inDb);
+    // "out" is the louder channel; "outLR" keeps the two apart.
+    levels->setProperty("out", std::max(entry.outDbL, entry.outDbR));
+    levels->setProperty("outLR", channelPair(entry.outDbL, entry.outDbR));
+    blocks->setProperty(juce::String(entry.id), juce::var(levels.get()));
   }
   root->setProperty("blocks", juce::var(blocks.get()));
   return root.get();
@@ -1950,14 +1975,20 @@ bool TONE3000Processor::setBlockSpectrumEnabled(const std::string& blockId, bool
 }
 
 juce::var TONE3000Processor::getBlockSpectrum(const std::string& blockId) {
-  // getSpectrum does the FFT on this (message) thread over a lock-free ring,
-  // so the chain lock is only held for the block lookup + analysis.
-  juce::ScopedLock lock(chainMutex);
-  ChainBlock* block = findBlockById(blockId);
-  if (block == nullptr || block->type == ChainBlockType::INSERT)
-    return {};
-
-  return block->spectrum.getSpectrum();
+  // The lock is held only to find the block and take a reference to its
+  // analyzer (a refcount increment, no allocation). The FFT and the var it
+  // returns are built after releasing it, so the audio thread never waits
+  // on an analysis. The reference keeps the analyzer alive even if the
+  // block is removed meanwhile; the ring it reads is lock-free.
+  std::shared_ptr<BlockSpectrum::Analyzer> analyzer;
+  {
+    juce::ScopedLock lock(chainMutex);
+    ChainBlock* block = findBlockById(blockId);
+    if (block == nullptr || block->type == ChainBlockType::INSERT)
+      return {};
+    analyzer = block->spectrum.share();
+  }
+  return analyzer->getSpectrum();
 }
 
 void TONE3000Processor::disableAllBlockSpectrums() {

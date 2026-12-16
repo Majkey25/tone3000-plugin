@@ -135,6 +135,54 @@ TEST(IrBlockSizeTest, DISABLED_CabCallbackBenchmark) {
   }
 }
 
+// Compare this same workload on both revisions. A real-time host rarely
+// catches an FFT in progress, so include a second, deliberately busy reader.
+// This is a measurement tool, with no machine-specific pass/fail threshold.
+TEST(IrBlockSizeTest, DISABLED_EditorPollingBenchmark) {
+  using Clock = std::chrono::steady_clock;
+  for (int intervalMs : {-1, 33, 0}) {
+    auto proc = makeIrProcessor("cab-ir-test.wav", "cab", kRealBlock);
+    ASSERT_TRUE(proc->setBlockSpectrumEnabled("blk-ir", intervalMs >= 0));
+    juce::AudioBuffer<float> audio(2, kRealBlock);
+    juce::MidiBuffer midi;
+    std::array<float, kRealBlock> signal{};
+    for (int i = 0; i < kRealBlock; ++i)
+      signal[i] = 0.1f * std::sin(i * 6.28318530718f / kRealBlock);
+    auto render = [&] {
+      for (int ch = 0; ch < 2; ++ch)
+        audio.copyFrom(ch, 0, signal.data(), kRealBlock);
+      const auto begin = Clock::now();
+      proc->processBlock(audio, midi);
+      return std::chrono::duration<double, std::micro>(Clock::now() - begin).count();
+    };
+    for (int i = 0; i < 500; ++i)
+      render();
+
+    std::vector<double> samples(100000);
+    int polls = 0;
+    std::atomic<bool> done{false};
+    std::thread reader([&] {
+      if (intervalMs < 0)
+        return;
+      while (!done.load(std::memory_order_relaxed)) {
+        proc->getMeterLevels();
+        proc->getBlockSpectrum("blk-ir");
+        ++polls;
+        if (intervalMs)
+          std::this_thread::sleep_for(std::chrono::milliseconds(intervalMs));
+      }
+    });
+    for (auto& sample : samples)
+      sample = render();
+    done.store(true, std::memory_order_relaxed);
+    reader.join();
+    std::sort(samples.begin(), samples.end());
+    std::printf("Polling %d ms (%d polls), unpaced 64 frames, callback us "
+                "p50 %.2f p99 %.2f p99.9 %.2f max %.2f\n",
+                intervalMs, polls, samples[50000], samples[99000], samples[99900], samples.back());
+  }
+}
+
 TEST(IrBlockSizeTest, InputGainAndPreEqMatchScalarDriveOnBothChannels) {
   // Drive the reference rig with the gain and PRE EQ already applied.
   // An odd callback length puts the end of each 50 ms glide inside a block.
