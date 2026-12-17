@@ -2,7 +2,7 @@
 
 [Contributions](README.md) · [Branch Tools](branch-tools/README.md) · [Update controls](updates/README.md)
 
-Each PR targets the upstream main branch on its own. This supplement covers the 23 pairs involving the new [#393](https://github.com/tone-3000/tone3000-plugin/pull/393) at `5b5aac0` or [#405](https://github.com/tone-3000/tone3000-plugin/pull/405) at `513bbd9`. The two merge cleanly with each other. [Earlier checks](COMBINING.md) retain their original revisions.
+Each PR targets the upstream main branch on its own. This supplement covers the 23 pairs involving the new [#393](https://github.com/tone-3000/tone3000-plugin/pull/393) at `12e5e53` or [#405](https://github.com/tone-3000/tone3000-plugin/pull/405) at `513bbd9`. The two merge cleanly with each other. [Earlier checks](COMBINING.md) retain their original revisions.
 
 The cells count conflicting paths from `git merge-tree --write-tree --name-only --no-messages`. Zero means Git reconciled the files. Each resulting combination still needs a build and tests. When integrating several settings, keep their defaults and keyboard order, then check saved preferences in a second editor.
 

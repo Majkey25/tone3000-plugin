@@ -59,7 +59,7 @@ The base for each pair is `39e0060`. The table lists files in conflict with [the
 | [#390 Recorder](https://github.com/tone-3000/tone3000-plugin/pull/390) | [89c37b5](https://github.com/Majkey25/tone3000-plugin/commit/89c37b5ad4808f4df2f7bb93a0f27f3f99461037) | `ProcessorBackend.cpp` |
 | [#391 Scenes](https://github.com/tone-3000/tone3000-plugin/pull/391) | [e1969f7](https://github.com/Majkey25/tone3000-plugin/commit/e1969f7b430df35d5884917c1c192e7fae85172c) | None |
 | [#392 Live](https://github.com/tone-3000/tone3000-plugin/pull/392) | [932e300](https://github.com/Majkey25/tone3000-plugin/commit/932e300c6eaad32f684f92034e7e2847b595cfb9) | `UiPrefs.cpp`, `UiPrefs.h` |
-| [#393 Frequency Split](https://github.com/tone-3000/tone3000-plugin/pull/393) | [5b5aac0](https://github.com/Majkey25/tone3000-plugin/commit/5b5aac0d357320c5cbba013016735122a624ae14) | None |
+| [#393 Frequency Split](https://github.com/tone-3000/tone3000-plugin/pull/393) | [12e5e53](https://github.com/Majkey25/tone3000-plugin/commit/12e5e5323608c54ac4d1e574d37393374a7dc2c2) | None |
 | [#394 Match](https://github.com/tone-3000/tone3000-plugin/pull/394) | [828cffd](https://github.com/Majkey25/tone3000-plugin/commit/828cffd579446b7d46d09de662cc080c5ed6fc61) | `Processor.cpp` |
 | [#396 Host fixes](https://github.com/tone-3000/tone3000-plugin/pull/396) | [deb6ad2](https://github.com/Majkey25/tone3000-plugin/commit/deb6ad232d4485e15d92672fbbcc973d66f3d840) | None |
 | [#398 Profiler report](https://github.com/tone-3000/tone3000-plugin/pull/398) | [a0a2abe](https://github.com/Majkey25/tone3000-plugin/commit/a0a2abead7d19483ee99c2319e2c04633c888dbf) | None |
