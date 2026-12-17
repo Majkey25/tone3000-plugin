@@ -1,6 +1,8 @@
-# T3K FX
+# Effects
 
-[Player guide and control ranges](https://github.com/Majkey25/tone3000-plugin/blob/c1fadb55f2c7fc1df5666999e1a9f112963ae511/plugin/docs/chain-effects.md) · [Editor test](#editor-and-processor-together) · [Bass rig](#bass-rig-with-four-effects) · [Source tour](#review-the-routing-and-state) · [Test results](#platform-results) · [CPU and memory](#oversampling-cost) · [Watch the 30-second placement test](compare.mp4) · [Hear all twelve effects](library.mp4)
+[PR #402](https://github.com/tone-3000/tone3000-plugin/pull/402) adds twelve built-in effects. You can use them without installing a VST3 or adding [the separate Plug-ins host](https://github.com/tone-3000/tone3000-plugin/pull/409). The menu is now **Effects**. Some earlier recordings and test logs below show the original name. [Compare the two workflows](../INDEPENDENT.md#effects-or-plug-ins).
+
+[Player guide and control ranges](https://github.com/Majkey25/tone3000-plugin/blob/ba3da25b3a3f78b373639f0f0692b8a41faf0367/plugin/docs/chain-effects.md) · [Editor test](#editor-and-processor-together) · [Bass rig](#bass-rig-with-four-effects) · [Source tour](#review-the-routing-and-state) · [Test results](#platform-results) · [CPU and memory](#oversampling-cost) · [Watch the 30-second placement test](compare.mp4) · [Hear all twelve effects](library.mp4)
 
 **Switch sounds while the riff plays.** [Open the offline player file](listen.html) and choose **Download raw file** on GitHub. Open the saved file in a browser with FLAC support. Press **Play**, then **A** or **B** for the two delay positions. **R** switches to the amp alone and back. You can also choose any of the twelve effects. The single HTML file includes the same 15 stereo WAV renders, compressed losslessly. No microphone, account or network connection is needed for playback.
 
@@ -18,8 +20,8 @@
 
 ## Try it in the standalone app
 
-1. Enable [**Show T3K FX**](settings.png) under **Plugin Settings → Display**. It starts off. [The default editor](plain.png) keeps its original controls.
-2. Select an empty **+** and open [**T3K FX** on Select tone](browser.png). These effects are built in. [The picker works offline](offline.png).
+1. Enable [**Show Effects**](settings.png) under **Plugin Settings → Display**. It starts off. [The default editor](plain.png) keeps its original controls.
+2. Select an empty **+** and open [**Effects** on Select tone](browser.png). These effects are built in. [The picker works offline](offline.png).
 3. Pick **Delay**, drag the tile across the amp and use its power switch to compare. For a slapback, set Time to 95 ms, Feedback to 0% and Mix to 15%.
 4. Choose **Advanced** to [filter the echoes or follow the song tempo](sync.png). Try a dotted eighth at 120 BPM. For a different texture add **Flanger** and [adjust its centre time, stereo phase and cuts](negative.png).
 5. Save your preset. Hiding the picker leaves existing blocks audible and editable. To remove an effect, remove its tile.
@@ -64,7 +66,7 @@ These four images come from the Windows Release editor at [c1fadb5](https://gith
 | **3. Change Sync to 1/2 and open Advanced** | **4. Restore the state in a new processor** |
 | [![Advanced delay page with Host, Tempo, cuts, Bounce and Duck](native-advanced.png)](native-advanced.png) | [![New editor shows the restored Delay at 1/2](native-reopen.png)](native-reopen.png) |
 
-[The Windows driver](native.cpp) switches on **Show T3K FX**, picks each effect, and tests both pages. It checks that each control accepts a hit at its centre, uses Home or End on 70 knobs and changes four dropdowns. The code reads the values back from the processor, saves host state, then verifies each block ID, type and setting in a fresh processor. [All 74 values matched](native.txt). The extreme settings are for testing storage. Keep the output muted if repeating this test.
+[The Windows driver](native.cpp) uses the earlier **Show T3K FX** label, picks each effect, and tests both pages. It checks that each control accepts a hit at its centre, uses Home or End on 70 knobs and changes four dropdowns. The code reads the values back from the processor, saves host state, then verifies each block ID, type and setting in a fresh processor. [All 74 values matched](native.txt). The extreme settings are for testing storage. Keep the output muted if repeating this test.
 
 The test points the API at a closed loopback port and redirects application data to a scratch profile. The normal connection warning covered a control during the first run. The driver now presses **Dismiss** on the connection dialog when shown. Built-in effects remain available.
 
