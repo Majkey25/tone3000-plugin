@@ -484,6 +484,31 @@ TEST(GaplessPresetTest, LiveStagesAnEffectAndRestoresItsSceneControls) {
   EXPECT_FLOAT_EQ(static_cast<float>(restored.getChainState(-1)["chain"][0]["params"]["fxTime"]), 125);
 }
 
+TEST(GaplessPresetTest, LiveDoesNotClaimOfflineReadinessForExternalOrUnknownEffects) {
+  TempPresetDir tmp;
+  ChainTestProcessor proc;
+  proc.setPresetStoreForTesting(tmp.dir);
+  proc.setPlayConfigDetails(2, 2, kFs, kBlock);
+  proc.prepareToPlay(kFs, kBlock);
+  ASSERT_FALSE(proc.addEffect(ChainEffect::delay, {}).empty());
+  const auto original = proc.savePreset("Local delay")["id"].toString();
+  const auto store = proc.presetStoreForTransfer();
+  auto preset = store.load(original);
+  auto lane = preset.getChildWithName("ChainSnapshot").getChildWithName("ChainBlocks");
+  auto effect = lane.getChildWithProperty("effectType", "delay");
+  ASSERT_TRUE(effect.isValid());
+  for (const auto& type : { "vst3", "unknown-effect" }) {
+    effect.setProperty("effectType", type, nullptr);
+    const auto id = store.save(type, preset).id;
+    ASSERT_TRUE(id.isNotEmpty());
+    const auto result = prepareLive(proc, id);
+    ASSERT_TRUE(result.failed());
+    EXPECT_TRUE(result.getErrorMessage().contains(juce::String(type) == "vst3" ? "VST3" : "Unsupported"));
+    EXPECT_FALSE(proc.playLivePreset(id));
+    EXPECT_EQ(activePresetId(proc), original);
+  }
+}
+
 TEST(GaplessPresetTest, LivePreflightIsSilentCancellableAndConsumedOnce) {
   TempPresetDir tmp;
   ChainTestProcessor proc;
