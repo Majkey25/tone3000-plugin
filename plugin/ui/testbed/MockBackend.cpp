@@ -184,6 +184,13 @@ void MockBackend::setDevice(juce::var device) {
 juce::var MockBackend::getChainState(int knownRevision) {
   if (knownRevision == static_cast<int>(chain_["revision"]))
     return obj({{"revision", chain_["revision"]}, {"unchanged", true}});
+  // Like the processor, keep the dormant right lane but omit it from the
+  // snapshot. ChainState::live uses the presence of this array.
+  if (!chain_.getProperty("stereoEnabled", false) && chain_["chainRight"].isArray()) {
+    auto mono = chain_.clone();
+    mono.getDynamicObject()->removeProperty("chainRight");
+    return mono;
+  }
   return chain_;
 }
 
@@ -358,8 +365,9 @@ void shapeLanes(juce::var& chain) {
   if (merged) {
     keepOneSlot(*left);
     keepOneSlot(*right);
-    normalizeInserts(*tail, headColumns + std::max(left->size(), right->size()));
-    bool mono = !static_cast<bool>(chain.getProperty("stereoOutput", true)) ||
+    const bool stereo = static_cast<bool>(chain["stereoEnabled"]);
+    normalizeInserts(*tail, headColumns + (stereo ? std::max(left->size(), right->size()) : left->size()));
+    bool mono = !stereo || !static_cast<bool>(chain.getProperty("stereoOutput", true)) ||
                 (branched && chain["branch"]["split"].toString() == "crossover");
     for (const auto& item : *tail)
       mono = mono || (item["tone"]["format"].toString() == "nam" && item["loaded"] &&
@@ -621,6 +629,15 @@ void MockBackend::toggleCompareSlot() {
 // it the shared tail. One of each at most, and neither moves: a second
 // request is refused until the first is cleared, which returns the shared
 // blocks to the chain they came from.
+void MockBackend::setStereoMode(bool enabled) {
+  if (auto* state = chain_.getDynamicObject()) {
+    state->setProperty("stereoEnabled", enabled);
+    if (enabled && !chain_["chainRight"].isArray()) state->setProperty("chainRight", juce::Array<juce::var>());
+    shapeLanes(chain_);
+    bumpChain();
+  }
+}
+
 bool MockBackend::setChainBranch(const juce::String& side, const std::string& after) {
   return setRouting("branch", side, after);
 }

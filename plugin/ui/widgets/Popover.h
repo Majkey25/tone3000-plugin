@@ -35,14 +35,15 @@ class Popover : public juce::Component {
 public:
   enum class Align { left, right };
   // A dropdown prefers the space below, but can flip above when it runs out.
-  enum class Placement { below, above, preferBelow };
+  enum class Placement { below, above, preferBelow, beside };
 
   Popover();
   ~Popover() override;
 
   // Show below (or above) `anchor`, `gap` px from its edge, with the panel's
   // left (or right) edge offset `inset` px from the anchor's matching edge.
-  // The panel must already have its size set.
+  // The panel must already have its size set. Beside centres the panel
+  // vertically and chooses the side with room as the anchor scrolls.
   void open(juce::Component& anchor, Align align, int gap, int inset = 0,
             Placement placement = Placement::below);
   // Show with the panel's top-left at a point given in `context`'s local
@@ -94,7 +95,7 @@ private:
         : juce::ComponentMovementWatcher(&target), owner_(owner) {}
     void componentMovedOrResized(bool, bool) override { owner_.targetMoved(); }
     void componentPeerChanged() override {}
-    void componentVisibilityChanged() override {}
+    void componentVisibilityChanged() override { owner_.targetMoved(); }
 
   private:
     Popover& owner_;

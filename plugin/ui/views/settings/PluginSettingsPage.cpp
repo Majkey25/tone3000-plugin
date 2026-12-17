@@ -100,6 +100,9 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
       showRecorder_("Show Recorder",
                     "Adds a button beside the tuner. Recording starts when you press Start recording. "
                     "The button stays visible until you save or clear your take."),
+      branchTools_("Advanced Routing",
+                   "Open a menu on the white branch dot to split frequencies, add tones or use one chain. "
+                   "An active split keeps its menu."),
       namSize_("NAM A2 Size",
                "Default size for new NAM blocks. Existing blocks keep their own, so presets load as saved."),
       lite_("A2-Lite", "Sounds great and uses less CPU"),
@@ -177,6 +180,8 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   add(display_, showScenes_);
   add(display_, showLiveMode_);
   add(display_, showRecorder_);
+  branchTools_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kBranchTools, on); };
+  add(display_, branchTools_);
 
   // NAM A2 Size.
   namSize_.setInlineLabel();
@@ -293,6 +298,7 @@ PluginSettingsPage::~PluginSettingsPage() {
 void PluginSettingsPage::prefChanged(const juce::String& key) {
   if (key == UiPrefs::kShowRecorderControl) syncRecorderPref();
   if (key == UiPrefs::kShowHints || key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl ||
+      key == UiPrefs::kBranchTools ||
       key == UiPrefs::kShowMatchControl || key == UiPrefs::kShowScenes || key == UiPrefs::kShowLiveMode ||
       key == UiPrefs::kShowBlockSizeControl || key == UiPrefs::kShowBlockNormalizeControl)
     syncPrefs();
@@ -310,6 +316,7 @@ void PluginSettingsPage::syncPrefs() {
   showScenes_.setValue(services_.prefs.getBool(UiPrefs::kShowScenes, false));
   showLiveMode_.setValue(services_.prefs.getBool(UiPrefs::kShowLiveMode, true));
   syncRecorderPref();
+  branchTools_.setValue(services_.prefs.getBool(UiPrefs::kBranchTools, false));
   const bool size = services_.prefs.getBool(UiPrefs::kShowBlockSizeControl, false);
   blockSize_.setValue(size);
   blockSize_.setExpanded(size);
