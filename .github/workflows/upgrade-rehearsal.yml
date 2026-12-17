@@ -11,7 +11,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 45
     env:
-      VM_ENVIRONMENT: ${{ runner.environment }}
+
       T3K_API_DOMAIN: http://127.0.0.1:1
       T3K_UPDATE_NOTICE: '0'
     steps:
@@ -23,7 +23,7 @@ jobs:
       - name: Exercise the real automatic launcher only on a fresh hosted VM
         shell: pwsh
         run: |
-          if ($env:VM_ENVIRONMENT -ne 'github-hosted' -or
+          if ('${{ runner.environment }}' -ne 'github-hosted' -or
               (git rev-parse HEAD) -ne '513bbd902cf22d2d288b78f9a0159d420bbb707f') {throw 'Expected fresh runner and pinned source'}
           if (Test-Path "$env:ProgramFiles\TONE3000") {throw 'Expected empty installation'}
           # The production testbed deliberately never launches setup. In this disposable
@@ -50,7 +50,7 @@ jobs:
       - name: Install an older signed build and seed a user preset
         shell: pwsh
         run: |
-          if ($env:VM_ENVIRONMENT -ne 'github-hosted') {throw 'Expected disposable VM'}
+          if ('${{ runner.environment }}' -ne 'github-hosted') {throw 'Expected disposable VM'}
           $src="https://github.com/tone-3000/tone3000-plugin/releases/download/v0.0.12/TONE3000-v0.0.12-windows-x64.exe"
           $older=Join-Path $env:RUNNER_TEMP 'older.exe'
           Invoke-WebRequest $src -OutFile $older
@@ -67,7 +67,7 @@ jobs:
       - name: Launch setup with PR 405 and check the new version and component selection
         shell: pwsh
         run: |
-          if ($env:VM_ENVIRONMENT -ne 'github-hosted') {throw 'Expected disposable VM'}
+          if ('${{ runner.environment }}' -ne 'github-hosted') {throw 'Expected disposable VM'}
           $test='build\plugin\ui\testbed\UiTestbed_artefacts\Release\UiTestbed.exe'
           $proof=Start-Process $test -WindowStyle Hidden -ArgumentList '--verify-update 0.0.14' -Wait -PassThru
           if ($proof.ExitCode) {throw "Verification or launch failed ($($proof.ExitCode))"}
