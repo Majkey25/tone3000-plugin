@@ -39,9 +39,19 @@ In this example the destination already has a preset named Verse. The importer a
 
 Linux validation still reports the 299 metadata errors and 93 failing lint checks seen in the [release comparison](https://github.com/Majkey25/tone3000-plugin/actions/runs/49661046042/job/152959413070). CLAP warned about accepting invalid state on all three desktop platforms. The host fixes are independent. The tests cover reported write failures. A crash between separate settings and library writes can still require recovery.
 
+## One archive with Live and Scenes
+
+A [separate Linux run](https://github.com/Majkey25/tone3000-plugin/actions/runs/50084774232/job/154414715454) combined the backup implementation at `74e01de` with the [existing integration build](https://github.com/Majkey25/tone3000-plugin/commit/9e0073dfd38fee116288f2038f4327453a55fd09). That build already connects Live to Scenes. The [test workflow](https://github.com/Majkey25/tone3000-plugin/blob/78fa6123b90613c04ebf705a072fea4063a73437/.github/workflows/portable-show.yml) includes the four conflict resolutions and the test source.
+
+1. Save Quiet and Loud in a Verse preset with an embedded NAM amp and cabinet IR. Export **Verse → Bridge → Verse** with setlist Program Change mode enabled.
+2. Destroy the source processor. Import the ZIP into an empty library on a second processor. Verify new preset IDs, the repeated Verse ID and the Program Change preference.
+3. While a synthetic 250 Hz signal runs through the processor, preload each restored preset and play the first verse with Quiet, the bridge without a scene and the final verse with Loud. Check both models, the active scene, normalized output values of 0.45 and 0.65 for the verses and non-silent output at every stop.
+
+The scenario passed three consecutive runs, then passed again with all 48 selected tests. This exercises the Live processor calls directly. The separate editor test covers the setlist reader. The combined run did not drive a pedal, click the editor or load the plugin into a DAW.
+
 ## Combining revisions
 
-The base for each pair is `39e0060`. The table lists files in conflict with [the backup revision](https://github.com/Majkey25/tone3000-plugin/commit/74e01de0cebd71d2d9b2695e42e10f4347f8a34c) using `git merge-tree --write-tree --name-only --no-messages`. A clean text merge does not establish runtime compatibility. The Scenes and Live checks above were **separate pairs**. A build with all three also needs the [Live and Scenes handoff](INTEGRATION.md#combining-selected-changes).
+The base for each pair is `39e0060`. The table lists files in conflict with [the backup revision](https://github.com/Majkey25/tone3000-plugin/commit/74e01de0cebd71d2d9b2695e42e10f4347f8a34c) using `git merge-tree --write-tree --name-only --no-messages`. A clean text merge does not establish runtime compatibility. The pair tests use the individual feature revisions. A combined build also needs the [Live and Scenes handoff](INTEGRATION.md#combining-selected-changes).
 
 | Second change | Revision | Conflicting files |
 | --- | --- | --- |
