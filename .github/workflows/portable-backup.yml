@@ -14,14 +14,14 @@ jobs:
     if: github.repository == 'Majkey25/tone3000-plugin'
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 5
       matrix:
         include:
-          - { platform: ubuntu-24.04, target: { name: backups, sha: '17560d0503001c7d4d81a5dd53dc57c990d13ec0' } }
-          - { platform: macos-15, target: { name: backups, sha: '17560d0503001c7d4d81a5dd53dc57c990d13ec0' } }
-          - { platform: ios, target: { name: backups, sha: '17560d0503001c7d4d81a5dd53dc57c990d13ec0' } }
-          - { platform: ubuntu-24.04, target: { name: scenes, sha: '17560d0503001c7d4d81a5dd53dc57c990d13ec0' } }
-          - { platform: ubuntu-24.04, target: { name: live, sha: '17560d0503001c7d4d81a5dd53dc57c990d13ec0' } }
+          - { platform: ubuntu-24.04, target: { name: backups, sha: '702fa63e2f5b91b1d9f004a6c4e980ecb7a2c5c3' } }
+          - { platform: macos-15, target: { name: backups, sha: '702fa63e2f5b91b1d9f004a6c4e980ecb7a2c5c3' } }
+          - { platform: ios, target: { name: backups, sha: '702fa63e2f5b91b1d9f004a6c4e980ecb7a2c5c3' } }
+          - { platform: ubuntu-24.04, target: { name: scenes, sha: '702fa63e2f5b91b1d9f004a6c4e980ecb7a2c5c3' } }
+          - { platform: ubuntu-24.04, target: { name: live, sha: '702fa63e2f5b91b1d9f004a6c4e980ecb7a2c5c3' } }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
