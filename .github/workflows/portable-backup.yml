@@ -17,11 +17,11 @@ jobs:
       max-parallel: 5
       matrix:
         include:
-          - { platform: ubuntu-24.04, target: { name: backups, sha: '702fa63e2f5b91b1d9f004a6c4e980ecb7a2c5c3' } }
-          - { platform: macos-15, target: { name: backups, sha: '702fa63e2f5b91b1d9f004a6c4e980ecb7a2c5c3' } }
-          - { platform: ios, target: { name: backups, sha: '702fa63e2f5b91b1d9f004a6c4e980ecb7a2c5c3' } }
-          - { platform: ubuntu-24.04, target: { name: scenes, sha: '702fa63e2f5b91b1d9f004a6c4e980ecb7a2c5c3' } }
-          - { platform: ubuntu-24.04, target: { name: live, sha: '702fa63e2f5b91b1d9f004a6c4e980ecb7a2c5c3' } }
+          - { platform: ubuntu-24.04, target: { name: backups, sha: '74e01de0cebd71d2d9b2695e42e10f4347f8a34c' } }
+          - { platform: macos-15, target: { name: backups, sha: '74e01de0cebd71d2d9b2695e42e10f4347f8a34c' } }
+          - { platform: ios, target: { name: backups, sha: '74e01de0cebd71d2d9b2695e42e10f4347f8a34c' } }
+          - { platform: ubuntu-24.04, target: { name: scenes, sha: '74e01de0cebd71d2d9b2695e42e10f4347f8a34c' } }
+          - { platform: ubuntu-24.04, target: { name: live, sha: '74e01de0cebd71d2d9b2695e42e10f4347f8a34c' } }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
@@ -101,8 +101,8 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 https://github.com/Majkey25/tone3000-plugin.git 932e300c6eaad32f684f92034e7e2847b595cfb9
           git fetch --no-tags --depth=1 https://github.com/Majkey25/tone3000-plugin.git 39e00606870ef0532c8020a029fde9e1d922106f
-          # UiPrefs.cpp in the backup PR already includes Live's compare-and-replace and the additional guards.
-          git diff --binary 39e00606870ef0532c8020a029fde9e1d922106f 932e300c6eaad32f684f92034e7e2847b595cfb9 -- . ':(exclude)plugin/ui/services/UiPrefs.cpp' | git apply --3way
+          # UiPrefs in the backup PR already includes Live's compare-and-replace and the additional guards.
+          git diff --binary 39e00606870ef0532c8020a029fde9e1d922106f 932e300c6eaad32f684f92034e7e2847b595cfb9 -- . ':(exclude)plugin/ui/services/UiPrefs.cpp' ':(exclude)plugin/ui/services/UiPrefs.h' | git apply --3way
           python3 - <<'PY'
           from pathlib import Path
           file = Path("test/src/preset_backup_tests.cpp")
