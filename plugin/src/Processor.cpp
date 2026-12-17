@@ -456,6 +456,11 @@ void TONE3000Processor::parameterChanged(const juce::String& parameterID, float 
 }
 
 void TONE3000Processor::handleAsyncUpdate() {
+  if (presetImportFinished.exchange(false)) {
+    hostProgramInfoCache.clear();
+    if (onPresetLibraryChanged) onPresetLibraryChanged();
+    updateHostDisplay(ChangeDetails{}.withProgramChanged(true));
+  }
   applyOversamplingSettings();
   updateLatency();
 
@@ -593,6 +598,9 @@ int TONE3000Processor::namEngineVoiceCount(const std::string& blockId) const {
 }
 
 TONE3000Processor::~TONE3000Processor() {
+  // Cancel staging but let any in-progress install or rollback finish.
+  // ThreadPool's default destructor has a timeout and can kill its worker.
+  if (presetTransfers) presetTransfers->removeAllJobs(true, -1);
   for (auto* p : juce::AudioProcessor::getParameters())
     if (auto* control = dynamic_cast<juce::RangedAudioParameter*>(p))
       parameters.removeParameterListener(control->paramID, this);

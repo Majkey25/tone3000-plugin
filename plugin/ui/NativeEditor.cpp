@@ -98,6 +98,8 @@ NativeEditor::NativeEditor(TONE3000Processor& owner)
   services_.updates.quitAfterLaunch = [] {
     if (auto* app = juce::JUCEApplicationBase::getInstance()) app->systemRequestedQuit();
   };
+  processor_.onPresetLibraryChanged = [this] { services_.presets.refresh(); };
+  prefs_.onWriteFailed = [this] { services_.toast.show("Could not save settings. Try again."); };
   // Dark-theme every JUCE-drawn surface outside the root (standalone audio
   // settings dialog etc.). SharedResourcePointer keeps one instance across
   // plugin instances in the same process.
@@ -144,6 +146,9 @@ NativeEditor::~NativeEditor() {
     // after JUCE has closed the audio device and saved application state.
     (void) services_.updates.prepareToQuit().release();
   }
+  prefs_.onWriteFailed = nullptr;
+  processor_.onPresetLibraryChanged = nullptr;
+  stopTimer();
 }
 
 design::Fit NativeEditor::startFit() const {
