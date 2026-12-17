@@ -17,10 +17,11 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { platform: ubuntu-24.04, target: { name: backups, sha: '17602ac6fba8611507c7fcc31dbcd67fb7fe8b60' } }
-          - { platform: macos-15, target: { name: backups, sha: '17602ac6fba8611507c7fcc31dbcd67fb7fe8b60' } }
-          - { platform: ios, target: { name: backups, sha: '17602ac6fba8611507c7fcc31dbcd67fb7fe8b60' } }
-          - { platform: ubuntu-24.04, target: { name: scenes, sha: '17602ac6fba8611507c7fcc31dbcd67fb7fe8b60' } }
+          - { platform: ubuntu-24.04, target: { name: backups, sha: '17560d0503001c7d4d81a5dd53dc57c990d13ec0' } }
+          - { platform: macos-15, target: { name: backups, sha: '17560d0503001c7d4d81a5dd53dc57c990d13ec0' } }
+          - { platform: ios, target: { name: backups, sha: '17560d0503001c7d4d81a5dd53dc57c990d13ec0' } }
+          - { platform: ubuntu-24.04, target: { name: scenes, sha: '17560d0503001c7d4d81a5dd53dc57c990d13ec0' } }
+          - { platform: ubuntu-24.04, target: { name: live, sha: '17560d0503001c7d4d81a5dd53dc57c990d13ec0' } }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
@@ -95,6 +96,53 @@ jobs:
           ''' + anchor)
           file.write_text(src)
           PY
+      - name: Read restored positions with the Live editor from PR 392
+        if: matrix.target.name == 'live'
+        run: |
+          git fetch --no-tags --depth=1 https://github.com/Majkey25/tone3000-plugin.git 932e300c6eaad32f684f92034e7e2847b595cfb9
+          git fetch --no-tags --depth=1 https://github.com/Majkey25/tone3000-plugin.git 39e00606870ef0532c8020a029fde9e1d922106f
+          # UiPrefs.cpp in the backup PR already includes Live's compare-and-replace and the additional guards.
+          git diff --binary 39e00606870ef0532c8020a029fde9e1d922106f 932e300c6eaad32f684f92034e7e2847b595cfb9 -- . ':(exclude)plugin/ui/services/UiPrefs.cpp' | git apply --3way
+          python3 - <<'PY'
+          from pathlib import Path
+          file = Path("test/src/preset_backup_tests.cpp")
+          anchor = '  EXPECT_EQ(lists[2]["name"].toString(), "Festival (3)");'
+          src = file.read_text()
+          assert src.count(anchor) == 1
+          file.write_text(src.replace(anchor, anchor + '\n  ASSERT_TRUE(juce::File("/tmp/restored-sets.json").replaceWithText(snapshot));'))
+          file = Path("plugin/ui/testbed/SelfTests.cpp")
+          src = file.read_text()
+          anchor = '    beginTest("Two hosts editing setlists see a conflict and can retry without losing either list");'
+          assert src.count(anchor) == 1
+          file.write_text(src.replace(anchor, r'''
+              beginTest("Restored setlists retain distinct ids for duplicate imports and the repeated verse");
+              {
+                MockBackend a(live.scenario->data.clone());
+                UiClock clock;
+                ChainStore chain(a, clock);
+                PresetStore presets(a, chain);
+                UiPrefs prefs;
+                prefs.set("t3k.live.setlists", juce::File("/tmp/restored-sets.json").loadFileAsString());
+                prefs.set("t3k.live.selected", "Festival (2)");
+                LiveSet set(a, chain, presets, prefs);
+                expectEquals(static_cast<int>(set.lists().size()), 4);
+                expectEquals(set.selected(), 2);
+                expectEquals(set.size(), 3);
+                if (set.size() == 3 && set.lists().size() == 4 && set.lists()[3].slots.size() == 3) {
+                  expect(set.lists()[set.selected()].programByPosition);
+                  expectEquals(set.slots()[0].name, juce::String("Verse (2)"));
+                  expectEquals(set.slots()[2].id, set.slots()[0].id);
+                  expect(set.slots()[0].id != set.lists()[3].slots[0].id);
+                }
+              }
+          ''' + anchor))
+          PY
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake -DT3K_BUILD_UI_TESTBED=ON -DBUILD_AAX=OFF
+          cmake --build build --parallel 2 --target DspTests UiTestbed TONE3000_Standalone
+          build/test/DspTests_artefacts/Release/DspTests '--gtest_filter=PresetBackupTest.*:*Live*'
+          test -s /tmp/restored-sets.json
+          xvfb-run -a build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed --selftest
+
       - name: Compile iPad app with embedded AUv3
         if: matrix.platform == 'ios'
         run: |
@@ -111,7 +159,7 @@ jobs:
           build/test/DspTests_artefacts/Release/DspTests '--gtest_filter=SceneTest.*:PresetBackupTest.*'
       - name: Release build
         id: build
-        if: matrix.platform != 'ios' && runner.os != 'Windows' && matrix.target.name != 'scenes'
+        if: matrix.platform != 'ios' && runner.os != 'Windows' && matrix.target.name != 'scenes' && matrix.target.name != 'live'
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             options=(-DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake -DBUILD_AAX=OFF)
