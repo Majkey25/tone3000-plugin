@@ -1,0 +1,105 @@
+name: Restore portable setlists with the Live reader
+on:
+  push:
+    branches: ['ci/verify-contributions-16-12']
+    paths: ['.github/workflows/verify-portable-live.yml']
+
+permissions:
+  contents: read
+
+# Test immutable revisions on the fork. Never use release credentials or publish builds.
+jobs:
+  verify:
+    name: ${{ matrix.target.name }} / ${{ matrix.platform }}
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include:
+          - { platform: ubuntu-24.04, target: { name: live, sha: '74e01de0cebd71d2d9b2695e42e10f4347f8a34c' } }
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
+    timeout-minutes: 100
+    env:
+      T3K_UPDATE_NOTICE: '0'
+      T3K_API_DOMAIN: http://127.0.0.1:1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.target.sha }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Confirm source
+        run: |
+          git log -1 --oneline
+          test "$(git rev-parse HEAD)" = "${{ matrix.target.sha }}"
+          git submodule status --recursive
+          uname -sm
+          cmake --version
+      - name: Linux build and test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          # Only Ubuntu packages are needed. Do not fetch unrelated third-party
+          # feeds installed on the runner image.
+          ubuntu=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get "${ubuntu[@]}" update
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends build-essential pkg-config libgtk-3-dev \
+            libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev \
+            libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev \
+            xvfb xauth lilv-utils liblilv-dev lv2-dev meson sordi
+      - name: Read restored positions with the Live editor from PR 392
+        if: matrix.target.name == 'live'
+        run: |
+          git fetch --no-tags --depth=1 https://github.com/Majkey25/tone3000-plugin.git 932e300c6eaad32f684f92034e7e2847b595cfb9
+          git fetch --no-tags --depth=1 https://github.com/Majkey25/tone3000-plugin.git 39e00606870ef0532c8020a029fde9e1d922106f
+          # UiPrefs in the backup PR already includes Live's compare-and-replace and the additional guards.
+          git diff --binary 39e00606870ef0532c8020a029fde9e1d922106f 932e300c6eaad32f684f92034e7e2847b595cfb9 -- . ':(exclude)plugin/ui/services/UiPrefs.cpp' ':(exclude)plugin/ui/services/UiPrefs.h' | git apply --3way
+          header=plugin/ui/services/UiPrefs.h
+          git show 39e00606870ef0532c8020a029fde9e1d922106f:$header > "$RUNNER_TEMP/base.h"
+          git show 932e300c6eaad32f684f92034e7e2847b595cfb9:$header > "$RUNNER_TEMP/live.h"
+          git merge-file --ours "$header" "$RUNNER_TEMP/base.h" "$RUNNER_TEMP/live.h"
+          grep 'constexpr.*kShowLiveMode' "$header"
+          grep 'bool setJson' "$header"
+          python3 - <<'PY'
+          from pathlib import Path
+          file = Path("test/src/preset_backup_tests.cpp")
+          anchor = '  EXPECT_EQ(lists[2]["name"].toString(), "Festival (3)");'
+          src = file.read_text()
+          assert src.count(anchor) == 1
+          file.write_text(src.replace(anchor, anchor + '\n  ASSERT_TRUE(juce::File("/tmp/restored-sets.json").replaceWithText(snapshot));'))
+          file = Path("plugin/ui/testbed/SelfTests.cpp")
+          src = file.read_text()
+          anchor = '    beginTest("Two hosts editing setlists see a conflict and can retry without losing either list");'
+          assert src.count(anchor) == 1
+          file.write_text(src.replace(anchor, r'''
+              beginTest("Restored setlists retain distinct ids for duplicate imports and the repeated verse");
+              {
+                MockBackend a(live.scenario->data.clone());
+                UiClock clock;
+                ChainStore chain(a, clock);
+                PresetStore presets(a, chain);
+                UiPrefs prefs;
+                prefs.set("t3k.live.setlists", juce::File("/tmp/restored-sets.json").loadFileAsString());
+                prefs.set("t3k.live.selected", "Festival (2)");
+                LiveSet set(a, chain, presets, prefs);
+                expectEquals(static_cast<int>(set.lists().size()), 4);
+                expectEquals(set.selected(), 2);
+                expectEquals(set.size(), 3);
+                if (set.size() == 3 && set.lists().size() == 4 && set.lists()[3].slots.size() == 3) {
+                  expect(set.lists()[set.selected()].programByPosition);
+                  expectEquals(set.slots()[0].name, juce::String("Verse (2)"));
+                  expectEquals(set.slots()[2].id, set.slots()[0].id);
+                  expect(set.slots()[0].id != set.lists()[3].slots[0].id);
+                }
+              }
+          ''' + anchor))
+          PY
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake -DT3K_BUILD_UI_TESTBED=ON -DBUILD_AAX=OFF
+          cmake --build build --parallel 3 --target DspTests UiTestbed TONE3000_Standalone
+          build/test/DspTests_artefacts/Release/DspTests '--gtest_filter=PresetBackupTest.*:*Live*'
+          test -s /tmp/restored-sets.json
+          xvfb-run -a build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed --selftest
