@@ -1,0 +1,146 @@
+name: Windows standalone shutdown and setup
+on:
+  push:
+    branches: ['ci/verify-contributions-16-12']
+    paths: ['.github/workflows/standalone-shutdown.yml']
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+
+      T3K_API_DOMAIN: http://127.0.0.1:1
+      T3K_UPDATE_NOTICE: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 513bbd902cf22d2d288b78f9a0159d420bbb707f
+          submodules: recursive
+          persist-credentials: false
+      - name: Exercise the real automatic launcher only on a fresh hosted VM
+        shell: pwsh
+        run: |
+          if ('${{ runner.environment }}' -ne 'github-hosted' -or
+              (git rev-parse HEAD) -ne '513bbd902cf22d2d288b78f9a0159d420bbb707f') {throw 'Expected fresh runner and pinned source'}
+          if (Test-Path "$env:ProgramFiles\TONE3000") {throw 'Expected empty installation'}
+          # Only the disposable runner builds this instrumented executable.
+          # The installed executable holds the actual target path until it exits.
+          function Replace-Once([string]$path, [string]$anchor, [string]$value) {
+            $s = Get-Content -LiteralPath $path -Raw
+            if ($s.IndexOf($anchor) -lt 0 -or $s.IndexOf($anchor) -ne $s.LastIndexOf($anchor)) {throw "Unexpected source in $path"}
+            Set-Content -LiteralPath $path -Value ($s.Replace($anchor, $value)) -Encoding utf8NoBOM -NoNewline
+          }
+          Replace-Once 'VERSION' '0.0.14' '0.0.12'
+          $services='plugin/ui/services'
+          $anchor='client_.fetchPluginVersion(backend_.uniqueDeviceId(), backend_.pluginVersion(), std::move(reply));'
+          Replace-Once "$services/Tone3000Session.cpp" $anchor 'reply(Result<juce::var>::ok(juce::JSON::parse(R"({"version":"0.0.14","url":"https://www.tone3000.com/","message_html":"Test"})")));'
+          $anchor='services_.updates.quitAfterLaunch = [] {'
+          $optIn=@'
+          services_.updates.setAutomatic(true);
+            services_.updates.setAutoDownload(true);
+            services_.updates.setAutoInstall(true);
+            services_.updates.quitAfterLaunch = [] {
+          '@
+          Replace-Once 'plugin/ui/NativeEditor.cpp' $anchor $optIn
+          $early=@'
+          total += static_cast<int>(n);
+              if (total == n && limit > kMaxMetadata &&
+                  juce::SystemStats::getEnvironmentVariable("T3K_EXIT_CASE", {}) == "cancel") {
+                juce::MessageManager::callAsync([] {
+                  juce::JUCEApplicationBase::getInstance()->systemRequestedQuit();
+                });
+                // Simulate a slow provider between reads to keep this a mid-transfer quit.
+                juce::Thread::sleep(1200);
+                if (cancel)
+                  juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                      .getChildFile("transfer-cancelled.txt").replaceWithText("cancelled");
+              }
+          '@
+          Replace-Once "$services/UpdateInstaller.cpp" 'total += static_cast<int>(n);' $early
+          $late=@'
+          void UpdateCheck::notifyStatus() {
+            if (ready() && autoInstall() && automaticTransfer_ &&
+                juce::SystemStats::getEnvironmentVariable("T3K_EXIT_CASE", {}) == "verified") {
+              juce::MessageManager::callAsync([] {
+                juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                    .getChildFile("package-ready.txt").replaceWithText("ready");
+                juce::JUCEApplicationBase::getInstance()->systemRequestedQuit();
+              });
+            }
+          '@
+          Replace-Once "$services/UpdateCheck.cpp" 'void UpdateCheck::notifyStatus() {' $late
+          git diff --stat
+      - name: Build the instrumented standalone
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release -DT3K_BUILD_UI_TESTBED=OFF -DBUILD_AAX=OFF
+          if errorlevel 1 exit /b 1
+          cmake --build build --parallel 3 --target TONE3000_Standalone
+      - name: Install an older signed build and seed a user preset
+        shell: pwsh
+        run: |
+          if ('${{ runner.environment }}' -ne 'github-hosted') {throw 'Expected disposable VM'}
+          $src="https://github.com/tone-3000/tone3000-plugin/releases/download/v0.0.12/TONE3000-v0.0.12-windows-x64.exe"
+          $older=Join-Path $env:RUNNER_TEMP 'older.exe'
+          Invoke-WebRequest $src -OutFile $older
+          if ((Get-FileHash $older).Hash -ne 'fc120f36bd4c6326ce33c17c7370250bd77bd4f787abded8bd9477bc6a24a860') {throw 'Checksum'}
+          $signature=Get-AuthenticodeSignature $older
+          if ($signature.Status -ne 'Valid' -or !$signature.SignerCertificate.Subject.Contains('HOT, INC.')) {throw 'Signature'}
+          $setup=Start-Process $older -WindowStyle Hidden -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCLOSEAPPLICATIONS /NORESTARTAPPLICATIONS /COMPONENTS="standalone,presets"' -Wait -PassThru
+          if ($setup.ExitCode) {throw "Initial setup $($setup.ExitCode)"}
+          $app=Get-Item "$env:ProgramFiles\TONE3000\TONE3000.exe"
+          $app.VersionInfo | Select-Object FileVersion,ProductVersion
+          if ($app.VersionInfo.FileBuildPart -ne 12) {throw 'Expected v0.0.12'}
+          $dir=New-Item -ItemType Directory -Force "$env:APPDATA\TONE3000\Presets"
+          Copy-Item 'resources\factory-presets\Ampeg Bass Drive.t3kpreset' (Join-Path $dir 'Tablet Rig.t3kpreset')
+      - name: Quit the standalone in the middle of a real setup download
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          if ('${{ runner.environment }}' -ne 'github-hosted') {throw 'Expected disposable VM'}
+          $app=Get-Item -LiteralPath "$env:ProgramFiles\TONE3000\TONE3000.exe"
+          if ($app.VersionInfo.FileBuildPart -ne 12) {throw 'Missing the old installation'}
+          $fixture='build\plugin\TONE3000_artefacts\Release\Standalone\TONE3000.exe'
+          Copy-Item -LiteralPath $fixture -Destination $app.FullName -Force
+          $hash=(Get-FileHash -LiteralPath $fixture).Hash
+          $env:T3K_EXIT_CASE='cancel'
+          $proc=Start-Process -FilePath $app.FullName -WindowStyle Hidden -PassThru -Wait
+          if ($proc.ExitCode -ne 0) {throw "Standalone failed $($proc.ExitCode)"}
+          if (!(Test-Path -LiteralPath "$env:APPDATA\transfer-cancelled.txt")) {throw 'No cancellation during the download'}
+          if ((Get-FileHash -LiteralPath $app.FullName).Hash -ne $hash) {throw 'Cancellation replaced the app'}
+          if (Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'TONE3000-????????????????????????????????' | Get-ChildItem -Filter '*.exe') {throw 'Leftover package'}
+          Write-Output 'Interrupted setup download cancelled. The old application is intact.'
+      - name: Quit with an authorized package and reopen the upgraded application
+        shell: pwsh
+        timeout-minutes: 7
+        run: |
+          if ('${{ runner.environment }}' -ne 'github-hosted') {throw 'Expected disposable VM'}
+          $exe="$env:ProgramFiles\TONE3000\TONE3000.exe"
+          $env:T3K_EXIT_CASE='verified'
+          $proc=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -Wait
+          if ($proc.ExitCode -ne 0) {throw "Standalone failed $($proc.ExitCode)"}
+          if (!(Test-Path -LiteralPath "$env:APPDATA\package-ready.txt")) {throw 'No verified download'}
+          $app=Get-Item -LiteralPath $exe
+          $app.VersionInfo | Select-Object FileVersion,ProductVersion
+          if ($app.VersionInfo.FileBuildPart -ne 14) {throw 'Expected v0.0.14'}
+          if (Test-Path "$env:CommonProgramFiles\VST3\TONE3000.vst3") {throw 'Unexpected VST3'}
+          if (Test-Path "$env:CommonProgramFiles\CLAP\TONE3000.clap") {throw 'Unexpected CLAP'}
+          $expected=(Get-FileHash 'resources\factory-presets\Ampeg Bass Drive.t3kpreset').Hash
+          $installed="$env:APPDATA\TONE3000\Presets\Tablet Rig.t3kpreset"
+          if ((Get-FileHash $installed).Hash -ne $expected) {throw 'Preset changed'}
+          Write-Output 'Setup on quit upgraded the executable at its live path and kept the preset and component choices.'
+          $env:T3K_EXIT_CASE=''
+          $new=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+          try {
+            if (!$new.WaitForInputIdle(45000) -or $new.WaitForExit(3000)) {throw 'Reopen failed'}
+            if ((Get-FileHash $installed).Hash -ne $expected) {throw 'Preset changed after reopen'}
+            Write-Output 'The released standalone reopened and reached GUI input idle. The preset is byte identical.'
+          } finally {
+            if (!$new.HasExited -and (!$new.CloseMainWindow() -or !$new.WaitForExit(15000))) { $new.Kill() }
+          }
