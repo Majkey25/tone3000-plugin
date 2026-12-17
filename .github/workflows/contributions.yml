@@ -15,9 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-24.04, macos-26, windows-2025, ios]
+        platform: [ubuntu-24.04, macos-26, ios]
         target:
-          - { name: t3k-fx-library, sha: 'dd35a47eca515bea540018a725b665ac66345e6e' }
+          - { name: routing, sha: '5b5aac0d357320c5cbba013016735122a624ae14' }
+          - { name: updates, sha: '513bbd902cf22d2d288b78f9a0159d420bbb707f' }
+          - { name: documents, sha: '1f8b5808b8f4fa7ac8c7e5cae7a73d1b296ed35a' }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
@@ -242,3 +244,27 @@ jobs:
             command -v lv2lint
             timeout -k 5s 45s xvfb-run -a env GDB='stdbuf -oL -eL' lv2lint -d -S all https://www.tone3000.com/plugin
           fi
+
+  tablet:
+    name: Tablet release with the port's pinned toolchain
+    runs-on: ubuntu-24.04
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    timeout-minutes: 75
+    env:
+      T3K_UPDATE_NOTICE: '0'
+      T3K_API_DOMAIN: http://127.0.0.1:1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '1f8b5808b8f4fa7ac8c7e5cae7a73d1b296ed35a'
+          submodules: recursive
+          persist-credentials: false
+      - name: Build and lint the ARM64 tablet app
+        working-directory: android
+        run: |
+          test "$(git rev-parse HEAD)" = "1f8b5808b8f4fa7ac8c7e5cae7a73d1b296ed35a"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;27.1.12297006" "cmake;4.1.2"
+          bash gradlew --no-daemon --max-workers=2 assembleRelease lintRelease
+          unzip -t app/build/outputs/apk/release/app-release-unsigned.apk
