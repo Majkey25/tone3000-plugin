@@ -787,13 +787,14 @@ struct UiPrefsTests : juce::UnitTest {
                   o.processLock = &lock;
                   return o;
                 }()),
-          prefs(&props, &lock) {
+          prefs(&props, &lock, &shared) {
       prefs.addListener(this);
     }
     ~Host() override { prefs.removeListener(this); }
     void prefChanged(const juce::String& key) override { heard.add(key); }
     void sharedPrefsChanged() override { recorderShown = prefs.getBool(UiPrefs::kShowRecorderControl, false); }
     juce::PropertiesFile props;
+    UiPrefs::Listeners shared;
     UiPrefs prefs;
     juce::StringArray heard;
     bool recorderShown = false;
@@ -870,6 +871,20 @@ struct UiPrefsTests : juce::UnitTest {
     }
     a.prefs.sync();
     expect(!a.prefs.getBool(UiPrefs::kShowScenes, true));
+
+    beginTest("a private transfer snapshot does not listen for editor broadcasts");
+    {
+      struct Observer final : UiPrefs::Listener {
+        void prefChanged(const juce::String&) override {}
+        void sharedPrefsChanged() override { ++broadcasts; }
+        int broadcasts = 0;
+      } observer;
+      UiPrefs transfer(&a.props, &lock);
+      transfer.addListener(&observer);
+      a.props.sendSynchronousChangeMessage();
+      expectEquals(observer.broadcasts, 0);
+      transfer.removeListener(&observer);
+    }
 
     beginTest("Show Recorder reaches other open editors and persists across hosts");
     UiPrefs secondEditor(&a.props, &lock);

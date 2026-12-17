@@ -41,12 +41,15 @@ private:
 
 UiPrefs::UiPrefs(juce::PropertiesFile* file, juce::InterProcessLock* lock, Listeners* sharedListeners)
     : file_(file), lock_(lock), listeners(sharedListeners ? *sharedListeners : localListeners) {
-  if (file_ != nullptr) file_->addChangeListener(this);
+  // Only editor instances share a PropertiesFile and its listener list.
+  // Transfer jobs own a private file and must never register callbacks
+  // with JUCE's message-thread-only ChangeBroadcaster.
+  if (file_ != nullptr && sharedListeners != nullptr) file_->addChangeListener(this);
 }
 
 UiPrefs::~UiPrefs() {
   if (file_ != nullptr) {
-    file_->removeChangeListener(this);
+    if (&listeners != &localListeners) file_->removeChangeListener(this);
     file_->saveIfNeeded();
   }
 }
