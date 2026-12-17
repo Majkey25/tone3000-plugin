@@ -896,6 +896,10 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   renderedSceneGeneration = sceneParameterGeneration.load();
   recorder.prepare(sampleRate);
   hostSampleRate = sampleRate;
+  // Without a host hint, prepare a normal scratch block. Larger callbacks
+  // still run in bounded slices, without falling back to one frame per pass.
+  if (samplesPerBlock <= 0)
+    samplesPerBlock = 512;
   maxBlockSize = samplesPerBlock;
 
   tuner.prepare(sampleRate);
@@ -937,9 +941,11 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   // chain edits never trigger a PDC change. At a 48k host the boundary is
   // dropped entirely and the chain stage runs directly on the host buffer.
   const bool boundaryNeeded = std::abs(sampleRate - kChainBaseSampleRate) > 0.1;
+  // Reset with unchanged dimensions clears the buffers but keeps the
+  // resampling phase. Re-prime from the same origin on every activation.
+  chainBoundary.reset();
   if (boundaryNeeded) {
-    if (chainBoundary == nullptr)
-      chainBoundary = std::make_unique<ChainBoundaryResampler>(kChainBaseSampleRate);
+    chainBoundary = std::make_unique<ChainBoundaryResampler>(kChainBaseSampleRate);
     const double ratio = sampleRate / kChainBaseSampleRate;
     // Reset primes both resamplers using block-sized scratch. At startup
     // GetNumSamplesRequiredFor(n) needs at most A + 2 + n * inRate / outRate
@@ -954,12 +960,11 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     chainBoundaryLatency =
         chainBoundary->GetLatency() + static_cast<int>(std::lround(1.0 + ratio));
   } else {
-    chainBoundary.reset();
     chainBoundaryLatency = 0;
   }
   // The oversampler is minimum-phase (zero reported latency), so the boundary
   // and a powered pitch shifter are the only latency sources at any factor.
-  pitchShift.prepare(sampleRate, juce::jmax(1, samplesPerBlock));
+  pitchShift.prepare(sampleRate, samplesPerBlock);
   updateLatency();
   DBG("Chain boundary " << (boundaryNeeded ? "engaged" : "bypassed")
       << " (latency: " << chainBoundaryLatency << " samples)");

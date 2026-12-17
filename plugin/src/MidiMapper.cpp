@@ -389,6 +389,9 @@ void MidiMapper::restoreFromValueTree(const juce::ValueTree& tree) {
     pendingProgram.store(-1);
     pendingPresetSteps.store(0);
     pendingScene.store(-1);
+    pendingBlockToggles.store(0);
+    pendingRightBlockToggles.store(0);
+    pendingStereoToggles.store(0);
   }
   notifyChanged();
 }

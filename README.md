@@ -196,7 +196,9 @@ The plugin is a JUCE processor running a chain of NAM and IR blocks, anchored
 at 48 kHz (a Lanczos resampler wraps the chain when the host rate differs,
 bypassed at 48 kHz). The host delay report includes the buffer prefill and
 the delay of both resampling filters. At 96 kHz this contributes 45 samples
-to delay compensation. At 48 kHz it contributes none.
+to delay compensation. At 48 kHz it contributes none. Each host activation
+starts the resampler at the same phase, including when the rate and block
+size stay the same.
 
 ### Signal flow
 
@@ -728,9 +730,11 @@ app-data root: `~/Library/Application Support/TONE3000` on macOS,
   preset and scenes, loudness reference, MIDI map, input mode and window size. The standalone app
   saves this same blob on quit and restores it on launch, which is why it
   remembers the whole session and a DAW instance remembers nothing on its own.
-  A missing chain snapshot, truncated stream or unsupported schema leaves
-  the current session intact. CLAP reports a failed load to the host in
-  these cases. Older sessions without a version field still load as version 1.
+  An accepted restore cancels MIDI Learn, preset selections and rig edits
+  queued in the previous session. A missing chain snapshot, malformed count,
+  truncated stream or unsupported schema leaves the current session intact.
+  CLAP reports a failed load to the host in these cases. Older sessions
+  without a version field still load as version 1.
 - **Presets** (files in the user presets folder; `plugin/src/ProcessorPresets.cpp`).
   The chain and its scenes, plus the faceplate parameters that are *tone*: levels, tone
   stack, gate, pitch shift, spread, align, pan, polarity, Match trim and power. Deliberately not in
