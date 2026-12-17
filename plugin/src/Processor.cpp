@@ -895,6 +895,7 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   sceneLast = {};
   renderedSceneGeneration = sceneParameterGeneration.load();
   recorder.prepare(sampleRate);
+  gateLearn.invalidate();
   hostSampleRate = sampleRate;
   // Without a host hint, prepare a normal scratch block. Larger callbacks
   // still run in bounded slices, without falling back to one frame per pass.
@@ -1097,6 +1098,7 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 void TONE3000Processor::releaseResources() {
   inputProbe.cancel();
   recorder.suspend();
+  gateLearn.invalidate();
   juce::Logger::writeToLog("[Processor] releaseResources() called");
 
   // The worker pool only lives while the host is running audio callbacks
@@ -2136,6 +2138,8 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   // A step here can emerge from a delayed chain after the output join
   // has finished. Ramp at the source, with one gain for both channels.
   const float inputGain = mainStageGain(cacheInputLevel);
+  gateLearn.process(buffer.getReadPointer(0), numChannels > 1 ? buffer.getReadPointer(1) : nullptr,
+                    numSamples, hostSampleRate, inputGain);
   if (sceneInputGain.isSmoothing()) {
     sceneInputGain.applyGain(buffer, numSamples);
   } else {

@@ -103,6 +103,11 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
       branchTools_("Advanced Routing",
                    "Open a menu on the white branch dot to split frequencies, add tones or use one chain. "
                    "An active split keeps its menu."),
+      advancedTools_("Advanced Tools",
+                     "Show optional controls for your rig. Hiding them keeps your sound intact."),
+      showGateLearn_("Show Smart Noise Gate",
+                     "Add Learn to the Gate panel. Measure noise for three seconds, then choose Apply to "
+                     "change only the threshold. The gate stays on or off as you left it."),
       namSize_("NAM A2 Size",
                "Default size for new NAM blocks. Existing blocks keep their own, so presets load as saved."),
       lite_("A2-Lite", "Sounds great and uses less CPU"),
@@ -182,6 +187,11 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   add(display_, showRecorder_);
   branchTools_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kBranchTools, on); };
   add(display_, branchTools_);
+  advancedTools_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kAdvancedTools, on); };
+  showGateLearn_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowGateLearn, on); };
+  showGateLearn_.setNested();
+  advancedTools_.content().add(showGateLearn_);
+  add(display_, advancedTools_);
 
   // NAM A2 Size.
   namSize_.setInlineLabel();
@@ -300,7 +310,8 @@ void PluginSettingsPage::prefChanged(const juce::String& key) {
   if (key == UiPrefs::kShowHints || key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl ||
       key == UiPrefs::kBranchTools ||
       key == UiPrefs::kShowMatchControl || key == UiPrefs::kShowScenes || key == UiPrefs::kShowLiveMode ||
-      key == UiPrefs::kShowBlockSizeControl || key == UiPrefs::kShowBlockNormalizeControl)
+      key == UiPrefs::kShowBlockSizeControl || key == UiPrefs::kShowBlockNormalizeControl ||
+      key == UiPrefs::kAdvancedTools || key == UiPrefs::kShowGateLearn)
     syncPrefs();
 }
 
@@ -317,6 +328,12 @@ void PluginSettingsPage::syncPrefs() {
   showLiveMode_.setValue(services_.prefs.getBool(UiPrefs::kShowLiveMode, true));
   syncRecorderPref();
   branchTools_.setValue(services_.prefs.getBool(UiPrefs::kBranchTools, false));
+  const bool advanced = services_.prefs.getBool(UiPrefs::kAdvancedTools, false);
+  advancedTools_.setValue(advanced);
+  if (!advanced && showGateLearn_.hasKeyboardFocus(true))
+    advancedTools_.focusToggle();
+  advancedTools_.setExpanded(advanced);
+  showGateLearn_.setValue(services_.prefs.getBool(UiPrefs::kShowGateLearn, false));
   const bool size = services_.prefs.getBool(UiPrefs::kShowBlockSizeControl, false);
   blockSize_.setValue(size);
   blockSize_.setExpanded(size);

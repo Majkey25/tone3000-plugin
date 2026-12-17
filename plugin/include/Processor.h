@@ -27,6 +27,7 @@
 #include "MidiMapper.h"
 #include "NoiseGate.h"
 #include "LoudnessMatch.h"
+#include "GateLearn.h"
 #include "PitchShift.h"
 #include "ImageGains.h"
 #include "InputProbe.h"
@@ -87,6 +88,7 @@ public:
   // processBlock; serializes with plugin state so maps travel with DAW
   // sessions and the standalone's saved session alike.
   MidiMapper midiMapper{parameters};
+  GateLearn gateLearn;
 
   // Chain management methods
   // Load a tone into an insert slot. `targetInsertId` is the insert block the

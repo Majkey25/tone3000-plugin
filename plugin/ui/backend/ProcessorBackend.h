@@ -117,6 +117,7 @@ public:
   bool removeMidiMapping(const juce::String& targetId) override;
   bool setMidiCcMapping(const juce::String& targetId, int cc) override;
 
+  GateLearn* gateLearn() override { return &processor_.gateLearn; }
   juce::var getMeterLevels() override;
   void startInputProbe(bool reference) override;
   void cancelInputProbe() override;

@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "../../include/GateLearn.h"
+
 namespace t3k::ui {
 
 class Backend {
@@ -182,6 +184,7 @@ public:
   virtual bool setMidiCcMapping(const juce::String& targetId, int cc) = 0;
 
   // Meters / tuner / auto-measure
+  virtual GateLearn* gateLearn() { return nullptr; }
   virtual juce::var getMeterLevels() = 0;
   virtual void startInputProbe(bool reference) = 0;
   virtual void cancelInputProbe() = 0;

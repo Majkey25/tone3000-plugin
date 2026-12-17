@@ -62,6 +62,7 @@ private:
   // Powered effects and populated scene banks remain visible regardless.
   ToggleRow showGate_, showPitch_, showMatch_, showScenes_, showLiveMode_, showRecorder_;
   ToggleRow branchTools_;
+  ToggleRow advancedTools_, showGateLearn_;
   FieldRow namSize_;
   RadioOption lite_, full_;
   ToggleRow blockSize_;
