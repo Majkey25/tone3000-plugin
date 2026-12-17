@@ -98,7 +98,7 @@ private:
   Backend::TakeWriter frozen_;
   Backend::TakeExport export_;
   bool returnFocus_ = false;
-  std::shared_ptr<juce::TemporaryFile> archive_;  // iOS Files exports one document
+  std::shared_ptr<juce::TemporaryFile> archive_;  // Mobile pickers export one document
 #if JUCE_IOS
   juce::ScopedMessageBox share_;  // close before releasing the ZIP
 #else

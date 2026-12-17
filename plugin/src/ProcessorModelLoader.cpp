@@ -581,10 +581,19 @@ std::optional<TONE3000Processor::LocalToneTarget> TONE3000Processor::localToneTa
   if (pendingPresetId.isNotEmpty()) return {};
   LocalToneTarget target{blockId, presetStageGeneration.load()};
   if (!blockId.empty()) {
-    const auto* block = findBlockById(blockId);
-    if (block == nullptr) return {};
-    target.toneId = block->toneId;
-    target.modelId = block->activeModelId;
+    // Scene recall can park the entire Right lane without changing the
+    // preset generation. Never replace a hidden tile or a local effect.
+    for (const auto side : kChainSides) {
+      if (!laneLive(side)) continue;
+      for (const auto& block : lane(side)) {
+        if (!block || block->id != blockId) continue;
+        if (isEffect(block->type)) return {};
+        target.toneId = block->toneId;
+        target.modelId = block->activeModelId;
+        return target;
+      }
+    }
+    return {};
   }
   return target;
 }

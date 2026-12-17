@@ -505,6 +505,31 @@ TEST(LocalLoadTest, UrlsLoadMultiSelectInNaturalOrderSkippingBadFiles) {
   dir.deleteRecursively();
 }
 
+TEST(LocalLoadTest, MonoSceneParksTheDocumentTargetWithoutReplacingThePreset) {
+  TONE3000Processor proc;
+  proc.setPlayConfigDetails(2, 2, 48000, 256);
+  proc.prepareToPlay(48000, 256);
+  proc.setStereoMode(true);
+  const auto files = TONE3000Processor::readLocalToneUrls({juce::URL(testFile("a2-amp-test.nam"))});
+  const auto initial = proc.localToneTarget({});
+  ASSERT_TRUE(initial);
+  const auto loaded = proc.applyLocalToneFiles(files, *initial);
+  const auto id = loaded["blockId"].toString().toStdString();
+  ASSERT_FALSE(id.empty());
+  ASSERT_TRUE(waitForChainLoaded(proc));
+  ASSERT_TRUE(proc.moveBlockToChain(id, "right", 0));
+  proc.setStereoMode(false);
+  ASSERT_TRUE(proc.storeScene(0, "One chain"));
+  proc.setStereoMode(true);
+  const auto pending = proc.localToneTarget(id);
+  ASSERT_TRUE(pending);
+  ASSERT_TRUE(proc.recallScene(0));
+  EXPECT_FALSE(proc.localToneTarget(id));
+  EXPECT_TRUE(proc.applyLocalToneFiles(files, *pending)["error"].toString().contains("rig changed"));
+  proc.setStereoMode(true);
+  EXPECT_TRUE(proc.localToneTarget(id));
+}
+
 TEST(LocalLoadTest, ADelayedDocumentCannotFollowAResetOrReplaceADifferentBlock) {
   TONE3000Processor proc;
   proc.setStereoMode(true);

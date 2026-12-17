@@ -131,8 +131,8 @@ juce::Result RetrospectiveRecorder::arm(int seconds, Timing timing) {
 
   // Two stereo taps. Pre-touch every page outside processBlock. Mono only
   // exports the one channel actually supplied by the host.
-  // Files on iOS needs a ZIP. JUCE buffers one complete WAV during export.
-#if JUCE_IOS
+  // Mobile pickers need a ZIP. JUCE buffers one complete WAV during export.
+#if JUCE_IOS || JUCE_ANDROID
   constexpr size_t maxMiB = 120;
 #else
   constexpr size_t maxMiB = 192;

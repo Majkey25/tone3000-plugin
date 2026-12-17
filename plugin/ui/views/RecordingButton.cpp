@@ -5,6 +5,9 @@
 
 #include "core/Help.h"
 #include "core/Paint.h"
+#if JUCE_ANDROID
+#include "android/PresetDocuments.h"
+#endif
 
 namespace t3k::ui {
 namespace {
@@ -96,7 +99,10 @@ void RecordingButton::Panel::setBars(bool enabled) {
   for (auto* field : {&bars, &tempo, &meter}) field->setVisible(timed);
   countIn.setVisible(timed);
   click.setVisible(timed);
-#if JUCE_IOS
+#if JUCE_ANDROID
+  // A document grant is for a single ZIP, not a reusable directory.
+  folder.setVisible(false);
+#elif JUCE_IOS
   folder.setVisible(timed && !juce::SystemStats::isRunningInAppExtensionSandbox());
 #else
   folder.setVisible(timed);
@@ -248,7 +254,9 @@ RecordingButton::RecordingButton(Services& services)
     };
   panel_.folder.onClick = [this] {
     if (busy_ || frozen_ || elapsed_ >= 0) return;
-#if JUCE_IOS
+#if JUCE_ANDROID
+    return;
+#elif JUCE_IOS
     // The standalone app exposes its Documents folder in Files. An
     // extension's private container is not a user-visible destination.
     destination_ = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
@@ -354,6 +362,21 @@ void RecordingButton::tick() {
     picked_.reset();
     chooser_.reset();
     if (returnFocus_ && isShowing()) grabKeyboardFocus();
+#if JUCE_ANDROID
+    if (url.isEmpty()) {
+      finish("Save cancelled. Take kept until you close the editor.", false);
+      return;
+    }
+    juce::Component::SafePointer<RecordingButton> self(this);
+    if (!juce::Thread::launch([self, archive = archive_, url] {
+          const bool saved = exportPresetDocument(archive->getFile(), url);
+          juce::MessageManager::callAsync([self, saved] {
+            if (self != nullptr)
+              self->finish(saved ? "Take exported" : "Export failed. Discard the incomplete ZIP.", saved);
+          });
+        }))
+      finish("Export failed. Discard the incomplete ZIP.", false);
+#else
     if (choosingFolder_) {
       choosingFolder_ = false;
       busy_ = false;
@@ -367,6 +390,7 @@ void RecordingButton::tick() {
       finish("Save cancelled. Take kept until you close the editor.", false);
     else if (!url.isLocalFile())
       finish("Choose a local folder and try again.", false);
+#endif
     return;
   }
 #endif
@@ -576,9 +600,9 @@ bool RecordingButton::save() {
   busy_ = true;
   panel_.close();
   refresh();
-#if JUCE_IOS
-  // The share sheet exports an existing document. Hold it until the
-  // system reports completion or this editor dismisses the sheet.
+#if JUCE_IOS || JUCE_ANDROID
+  // Both mobile pickers export one ZIP. Keep the temporary file alive
+  // through export, including the final write to a document provider.
   const auto name = "TONE3000-" + juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S") +
                     "-" + juce::Uuid().toString().substring(0, 8) + ".zip";
   const auto file = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile(name);
@@ -608,6 +632,12 @@ void RecordingButton::pick(const juce::File& suggested) {
                                          : "Export not confirmed. Check Files before retrying.", false);
       },
       parent);
+#elif JUCE_ANDROID
+  chooser_ = std::make_unique<juce::FileChooser>("Export Take", suggested, "*.zip");
+  const int mode = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles;
+  chooser_->launchAsync(mode, [self](const juce::FileChooser& chooser) {
+    if (self != nullptr) self->picked_ = chooser.getURLResult();
+  });
 #else
   const auto picked = [self](const juce::FileChooser& chooser) {
     if (self == nullptr) return;
