@@ -7,7 +7,11 @@ permissions:
   contents: read
 jobs:
   tablet:
-    name: Tablet release with the port's pinned toolchain
+    strategy:
+      fail-fast: false
+      matrix:
+        sha: ['5d1f22a40370a1cdd76a3975af1fe0fd937abb99', '1f8b5808b8f4fa7ac8c7e5cae7a73d1b296ed35a']
+    name: Tablet release and lint / ${{ matrix.sha }}
     runs-on: ubuntu-24.04
     if: github.repository == 'Majkey25/tone3000-plugin'
     timeout-minutes: 75
@@ -17,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: '1f8b5808b8f4fa7ac8c7e5cae7a73d1b296ed35a'
+          ref: ${{ matrix.sha }}
           submodules: recursive
           persist-credentials: false
       - name: Install Linux headers for JUCE host tools
@@ -25,12 +29,28 @@ jobs:
           options=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           sudo apt-get "${options[@]}" update
           sudo apt-get "${options[@]}" install -y --no-install-recommends libasound2-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libcurl4-openssl-dev
-      - name: Build and lint the ARM64 tablet app
+      - name: Build the ARM64 tablet app
         working-directory: android
         run: |
-          test "$(git rev-parse HEAD)" = "1f8b5808b8f4fa7ac8c7e5cae7a73d1b296ed35a"
+          test "$(git rev-parse HEAD)" = "${{ matrix.sha }}"
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;27.1.12297006" "cmake;4.1.2"
-          bash gradlew --no-daemon --max-workers=2 assembleRelease lintRelease
+          bash gradlew --no-daemon --max-workers=2 assembleRelease
           unzip -t app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Compare release lint findings by file and rule
+        working-directory: android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          code=0
+          bash gradlew --no-daemon --max-workers=2 lintRelease || code=$?
+          python3 - <<'PY'
+          from collections import Counter
+          import xml.etree.ElementTree as ET
+          report = ET.parse('app/build/reports/lint-results-release.xml')
+          findings = Counter((issue.get('severity'), issue.get('id'), issue.find('location').get('file').split('tone3000-plugin/')[-1]) for issue in report.findall('issue'))
+          for key, n in sorted(findings.items()):
+              print("LINT_COUNT", *key, n)
+          PY
+          exit "$code"
