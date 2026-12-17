@@ -1,0 +1,42 @@
+name: Check routing on the project iOS build image
+on:
+  push:
+    branches: ['ci/verify-contributions-16-12']
+    paths: ['.github/workflows/routing-simulator.yml']
+
+permissions:
+  contents: read
+
+# Test immutable revisions on the fork. Never use release credentials or publish builds.
+jobs:
+  verify:
+    name: Advanced Routing / iOS
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    runs-on: macos-15
+    timeout-minutes: 100
+    env:
+      T3K_UPDATE_NOTICE: '0'
+      T3K_API_DOMAIN: http://127.0.0.1:1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 5b5aac0d357320c5cbba013016735122a624ae14
+          submodules: recursive
+          persist-credentials: false
+      - name: Confirm source
+        run: |
+          git log -1 --oneline
+          test "$(git rev-parse HEAD)" = "5b5aac0d357320c5cbba013016735122a624ae14"
+          git submodule status --recursive
+          uname -sm
+          cmake --version
+      - name: Compile iPad app with embedded AUv3
+        run: |
+          cmake --preset ios-simulator
+          cmake --build build-ios --config Release --target TONE3000_Standalone -- \
+            -sdk iphonesimulator \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+          find build-ios -path '*.app/PlugIns/*.appex/Info.plist' -print | grep TONE3000
