@@ -991,6 +991,7 @@ void TONE3000Processor::loadToneInBackground(const std::string& blockId, int fir
       modelName + (type == ChainBlockType::NAM ? ".nam" : ".wav");
 
   double namSlimSize = 0.0;
+  bool reserveSceneVoice = false;
   {
     juce::ScopedLock lock(chainMutex);
     ChainBlock* block = findBlockById(blockId);
@@ -1002,9 +1003,11 @@ void TONE3000Processor::loadToneInBackground(const std::string& blockId, int fir
 
     block->modelCache[firstModelId] = modelData;
     namSlimSize = block->namSlimSize;
+    reserveSceneVoice = scenes.hasMonoPre();
   }
 
-  PreparedBlockModel prepared = prepareBlockModelOffThread(type, modelData, filename, namSlimSize);
+  PreparedBlockModel prepared =
+      prepareBlockModelOffThread(type, modelData, filename, namSlimSize, reserveSceneVoice);
   const bool applied = prepared.success;
 
   // A swapped tone's previous engine may still be audibly processing; let
@@ -1053,6 +1056,7 @@ void TONE3000Processor::switchModelInBackground(const std::string& blockId, int 
   bool needsFetch = false;
   ChainBlockType blockTypeForPrepare = ChainBlockType::NAM;
   double namSlimSize = 0.0;
+  bool reserveSceneVoice = false;
 
   {
     juce::ScopedLock lock(chainMutex);
@@ -1074,6 +1078,7 @@ void TONE3000Processor::switchModelInBackground(const std::string& blockId, int 
     // still processing) while this job builds the new tone's engine.
     blockTypeForPrepare = toneEngineType(block->toneVar, block->type);
     namSlimSize = block->namSlimSize;
+    reserveSceneVoice = scenes.hasMonoPre();
     auto cacheIt = block->modelCache.find(modelId);
 
     if (cacheIt != block->modelCache.end()) {
@@ -1103,7 +1108,7 @@ void TONE3000Processor::switchModelInBackground(const std::string& blockId, int 
       modelName + (blockTypeForPrepare == ChainBlockType::NAM ? ".nam" : ".wav");
 
   PreparedBlockModel prepared =
-      prepareBlockModelOffThread(blockTypeForPrepare, modelData, filename, namSlimSize);
+      prepareBlockModelOffThread(blockTypeForPrepare, modelData, filename, namSlimSize, reserveSceneVoice);
   const bool applied = prepared.success;
 
   // The outgoing model keeps processing until this moment; fade it out on
@@ -1187,9 +1192,15 @@ juce::var TONE3000Processor::getChainState(int knownRevision) const {
   std::vector<BlockRow> left, right, head, tail;
   bool stereo = false, canUndo = false, canRedo = false, branched = false, merged = false,
        mergeMono = false;
+  BranchSplit split = BranchSplit::Full;
   bool canPaste = false, atDefault = false, stereoIr = false;
+  int compareSlot = 0;
+  bool preparingCompare = false;
   std::string auditionBlockId;
   juce::String presetId, presetName, activeSide;
+  std::array<juce::String, 4> sceneNames;
+  int activeScene = -1;
+  bool rightLoadFailed = false;
 
   {
     juce::ScopedLock lock(chainMutex);
@@ -1286,12 +1297,16 @@ juce::var TONE3000Processor::getChainState(int knownRevision) const {
     };
 
     branched = chainBranch.active;
+    split = chainBranch.split;
     merged = chainMerge.active;
     if (branched)
       copyLane(ChainSide::Head, head);
     copyLane(ChainSide::Left, left);
     if (stereo)
       copyLane(ChainSide::Right, right);
+    else
+      for (const auto& b : lane(ChainSide::Right))
+        rightLoadFailed |= b->loadFailed;
     if (merged)
       copyLane(ChainSide::Tail, tail);
 
@@ -1303,9 +1318,15 @@ juce::var TONE3000Processor::getChainState(int knownRevision) const {
     atDefault = isChainAtDefault();
     presetId = activePresetId;
     presetName = activePresetName;
+    activeScene = scenes.active;
+    for (size_t i = 0; i < sceneNames.size(); ++i)
+      sceneNames[i] = sceneName(i);
+    // A split's bands always sum to one signal (MergeMixer's band sum).
     if (merged)
-      mergeMono = !stereo || !stereoOut || mergeTailHasNam();
+      mergeMono = !stereo || !stereoOut || mergeTailHasNam() || branchSplitsBands();
     activeSide = chainSideName(activeEditSide());
+    compareSlot = compareSlotShown();
+    preparingCompare = comparePending >= 0;
   }
 
   // Lock released; build the payload.
@@ -1396,6 +1417,13 @@ juce::var TONE3000Processor::getChainState(int knownRevision) const {
   // True when nothing distinguishes this state from a fresh instance (see
   // isChainAtDefault); the top bar's New button greys out on it.
   state->setProperty("atDefault", atDefault);
+  juce::Array<juce::var> names;
+  for (const auto& name : sceneNames)
+    names.add(name);
+  state->setProperty("sceneNames", names);
+  state->setProperty("activeScene", activeScene);
+  if (rightLoadFailed)
+    state->setProperty("rightLoadFailed", true);
   if (presetId.isNotEmpty()) {
     juce::DynamicObject::Ptr preset = new juce::DynamicObject();
     preset->setProperty("id", presetId);
@@ -1409,12 +1437,18 @@ juce::var TONE3000Processor::getChainState(int knownRevision) const {
   if (!auditionBlockId.empty())
     state->setProperty("auditionBlockId", juce::String(auditionBlockId));
   // Routing. `branch`: `chainHead` holds the blocks ahead of the branch
-  // point, which feed both chains. `merge`: `chainTail` holds the blocks
-  // after the merge point; `mono` says the chains are summed to one signal
-  // there (a NAM in the tail, or a mono rig) instead of placed on a stereo
-  // bus by the pans. Both are objects so they can grow fields.
-  if (branched)
-    state->setProperty("branch", juce::var(new juce::DynamicObject()));
+  // point, which feed both chains; `split` is how ("full": the whole
+  // signal to both; "crossover": the lows to the Left chain and the highs to
+  // the Right, summed back to one signal where the chains meet, so the pans
+  // are inert). `merge`: `chainTail` holds the blocks after the merge point;
+  // `mono` says the chains are summed to one signal there (a NAM in the
+  // tail, a mono rig, or a split's bands) instead of placed on a stereo bus
+  // by the pans. Both are objects so they can grow fields.
+  if (branched) {
+    juce::DynamicObject::Ptr branch = new juce::DynamicObject();
+    branch->setProperty("split", branchSplitToString(split));
+    state->setProperty("branch", juce::var(branch.get()));
+  }
   if (merged) {
     juce::DynamicObject::Ptr merge = new juce::DynamicObject();
     merge->setProperty("mono", mergeMono);
@@ -1443,6 +1477,15 @@ juce::var TONE3000Processor::getChainState(int knownRevision) const {
   // True while an enabled IR block runs in true stereo, so a mono chain puts
   // two different channels out. The UI shows stereo output meters.
   state->setProperty("stereoIrActive", stereoIr);
+  // Loudness match: the reference in LUFS, absent until the player sets one
+  // (the parameters carry the trim and the power; see startMatchMeasure).
+  if (const auto reference = getMatchReference())
+    state->setProperty("matchReference", *reference);
+  // A/B compare: the slot the rig is, or is switching to ("a" / "b"; see
+  // toggleCompareSlot).
+  state->setProperty("compareSlot", compareSlot == 0 ? "a" : "b");
+  if (preparingCompare)
+    state->setProperty("comparePending", true);
   // Machine-wide settings ride this payload because they change together
   // with a revision bump, like everything else Settings displays.
   state->setProperty("namSlimSizeDefault", namSlimSizeDefault.load());
@@ -1530,8 +1573,11 @@ void TONE3000Processor::setStereoMode(bool enabled) {
   enforceBranchInputMode();
 
   // Make sure the right chain's engines are ready to run in the chain domain.
-  if (enabled)
+  if (enabled) {
     prepareChain(right);
+    if (branchSplitsBands())
+      resetBandInputs(true);
+  }
 
   // Dual mono only applies to a mono chain, so with it selected the mode
   // switch moves the NAM voice requirement (see wantedNamVoices): rebuild
@@ -1679,6 +1725,9 @@ bool TONE3000Processor::clearSharedLane(SharedLane& shared, ChainSide laneSide) 
 
   pushChainHistory();
   shared.active = false;
+  // A routing that is not set has no parameters: a branch made again later
+  // starts as a plain one. (Undo brings the split back with the branch.)
+  shared.split = BranchSplit::Full;
   if (pendingAddSide == laneSide)
     pendingAddSide = shared.home;
   alignLaneLengths();
@@ -1692,6 +1741,52 @@ bool TONE3000Processor::clearChainBranch() {
 
 bool TONE3000Processor::clearChainMerge() {
   return clearSharedLane(chainMerge, ChainSide::Tail);
+}
+
+// Both lanes can hold the same full-range audio. A reflection arriving
+// even seconds after the mute would play twice at the new unity sum.
+// Clear only those inputs, keeping the engines and shared tails intact.
+void TONE3000Processor::resetBandInputs(bool rightPrepared) {
+  const auto reset = [](Lane& blocks) {
+    for (auto& block : blocks) {
+      if (block->type != ChainBlockType::IR)
+        continue;
+      block->resetIr();
+      block->irBaseRateIsland.reset();
+    }
+  };
+  reset(lane(ChainSide::Left));
+  if (!rightPrepared)
+    reset(lane(ChainSide::Right));
+}
+
+// Change how the branch feeds the chains. The bus the chains meet on
+// changes with it (the bands sum at unity, the pans go inert), so it is
+// mute-spliced like any routing edit, and it is one undo step.
+bool TONE3000Processor::setChainSplit(const juce::String& mode) {
+  const auto split = branchSplitFromString(mode);
+  const auto applies = [&] {
+    return split.has_value() && chainBranch.active && stereoEnabled.load() &&
+           chainBranch.split != *split;
+  };
+  {
+    juce::ScopedLock lock(chainMutex);
+    if (!applies())
+      return false;  // nothing to change: no fade, no history entry
+  }
+
+  ChainEditFade editFade(*this);
+  juce::ScopedLock lock(chainMutex);
+  if (!applies())
+    return false;
+
+  pushChainHistory();
+  chainBranch.split = *split;
+  if (branchSplitsBands())
+    resetBandInputs();
+  bumpChainRevision();
+  DBG("Branch split: " << mode);
+  return true;
 }
 
 void TONE3000Processor::setActiveEditChain(const juce::String& side) {
@@ -1715,7 +1810,9 @@ bool TONE3000Processor::swapChains() {
   // wholesale with its blocks.
   std::swap(lane(ChainSide::Left), lane(ChainSide::Right));
 
-  // The shared lanes stay where they are; only their home chains moved.
+  // The shared lanes stay where they are; only their home chains moved. So
+  // does a split: the Left chain carries the lows, whichever blocks it now
+  // holds, so a swap trades which blocks play which band.
   chainBranch.home = otherSide(chainBranch.home);
   chainMerge.home = otherSide(chainMerge.home);
   alignLaneLengths();

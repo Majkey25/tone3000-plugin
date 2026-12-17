@@ -35,7 +35,8 @@ PluginHeader::PluginHeader(Services& services)
     : services_(services),
       logo_(std::make_unique<LogoLink>()),
       presetBar_(services),
-      tuner_(custom_icons::kTuningFork, 28, 18) {
+      tuner_(custom_icons::kTuningFork, 28, 18),
+      recording_(services) {
   addAndMakeVisible(*logo_);
   addAndMakeVisible(presetBar_);
 
@@ -50,6 +51,7 @@ PluginHeader::PluginHeader(Services& services)
     if (onToggleTuner) onToggleTuner(!tunerShown_);
   };
   tools_.addAndMakeVisible(tuner_);
+  restoreRecorder();
 
   undo_.setHelpText(help::text(help::Key::undo));
   undo_.onClick = [this] {
@@ -65,6 +67,9 @@ PluginHeader::PluginHeader(Services& services)
   account_.onOpenSettings = [this] {
     if (onOpenSettings) onOpenSettings();
   };
+  account_.onOpenLive = [this] {
+    if (onOpenLive) onOpenLive();
+  };
   account_.onLogin = [this] {
     if (onLogin) onLogin();
   };
@@ -79,7 +84,8 @@ PluginHeader::PluginHeader(Services& services)
   presetBar_.setExplicitFocusOrder(2);
   tools_.setExplicitFocusOrder(3);
   int order = 1;
-  for (juce::Component* c : std::initializer_list<juce::Component*>{&stereo_, &tuner_, &undo_, &redo_, &account_})
+  for (juce::Component* c : std::initializer_list<juce::Component*>{&stereo_, &tuner_, &recording_,
+                                                                   &undo_, &redo_, &account_})
     c->setExplicitFocusOrder(order++);
 
   services_.chain.addListener(this);
@@ -93,6 +99,16 @@ PluginHeader::PluginHeader(Services& services)
 PluginHeader::~PluginHeader() {
   services_.session.removeListener(this);
   services_.chain.removeListener(this);
+}
+
+void PluginHeader::restoreRecorder() {
+  tools_.addChildComponent(recording_);
+  recording_.setSize(tuner_.getWidth(), tuner_.getHeight());
+  recording_.onVisibilityChanged = [this](bool returnFocus) {
+    resized();
+    if (returnFocus) focusTunerButton();
+  };
+  if (!getLocalBounds().isEmpty()) resized();
 }
 
 void PluginHeader::sessionChanged() {
@@ -140,12 +156,17 @@ void PluginHeader::resized() {
   logo_->setBounds(area.getX(), cy - kLogoHeight / 2, kLogoWidth, kLogoHeight);
   tools_.setBounds(getLocalBounds());  // placed in header coordinates, then fitted
 
-  // Right group, laid out from the right edge: account · undo/redo · tuner ·
-  // stereo · presets, 40px apart (16px inside the undo/redo pair).
+  // Right group, laid out from the right edge: account · undo/redo · tuner/record ·
+  // stereo · presets, 40px apart (16px inside each pair).
   int x = place(account_, area.getRight()) - kGroupGap;
   x = place(redo_, x) - kPairGap;
   x = place(undo_, x) - kGroupGap;
+  const bool inToolbar = recording_.getParentComponent() == &tools_;
+  if (inToolbar && recording_.isVisible()) x = place(recording_, x) - kPairGap;
   x = place(tuner_, x) - kGroupGap;
+  // fitToChildren includes hidden children. Reserve no slot in the
+  // toolbar's accessibility bounds while the recorder is hidden.
+  if (inToolbar && !recording_.isVisible()) recording_.setTopLeftPosition(tuner_.getPosition());
   x = place(stereo_, x) - kGroupGap;
   tools_.fitToChildren();
   place(presetBar_, x);

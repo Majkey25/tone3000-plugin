@@ -8,6 +8,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 #include "NAM/dsp.h"
@@ -25,13 +26,16 @@
 #include "RtWorkerPool.h"
 #include "MidiMapper.h"
 #include "NoiseGate.h"
+#include "LoudnessMatch.h"
 #include "PitchShift.h"
 #include "ImageGains.h"
 #include "InputProbe.h"
 #include "Spread.h"
 #include "MergeMixer.h"
+#include "SplitCrossover.h"
 #include "StereoOffset.h"
 #include "PresetManager.h"
+#include "RetrospectiveRecorder.h"
 #include "TunerDetector.h"
 
 class TONE3000Processor;
@@ -71,6 +75,9 @@ public:
 
   void getStateInformation(juce::MemoryBlock& destData) override;
   void setStateInformation(const void* data, int sizeInBytes) override;
+  // JUCE's setter has no result. CLAP needs to tell the host whether the
+  // state was accepted, without decoding the embedded models a second time.
+  bool trySetStateInformation(const void* data, size_t sizeInBytes);
 
   juce::AudioProcessorValueTreeState parameters;
 
@@ -361,7 +368,8 @@ public:
   // Tests: construction seeds from the user's real settings file, which
   // would leak a developer's oversampling choice into every DSP test, so the
   // test binary turns the seeding off process-wide and drives the two halves
-  // above directly.
+  // above directly. The same switch keeps a loudness match reference set
+  // under test out of that file (see setMatchReference).
   static void disableMachineDefaultParametersForTesting();
 
   // All meter levels in one call: { input, output, blocks: { id: { in, out } },
@@ -422,6 +430,31 @@ public:
   bool clearChainBranch();
   bool setChainMerge(const juce::String& side, const std::string& afterBlockId);
   bool clearChainMerge();
+
+  // The branch's split: how the head's output feeds the two chains.
+  //  - Full (the default, "full"): both chains get the whole signal.
+  //  - Crossover ("crossover"): a two-band Linkwitz-Riley crossover
+  //    (SplitCrossover.h) sends the lows to the Left chain and the highs to
+  //    the Right. The bands sum back at unity wherever the chains meet: the
+  //    merge point, or the end of the chains when nothing merges them sooner
+  //    (see chainsMixed). The frequency and slope are host parameters
+  //    (splitFrequency, splitSlope), so they automate and ride presets; the
+  //    mode is routing, like the branch itself: chain snapshot, one undo
+  //    step, mute-spliced.
+  // Set in stereo mode on a branched rig. Rejected otherwise, for an unknown
+  // mode, and when the mode is already in force (a no-op records no undo
+  // step). Removing the branch puts the split back to Full. Mono mode plays
+  // the Left path with the whole signal: a split needs both chains.
+  enum class BranchSplit { Full, Crossover };
+  static std::optional<BranchSplit> branchSplitFromString(const juce::String& s) {
+    if (s == "full") return BranchSplit::Full;
+    if (s == "crossover") return BranchSplit::Crossover;
+    return std::nullopt;
+  }
+  static juce::String branchSplitToString(BranchSplit split) {
+    return split == BranchSplit::Crossover ? "crossover" : "full";
+  }
+  bool setChainSplit(const juce::String& mode);
 
   // How a stereo source feeds the chain(s). Interfaces usually expose stereo
   // pairs (line 1+2) even when only one jack is plugged in, and a DAW's
@@ -533,6 +566,9 @@ public:
   bool undoChain();
   bool redoChain();
 
+  t3k::RetrospectiveRecorder recorder;
+  std::unique_ptr<t3k::RetrospectiveRecorder::Take> freezeRecording();
+
   // Internal presets (ProcessorPresets.cpp).
   // A preset = chain snapshot (with embedded model bytes, so it loads
   // offline) + the faceplate parameter values (kPresetParameterIds). The
@@ -542,6 +578,18 @@ public:
   juce::var getPresetList() const;    // { presets: [{ id, name, factory }] }
   juce::var savePreset(const juce::String& name);  // { id, name } or void var on failure
   bool loadPreset(const juce::String& presetId);   // undoable (chain part)
+  // Four settings snapshots of this preset's blocks. Message thread.
+  // Pass the revision shown in a confirmation dialog so a concurrent host
+  // restore cannot redirect that edit to another rig, even with identical names.
+  bool storeScene(int index, const juce::String& name,
+                  std::optional<juce::uint32> expectedRevision = std::nullopt);
+  bool recallScene(int index);
+  bool clearScene(int index, std::optional<juce::uint32> expectedRevision = std::nullopt);
+  // Live mode: prepare a single self-contained rig without touching the
+  // playing chain. A new request replaces the last, an empty id cancels.
+  // Both calls and the completion are on the message thread.
+  void prepareLivePreset(const juce::String& id, std::function<void(juce::Result)> done);
+  bool playLivePreset(const juce::String& id, int scene = -1);
   bool renamePreset(const juce::String& presetId, const juce::String& newName);
   bool deletePreset(const juce::String& presetId);
   // Move a preset by `delta` steps within its browser section (negative =
@@ -604,6 +652,64 @@ public:
   void startAutoOffset();
   void cancelAutoOffset();
   juce::var pollAutoOffset();  // { state: "idle"|"listening"|"done"|"timeout", matchedMs?, polarityFlipped?, progress? }
+
+  // Loudness match: level the plugin's actual output from one tone to the
+  // next (LoudnessMatch.h; plugin/docs/loudness-match.md). Opt-in, in two
+  // steps that share one measurement of real playing:
+  //  - Reference: the perceptual loudness (LUFS) of the tone playing now,
+  //    as heard, becomes the level every later match aims for.
+  //  - Match: the tone playing now is measured the same way and the
+  //    matchTrim parameter is set to the static gain that lands it on the
+  //    reference, held back where that gain would clip. matchEnabled is
+  //    switched on with it.
+  // Both parameters are host parameters and tone state: a preset carries
+  // its trim, so matched presets come up level. The reference is the
+  // player's listening level, not tone: it is saved with the project and as
+  // the machine-wide default, never with a preset.
+  enum class MatchMeasure { Reference, Match };
+  // Arms the measurement (restarting one in flight, of either kind). False,
+  // doing nothing, when there is nothing sound to measure: a Match with no
+  // reference to aim for, a model or a staged switch still loading (the rig
+  // about to be heard is not the one playing), or an offline render (a
+  // bounce must not move parameters). Message thread.
+  bool startMatchMeasure(MatchMeasure kind);
+  void cancelMatchMeasure();
+  // Message thread (the UI's poll); a finished measurement is applied here,
+  // to the rig it was taken from: if the chain or any parameter moved since
+  // it was armed (a tone swapped, Output raised before the result was
+  // collected), or the host went offline, the measurement is dropped and
+  // nothing is set.
+  // { state: "idle"|"listening"|"done"|"timeout"|"changed",
+  //   kind: "reference"|"match", progress?,
+  //   loudness? (LUFS: the new reference, or the matched tone's), trimDb?,
+  //   shortDb? (> 0: left that far under the reference),
+  //   limit?: "headroom"|"range",
+  //   clips?: true (the loudest playing heard is over the ceiling even so) }
+  juce::var pollMatchMeasure();
+  // The reference in LUFS; empty until one is set.
+  std::optional<double> getMatchReference() const;
+  // Set or clear it. `persist` also stores it as the machine-wide default
+  // new instances start from (a restore passes false: only the player's own
+  // choice is a default). A value outside what a loudness can be clears it.
+  void setMatchReference(std::optional<double> lufs, bool persist = true);
+  // The machine default over an explicit PropertySet, like
+  // writeMachineDefaultParameter; applyMachineDefaultParameters reads it.
+  void writeMatchReferenceDefault(juce::PropertySet& settings) const;
+
+  // A/B compare: two slots, each a whole rig (the chain with its model
+  // bytes and every preset-managed parameter, the match trim among them, so
+  // two matched rigs flip at equal level). The live rig is always one of
+  // them. A toggle switches to the other through the staged preset switch
+  // (engines built while the current rig keeps playing, one short mute for
+  // the splice); the rig being left is stored in its slot under that mute,
+  // and only if it was touched since the slot last held it, so flipping
+  // back and forth copies nothing. The first toggle has no other rig to
+  // switch to: it stores the rig as it stands and makes the other slot the
+  // live one, silently, so "B" starts as "A" and is where the next edits go.
+  // A toggle while a switch is still building stands that switch down. In
+  // memory only: never saved, and dropped by a project restore. Message
+  // thread.
+  void toggleCompareSlot();
 
   // Location of the on-disk diagnostic log. Single source of truth shared by the
   // FileLogger setup and the UI's "copy/reveal logs" actions so they never drift.
@@ -712,7 +818,8 @@ private:
       tier selection and prewarm run out here instead of under the apply
       lock). */
   PreparedBlockModel prepareBlockModelOffThread(ChainBlockType type, const std::vector<uint8_t>& modelData,
-                                                const juce::String& filename, double namSlimSize);
+                                                const juce::String& filename, double namSlimSize,
+                                                bool reserveSceneVoice);
   /** Short path under `chainMutex` only: swaps the new engines onto `block`
       and stamps `newType` (a tone swap may change the block's type; the old
       engine kept processing under the old type until this moment). The
@@ -839,7 +946,7 @@ private:
     Spread,     // a mono chain that Spread doubles after the chain
     TwoVoices,  // a mono chain run once per channel (see rtTwoVoices)
     TwoChains,  // stereo chains, unmixed
-    Merged,     // stereo chains already mixed at a chain merge (MergeMixer)
+    Merged,     // stereo chains already mixed (MergeMixer): a merge, or a split's bands
   };
   // `spreadOn`: Spread is powered on a rig that can reproduce its double.
   // Two voices already are two real channels, so they outrank it.
@@ -920,7 +1027,7 @@ private:
   // serializeBlockSettings/applyBlockSettings cover everything user-editable
   // on a block (identity, tone refs, gains, mix, EQ): the single source of
   // truth shared by plugin state persistence and undo/redo snapshots. Model
-  // bytes are only included when `includeModelData` is set (project files).
+  // bytes are only included for portable snapshots (projects and presets).
   static juce::ValueTree serializeBlockSettings(const ChainBlock& block);
   void applyBlockSettings(ChainBlock& block, const juce::ValueTree& blockState);
   // Set a block's tone identity in one place: raw JSON, parsed var, and the
@@ -932,8 +1039,12 @@ private:
   // the full API payload (model URLs, tags, counts...) per block per sync is
   // waste.
   static juce::var makeToneSummary(const juce::var& toneVar);
+  // A portable snapshot collects references into its detached tree so that
+  // reading local covers never holds the audio chain lock.
+  using PendingArtwork = std::vector<std::pair<juce::ValueTree, juce::String>>;
+  static void embedArtwork(PendingArtwork& pending);
   void serializeChainToTree(const std::vector<std::unique_ptr<ChainBlock>>& blocks,
-                            juce::ValueTree& chainState, bool includeModelData) const;
+                            juce::ValueTree& chainState, PendingArtwork* artwork) const;
 
   // The audition in progress, if any (see beginAudition). `committed` is
   // what the chain holds at the auditioning block's position as far as
@@ -969,8 +1080,9 @@ private:
   // Undo/redo internals (ProcessorHistory.cpp).
   // Snapshot every lane, the routing and the stereo mode as a ValueTree. History snapshots stay
   // settings-only; presets embed the model bytes so they load offline.
-  // Caller must hold chainMutex.
-  juce::ValueTree captureChainSnapshot(bool includeModelData = false) const;
+  // Caller must hold chainMutex. For portable snapshots pass an artwork
+  // list and call embedArtwork after releasing the lock.
+  juce::ValueTree captureChainSnapshot(PendingArtwork* artwork = nullptr) const;
   // Record the pre-mutation state before a chain edit. `coalesceKey` groups a
   // continuous gesture (knob/EQ drags) into a single undo step; pass an empty
   // string for discrete edits. Caller must hold chainMutex.
@@ -980,7 +1092,8 @@ private:
   // never reloads a model); everything else is rebuilt and queued for a
   // background load. Caller must hold chainMutex, and must destroy the
   // returned retired blocks *after* releasing it (engine teardown is heavy).
-  [[nodiscard]] Lane restoreChainSnapshot(const juce::ValueTree& snapshot);
+  [[nodiscard]] Lane restoreChainSnapshot(const juce::ValueTree& snapshot,
+                                          const SceneBank* savedScenes = nullptr);
   // One lane of a restore. `live` holds the rig's blocks by id, from every
   // lane, so a block the snapshot has in another lane moves there with its
   // engine; each block the lane takes leaves the pool.
@@ -995,6 +1108,28 @@ private:
   void queueActiveModelLoad(ChainBlock& block);
 
   ChainHistory chainHistory;
+  SceneBank scenes;  // protected by chainMutex
+  juce::String sceneName(size_t index) const;
+  void appendScenes(juce::ValueTree& snapshot) const;
+  SceneBank readScenes(const juce::ValueTree& snapshot) const;
+  ChainHistory::State captureSceneHistory(juce::uint32 revision,
+                                         const std::array<size_t, kNumLanes>& counts) const;
+  void applySceneParameters(const juce::ValueTree&);
+  void requestMidiScene(int index);
+  void dispatchMidiScene();
+  int deferredMidiScene = -1;  // guarded by chainMutex, cleared when a preset is superseded
+  bool sceneTransitionPending = false;  // consumed under chainMutex
+  // Odd while a scene's host gestures are being sent. The audio callback
+  // keeps using the old cache until all the values are ready. A try-lock
+  // keeps the batch from starting halfway through a cache read.
+  juce::SpinLock sceneCacheGate;
+  std::atomic<juce::uint32> sceneParameterGeneration{0};
+  juce::uint32 renderedSceneGeneration = 0;
+  // Smooth a recalled input trim before any resampling, pitch delay or model.
+  juce::SmoothedValue<float> sceneInputGain{1.0f};
+  // Audio-thread-only de-click for discontinuous changes (routing, EQ).
+  int sceneRampLength = 1, sceneRampLeft = 0;
+  std::array<float, 2> sceneLast{}, sceneStart{};
 
   // Block clipboard (see copyChainBlock/pasteChainBlock). `settings` is a
   // serializeBlockSettings tree (invalid = nothing copied); the model bytes
@@ -1028,6 +1163,7 @@ private:
   // tone, so they stay out of presets. (Per-block normalization rides the
   // chain snapshot itself.)
   static const std::vector<juce::String>& presetParameterIds();
+  juce::ValueTree capturePresetParameters() const;
   void setActivePreset(const juce::String& id, const juce::String& name);
   // True when nothing distinguishes the state from a fresh instance: no
   // active preset, mono mode, no tone blocks, every preset-managed parameter
@@ -1097,18 +1233,35 @@ private:
   //
   // processChainStage is one fixed sequence over the lanes, where every
   // topology is the same sequence with empty segments:
-  //   head    lane(Head), then (stereo mode) copied to both chains
+  //   head    lane(Head), then (stereo mode) copied to both chains, or split
+  //           into two bands (SplitCrossover) on a crossover split
   //   chains  lane(Left) ∥ lane(Right) in stereo mode, lane(Left) in mono
   //   merge   (stereo mode) both chains mixed onto one bus (MergeMixer)
   //   tail    lane(Tail) on the bus, like a mono chain
+  // `split` is the branch's routing parameter (setChainSplit); the merge
+  // keeps it at Full. Not active ⇒ Full.
   struct SharedLane {
     bool active{false};
     ChainSide home{ChainSide::Left};
+    BranchSplit split{BranchSplit::Full};
   };
   SharedLane chainBranch;  // lane(Head)
   SharedLane chainMerge;   // lane(Tail)
-  // The chains run through the MergeMixer: merged, in stereo mode.
-  bool mergeMixing() const { return chainMerge.active && stereoEnabled.load(); }
+  // The branch splits the head into bands (in stereo mode; mono mode plays
+  // the whole signal through the Left path).
+  bool branchSplitsBands() const {
+    return chainBranch.active && chainBranch.split == BranchSplit::Crossover;
+  }
+  // Entering a live split, under the edit mute and chainMutex. Waking a
+  // dormant Right chain already clears its IR histories in prepareChain.
+  void resetBandInputs(bool rightPrepared = false);
+  // The chains meet at the merge point: merged, or the two bands of a split,
+  // which always sum back (at the end of the chains when nothing merges them
+  // sooner; the Tail is then empty and inactive). Routing only: whether the
+  // chains run as two depends on the mode (see mergeMixing).
+  bool chainsMixed() const { return chainMerge.active || branchSplitsBands(); }
+  // The chains run through the MergeMixer: they meet, in stereo mode.
+  bool mergeMixing() const { return chainsMixed() && stereoEnabled.load(); }
   // The gestures behind the public calls: `laneSide` is the shared lane
   // (Head for a branch, Tail for a merge), `shared` its routing state.
   bool setSharedLane(SharedLane& shared, ChainSide laneSide, const juce::String& side,
@@ -1149,7 +1302,27 @@ private:
   // always happens under silence). Guarded by chainMutex.
   MergeMixer mergeMixer;
   bool mergeMixerSnapPending{true};
-  MergeMixerParams mergeMixerParams(bool stereoBus) const;
+  // Whether the mixer last mixed a split's bands. The law changing with it
+  // (½ or the pans ↔ the band sum) is a routing edit, always under the
+  // chain-edit mute, so the mixer snaps to the new law rather than glide
+  // through a level bump (both bands whole on both sides) in the fade-in.
+  bool mergeMixerBands{false};
+  // `bands`: the chains carry a split's two bands (unity sum).
+  MergeMixerParams mergeMixerParams(bool stereoBus, bool bands) const;
+
+  // The branch's frequency split, at the chain rate. Like the mixer it
+  // snaps to the live parameters whenever it comes into use
+  // (`splitSnapPending`, raised by every callback that does not run it, and
+  // on re-prepare); that always happens under the chain-edit mute. It also
+  // snaps on every callback a splice holds silent, so a restore's new
+  // frequency lands without a sweep. Guarded by chainMutex.
+  SplitCrossover splitCrossover;
+  bool splitSnapPending{true};
+  // Split channel 0 (the head's output) into the low band, left in place,
+  // and the high band on channel 1. During an auto-align probe the split is
+  // held open instead: both chains get the whole sweep, so the probe
+  // measures the chains, not the bands. Caller holds chainMutex.
+  void processSplit(float* low, float* high, int numFrames);
   // Size everything that lives in the chain domain for its current rate and
   // block size. Caller holds chainMutex.
   void prepareChainDomainBuffers();
@@ -1212,8 +1385,13 @@ private:
   };
   struct StagedPreset {
     int generation = 0;
+    std::optional<int> liveOwner;
     juce::String presetId;
     juce::ValueTree preset;
+    SceneBank scenes;
+    // The compare slot this switch brings in (see toggleCompareSlot); -1
+    // for a preset load.
+    int compareSlot = -1;
     std::map<std::string, StagedEngine> engines;  // by snapshot block id
     juce::uint32 requestedAtMs = 0;
     int buildMs = 0;
@@ -1223,22 +1401,38 @@ private:
       bytes in hand (embedded in the preset, or cached on the live block),
       following reconcileChainFromTree's reuse rule. Blocks whose bytes need
       a network fetch are left to the restore, which loads them under the
-      mute. Call with chainMutex held. */
-  std::map<std::string, StagedEngine> planStagedEngines(const juce::ValueTree& snapshot) const;
+      mute. Call with chainMutex held. With offlineCheck, read only the
+      snapshot, require every engine, and never consult the live chain. */
+  std::map<std::string, StagedEngine> planStagedEngines(const juce::ValueTree& snapshot,
+                                                      bool reserveSceneVoice,
+                                                      juce::Result* offlineCheck = nullptr) const;
+  bool prepareStagedEngines(StagedPreset& staged, const std::atomic<int>& generation);
+  void buildLivePreset();
+  void deliverLivePreset();
   /** Stage job: build every planned engine, then hand the preset to the
       message thread (handleAsyncUpdate) for the splice. */
   void buildStagedPreset(const std::shared_ptr<StagedPreset>& staged);
+  /** A preset's tree for the rig as it stands: the chain snapshot with its
+      model bytes and the preset-managed parameters. What savePreset writes
+      and what a compare slot holds. */
+  juce::ValueTree capturePresetTree() const;
+  /** Switch to the rig in `preset` (a tree of capturePresetTree's shape),
+      staged whenever the current rig is playing; the body of loadPreset.
+      `compareSlot` names the compare slot the tree is (-1: a preset). */
+  bool switchToPreset(const juce::String& presetId, const juce::ValueTree& preset,
+                      int compareSlot = -1);
   /** The splice: mute over the switch ramp, restore the chain (installing
       `staged`'s engines where it has them), set the faceplate parameters,
-      release. Message thread. */
+      release. Message thread. `compareSlot` stands in for `staged`'s when
+      the switch was not staged. */
   void applyPreset(const juce::String& presetId, const juce::ValueTree& preset,
-                   StagedPreset* staged = nullptr);
+                   StagedPreset* staged = nullptr, int compareSlot = -1);
   /** Restore hook (reconcileChainFromTree): install the engine staged for
       `block`. False when none fits, and the block loads in the background. */
   bool installStagedEngine(ChainBlock& block);
   /** Set every preset-managed parameter from `params` (a preset's Params
       tree); ids it doesn't carry land on their defaults. */
-  void applyPresetParameters(juce::ValueTree params);
+  void applyPresetParameters(juce::ValueTree params, bool changedOnly = false);
   /** A new owner takes the chain (a newer switch, undo/redo, project
       restore, reset): any switch still staging stands down. Returns the
       generation the caller now holds. */
@@ -1257,9 +1451,49 @@ private:
   // A finished build waiting for the message thread.
   juce::CriticalSection stagedPresetLock;
   std::shared_ptr<StagedPreset> readyStagedPreset;
+  // Same low-priority worker as ordinary switches. One waiting job at
+  // most, even if a pedal sends a burst of steps. Neither the worker nor
+  // the audio thread ever holds the editor callback.
+  std::atomic<int> liveGeneration{0};
+  std::shared_ptr<StagedPreset> queuedLive, readyLive;  // stagedPresetLock
+  juce::Result liveResult = juce::Result::ok();         // stagedPresetLock
+  std::shared_ptr<StagedPreset> preparedLive;           // message thread
+  std::function<void(juce::Result)> liveDone;
   // The engines the restore in progress may install; set by applyPreset for
   // the span of its restore, under chainMutex.
   std::map<std::string, StagedEngine>* stagedEngines = nullptr;
+
+  // A/B compare (see the public toggleCompareSlot). A slot holds a rig as a
+  // preset tree (the shape capturePresetTree writes, minus folder artwork)
+  // and the preset it was showing; an invalid tree is a slot not stored
+  // yet. `settings` and `params` are the same rig without its model bytes:
+  // what the live rig is checked against, so a rig that was not touched
+  // since it was stored or brought in is not captured again.
+  // `compareLive` is the slot the live rig belongs to, `comparePending` the
+  // one a staged switch is bringing in (-1: none), which any newer owner of
+  // the chain stands down (supersedeStagedPreset). Guarded by chainMutex.
+  struct CompareSlot {
+    juce::ValueTree preset;
+    juce::ValueTree settings;
+    std::vector<float> params;
+    juce::String presetId;
+  };
+  std::array<CompareSlot, 2> compareSlots;
+  int compareLive = 0;
+  int comparePending = -1;
+  // The slot the UI shows: where the rig is heading. Call with chainMutex held.
+  int compareSlotShown() const { return comparePending >= 0 ? comparePending : compareLive; }
+  // The live rig as a slot. Takes chainMutex itself, for the settings
+  // snapshot an undo step takes and one copy of each model's bytes, and
+  // nothing else: the trees those bytes go into are built after it is
+  // released, and no artwork file is read (the session keeps its stash
+  // copy; a slot is never saved).
+  CompareSlot captureCompareSlot() const;
+  // Whether the live rig is still what `slot` holds. Takes chainMutex for
+  // the settings snapshot alone.
+  bool compareSlotIsCurrent(const CompareSlot& slot) const;
+  // The preset-managed parameters, normalised.
+  std::vector<float> presetParameterValues() const;
 
   // Milliseconds timestamp of the last processBlock, for isAudioActive().
   std::atomic<juce::int64> lastAudioCallbackMs{0};
@@ -1494,6 +1728,10 @@ private:
     std::atomic<float>* pitchTonality = nullptr;
     std::atomic<float>* pitchWindow = nullptr;
     std::atomic<float>* pitchMix = nullptr;
+    std::atomic<float>* splitFrequency = nullptr;
+    std::atomic<float>* splitSlope = nullptr;
+    std::atomic<float>* matchEnabled = nullptr;
+    std::atomic<float>* matchTrim = nullptr;
   } paramRefs;
   void resolveParamRefs();
 
@@ -1524,10 +1762,9 @@ private:
                : 1;
   }
   // Rebuild (from the in-memory model cache, off-thread) every loaded NAM
-  // engine whose voice count differs from wantedNamVoices(). Voices are
-  // fixed at build like the phase count, and an idle voice would resume
-  // with stale model history, so a mode change that moves the requirement
-  // rebuilds rather than toggling a dormant voice. Marks the blocks
+  // engine whose voice count differs from wantedNamVoices(). An idle voice
+  // would resume with stale model history, so only mono Spread scene recalls
+  // (which warm it inaudibly) can reselect a parked voice. Marks the blocks
   // loading (`loaded` = false) exactly like applyOversamplingSettings, so
   // callers hold a ChainEditFade and release it when the loads settle.
   // Returns whether anything was queued. Caller holds chainMutex.
@@ -1581,6 +1818,13 @@ private:
   float cacheInputCalibrationLevel = 12.0f;
   bool cachePitchEnabled = false;
   PitchShift::Params cachePitch;
+  float cacheSplitFrequency = SplitCrossover::kDefaultHz;  // Hz
+  SplitSlope cacheSplitSlope = SplitCrossover::kDefaultSlope;
+  bool cacheMatchEnabled = false;
+  float cacheMatchTrim = 0.0f;  // dB
+  // The two as the linear gain the output stage multiplies in (unity while
+  // off); recomputed when either moves.
+  float cacheMatchGain = 1.0f;
 
   void updateEqCoefficients();
   void updateCachedParameters();
@@ -1707,6 +1951,36 @@ private:
   // applies the mute stage, and writes the result to the parameters; see
   // the public startAutoOffset/pollAutoOffset above).
   AutoOffset autoOffset;
+
+  // Loudness match (see the public startMatchMeasure). The meter lives in
+  // LoudnessMatch; the processor feeds it the raw input and the output as it
+  // leaves, carries the trim on the output stage's own gain (see
+  // processBlock), and turns a finished reading into the reference or the
+  // trim on the message thread (pollMatchMeasure).
+  LoudnessMatch loudnessMatch;
+  // No reference is any value above the range a loudness can take.
+  static constexpr double kNoMatchReference = 1000.0;
+  static constexpr double kMatchReferenceMin = LoudnessMatch::kAbsoluteGateLufs;
+  static constexpr double kMatchReferenceMax = 12.0;
+  // A reference read back from a project or the settings file: a number in
+  // that range, or text that is nothing but one. Anything else (an empty
+  // value, "-18oops", a hand edit) is no reference, where a lenient parse
+  // would have read 0 or -18 and matched every tone to it.
+  static std::optional<double> matchReferenceFrom(const juce::var& stored);
+  // Atomic: hosts may read the state off the message thread.
+  std::atomic<double> matchReference{kNoMatchReference};
+  // What the measurement in flight is for, and when it was armed (the poll
+  // gives up on a window no audio callback is driving). Message thread.
+  MatchMeasure matchMeasureKind = MatchMeasure::Reference;
+  juce::uint32 matchMeasureStartMs = 0;
+  // The rig a measurement was armed on: the chain revision and every
+  // parameter's value. A reading is only worth applying to the rig it was
+  // taken from, so pollMatchMeasure drops one whose rig has moved since
+  // (a tone swapped, Output raised, a knob nudged). Message thread.
+  juce::uint32 matchMeasureRevision = 0;
+  std::vector<float> matchMeasureParams;
+  std::vector<float> allParameterValues() const;
+  bool matchMeasureDisturbed() const;
 
   // Post-chain image matrix gains (per-chain balance trim × constant-power
   // pan, or the mono fold; see imageMatrixGains in ImageGains.h), smoothed

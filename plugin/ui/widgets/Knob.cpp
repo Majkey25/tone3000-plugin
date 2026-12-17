@@ -55,10 +55,6 @@ constexpr int kReadoutHoldMs = 250;
 // two taps by the same finger without being a drag.
 constexpr int kDoubleTapMs = 300;
 constexpr float kDoubleTapSlop = 24.0f;
-// Touch-and-hold: the system's own long-press delay; travel beyond the slop
-// turns the hold into a drag.
-constexpr int kHoldMs = 500;
-constexpr float kHoldSlop = 8.0f;
 // Bipolar centre detent window (coarse drag only).
 constexpr float kDetent = 0.02f;
 // Arrow key step (of the normalised range); Shift divides by kFineFactor.
@@ -184,6 +180,7 @@ float Knob::effectiveValue(float raw, bool fine) const {
 
 // Mouse
 void Knob::mouseDown(const juce::MouseEvent& e) {
+  if (!isEnabled()) return;
   const bool touch = e.source.isTouch();
   if (isSecondaryPress(e)) {  // right-click / Ctrl-click belongs to the group
     forwardSecondaryPress(*this, e);
@@ -266,13 +263,14 @@ void Knob::mouseUp(const juce::MouseEvent& e) {
 
 void Knob::mouseDoubleClick(const juce::MouseEvent& e) {
   // A touch double tap resets (see mouseDown); it must not also open the editor.
-  if (e.source.isTouch() || !faceBounds().contains(e.getPosition())) return;
+  if (!isEnabled() || e.source.isTouch() || !faceBounds().contains(e.getPosition())) return;
   endDrag();
   openEditor();
 }
 
 // Wheel
 void Knob::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) {
+  if (!isEnabled()) return juce::Component::mouseWheelMove(e, wheel);
   // Not this knob's, so it goes on up to whatever scrolls around it:
   // - off the face: the component also covers the label slot (above the face
   //   for a block trim), which is a tap target, not a second value control;
@@ -362,6 +360,22 @@ void Knob::visibilityChanged() {
   }
 }
 
+void Knob::enablementChanged() {
+  if (isEnabled()) return;
+  // A routing change can disable a control mid-gesture. Release the host
+  // and discard unfinished text before loss of focus can commit it.
+  touchPress_ = false;
+  lastTapMs_ = 0;
+  holdTimer_.cancel();
+  endDrag();
+  wheelTimer_.cancel();
+  endWheelBurst();
+  readoutTimer_.cancel();
+  setReadoutVisible(false);
+  editorReturnsFocus_ = false;
+  closeEditor();
+}
+
 // Keyboard / screen reader
 void Knob::nudgeTo(float normalised) {
   if (dragging_) return;
@@ -388,6 +402,7 @@ bool Knob::keyboardReset() {
 }
 
 bool Knob::keyPressed(const juce::KeyPress& key) {
+  if (!isEnabled()) return false;
   using KP = juce::KeyPress;
   if (key.isKeyCode(KP::upKey) || key.isKeyCode(KP::downKey))
     if (auto* menu = findParentComponentOfClass<Popover>()) return menu->keyPressed(key);
@@ -421,10 +436,12 @@ public:
   KnobValue(Knob& knob, const Knob::Options& options, std::function<void(float)> set)
       : knob_(knob), options_(options), set_(std::move(set)) {}
 
-  bool isReadOnly() const override { return false; }
+  bool isReadOnly() const override { return !knob_.isEnabled(); }
   double getCurrentValue() const override { return options_.scale->toDisplay(knob_.value()); }
   juce::String getCurrentValueAsString() const override { return options_.scale->format(knob_.value()); }
-  void setValue(double display) override { set_(static_cast<float>(options_.scale->fromDisplay(display))); }
+  void setValue(double display) override {
+    if (!isReadOnly()) set_(static_cast<float>(options_.scale->fromDisplay(display)));
+  }
   void setValueAsString(const juce::String& text) override { setValue(text.getDoubleValue()); }
   AccessibleValueRange getRange() const override {
     const double lo = options_.scale->toDisplay(options_.min), hi = options_.scale->toDisplay(options_.max);
@@ -442,6 +459,7 @@ std::unique_ptr<juce::AccessibilityHandler> Knob::createAccessibilityHandler() {
   a11y::Spec spec;
   spec.role = juce::AccessibilityRole::slider;
   spec.interfaces.value = std::make_unique<KnobValue>(*this, options_, [this](float v) {
+    if (!isEnabled()) return;
     if (isShowing()) grabKeyboardFocus();
     nudgeTo(v);
   });

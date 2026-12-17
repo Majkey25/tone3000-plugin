@@ -46,8 +46,9 @@ juce::String ChainStore::loadingFeedback(const ChainState& before, const ChainSt
   // A lane is only worth naming while there is more than one.
   for (const auto side : kChainSides)
     if (after.live(side))
-      inspect(after.lane(side),
-              after.severalLanes() ? laneName(side, after.live(ChainSide::right)).toLowerCase() + ", " : juce::String());
+      inspect(after.lane(side), after.severalLanes()
+                                    ? laneName(side, after.live(ChainSide::right), after.splitBands()).toLowerCase() + ", "
+                                    : juce::String());
   const auto summary = [](const juce::String& verb, const juce::StringArray& labels) -> juce::String {
     if (labels.isEmpty()) return {};
     if (labels.size() == 1) return verb + " " + labels[0];
@@ -157,6 +158,11 @@ void ChainStore::setInputMode(InputMode mode) {
   refresh();
 }
 
+void ChainStore::toggleCompare() {
+  backend_.toggleCompareSlot();
+  refresh();
+}
+
 bool ChainStore::setBlockSlimSize(const std::string& blockId, double slimSize) {
   return run([&] { return backend_.setBlockSlimSize(blockId, slimSize); });
 }
@@ -212,6 +218,15 @@ bool ChainStore::clearMerge() {
                "Merge removed. The shared effects went back to their chain.", "Could not remove merge.");
 }
 
+bool ChainStore::setSplit(bool crossover) {
+  return crossover
+             ? route([&] { return backend_.setChainSplit("crossover"); },
+                     "Frequency split on. The lows feed the Left chain, the highs the Right.",
+                     "Could not split. A frequency split needs Stereo mode and a branch.")
+             : route([&] { return backend_.setChainSplit("full"); },
+                     "Frequency split off. Both chains get the whole signal.", "Could not turn the split off.");
+}
+
 void ChainStore::setBlockParam(const std::string& blockId, const juce::String& param, double value) {
   backend_.setBlockParam(blockId, param, value);
 }
@@ -242,6 +257,33 @@ bool ChainStore::redo() {
 
 bool ChainStore::resetToDefault() {
   return run([&] { return backend_.resetToDefault(); });
+}
+
+juce::String ChainStore::sceneFailure(const ChainState& state) {
+  if (state.auditionBlock() != nullptr)
+    return "Keep or cancel the audition first";
+  if (state.rightLoadFailed)
+    return "Turn on Stereo and retry the failed tone on the right";
+  const auto blocks = state.toneBlocks();
+  for (const auto* b : blocks)
+    if (b->loadFailed)
+      return "A tone failed to load. Use Retry load on its block";
+  for (const auto* b : blocks)
+    if (b->modelLoading || !b->loaded)
+      return "Wait for the tones to finish loading";
+  return "Finish switching presets or store the changed rig again";
+}
+
+bool ChainStore::storeScene(int index, const juce::String& name) {
+  return run([&] { return backend_.storeScene(index, name, state_.revision); });
+}
+
+bool ChainStore::recallScene(int index) {
+  return run([&] { return backend_.recallScene(index); });
+}
+
+bool ChainStore::clearScene(int index) {
+  return run([&] { return backend_.clearScene(index, state_.revision); });
 }
 
 }  // namespace t3k::ui

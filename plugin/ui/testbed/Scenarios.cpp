@@ -12,6 +12,7 @@
 #include "views/modals/AudioSearchModal.h"
 #include "widgets/DbMeter.h"
 #include "widgets/DragScroller.h"
+#include "widgets/Knob.h"
 
 namespace t3k::ui::testbed {
 
@@ -88,6 +89,7 @@ void searchByClip(PluginRoot& root) {
 // initial state to reach the screen being captured.
 const std::map<juce::String, Drive>& drives() {
   using namespace drive;
+  static const auto openScenes = [](PluginRoot& root, MockBackend&) { clickByHelp(root, "Scenes:"); };
   static const std::map<juce::String, Drive> table = {
       {"chrome-account-signed-out",
        [](PluginRoot& root, MockBackend&) {
@@ -99,11 +101,19 @@ const std::map<juce::String, Drive>& drives() {
          clickByHelp(root, "Account:");
          wait(200);
        }},
+      {"chrome-scenes", openScenes},
+      {"chrome-scenes-empty", openScenes},
       {"chrome-preset-save",
        [](PluginRoot& root, MockBackend&) {
          clickByHelp(root, "Save Preset");
          fill(root, "Name", "Stadium Lead");
          wait(200);
+       }},
+      {"live-performance", [](PluginRoot& root, MockBackend&) { root.openLive(); }},
+      {"live-setlists",
+       [](PluginRoot& root, MockBackend&) {
+         root.openLive();
+         if (auto* edit = buttonNamed(root, "Edit setlists")) click(root, *edit);
        }},
       {"chrome-preset-browse",
        [](PluginRoot& root, MockBackend&) {
@@ -138,6 +148,16 @@ const std::map<juce::String, Drive>& drives() {
          clickByHelp(root, "Pitch Shift:", /*right=*/true);
          wait(200);
        }},
+      {"chrome-match-deck",
+       [](PluginRoot& root, MockBackend&) {
+         // The knob itself: its dimmed wrapper carries the same hint, and is
+         // what a search by hint would find first.
+         if (auto* knob = find(root, [](juce::Component& c) {
+               return dynamic_cast<Knob*>(&c) != nullptr && c.getTitle() == "Match";
+             }))
+           click(root, *knob, /*right=*/true);
+         wait(200);
+       }},
       {"chrome-spread-deck",
        [](PluginRoot& root, MockBackend&) {
          clickByHelp(root, "Offset:", /*right=*/true);
@@ -157,6 +177,8 @@ const std::map<juce::String, Drive>& drives() {
       // main-detail drives only wait, leaving no hover behind.
       {"main-stereo-routing-menu",
        [](PluginRoot& root, MockBackend&) { clickByHelp(root, "Routing:"); wait(200); }},
+      {"main-stereo-split-panel",
+       [](PluginRoot& root, MockBackend&) { clickByHelp(root, "Frequency Split:"); wait(300); }},
       {"main-detail", [](PluginRoot&, MockBackend&) { wait(300); }},
       {"main-detail-stretched", [](PluginRoot&, MockBackend&) { wait(300); }},
       {"main-detail-local", [](PluginRoot&, MockBackend&) { wait(300); }},

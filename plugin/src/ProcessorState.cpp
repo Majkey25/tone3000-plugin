@@ -1,6 +1,7 @@
 #include "Processor.h"
 
 #include <atomic>
+#include <cmath>
 #include <cstring>
 
 #include "AppData.h"
@@ -19,6 +20,9 @@ namespace {
 
 constexpr auto kMultiCoreKey = "multiCore";
 constexpr auto kNamSlimSizeDefaultKey = "namSlimSizeDefault";
+// The loudness match reference, in LUFS (see setMatchReference). Also the
+// property name it takes in the project state.
+constexpr auto kMatchReferenceKey = "matchReference";
 
 // Plugin Settings parameters that double as machine-wide defaults (see
 // Processor.h, isMachineDefaultParameter). Each is stored under its
@@ -35,7 +39,23 @@ constexpr char kStateMagic[] = {'T', '3', 'K', 'B'};
 
 // Bump when the TONE3000State tree changes shape. Readers ignore state from a
 // newer schema rather than guessing at it.
-constexpr int kStateSchemaVersion = 1;
+constexpr int kStateSchemaVersion = 2;
+
+// ValueTree can return a partial tree on EOF. In particular, a missing
+// final child count reads as zero, indistinguishable from a complete leaf.
+class StateInput final : public juce::MemoryInputStream {
+public:
+  using MemoryInputStream::MemoryInputStream;
+
+  int read(void* dest, int bytes) override {
+    const int count = MemoryInputStream::read(dest, bytes);
+    if (count != bytes)
+      truncated = true;
+    return count;
+  }
+
+  bool truncated = false;
+};
 
 juce::PropertiesFile::Options userSettingsOptions() {
   juce::PropertiesFile::Options options;
@@ -158,8 +178,83 @@ void TONE3000Processor::applyMachineDefaultParameters(const juce::PropertySet& s
     p->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, p->convertTo0to1(denormalised)));
     applied << (applied.isEmpty() ? "" : ", ") << id << "=" << settings.getValue(id);
   }
+  // The loudness match reference is the player's listening level, so a new
+  // instance starts from the one in use on this machine. Read strictly: the
+  // file holds text, and a value that is not a level leaves things as they
+  // are (see matchReferenceFrom).
+  if (settings.containsKey(kMatchReferenceKey)) {
+    const juce::String stored = settings.getValue(kMatchReferenceKey);
+    if (const auto reference = matchReferenceFrom(stored)) {
+      setMatchReference(*reference, /*persist=*/false);
+      applied << (applied.isEmpty() ? "" : ", ") << kMatchReferenceKey << "=" << stored;
+    } else {
+      juce::Logger::writeToLog("[Processor] Ignored a loudness match reference that is not a level: \"" +
+                               stored + "\"");
+    }
+  }
   if (applied.isNotEmpty())
     juce::Logger::writeToLog("[Processor] Machine defaults applied: " + applied);
+}
+
+std::optional<double> TONE3000Processor::matchReferenceFrom(const juce::var& stored) {
+  double value = 0.0;
+  if (stored.isDouble() || stored.isInt() || stored.isInt64()) {
+    value = static_cast<double>(stored);
+  } else if (stored.isString()) {
+    // An optional sign, digits with at most one point among them, and
+    // nothing else: String::getDoubleValue alone reads "" as 0 and stops
+    // quietly at the first character it does not like.
+    const juce::String text = stored.toString().trim();
+    const int length = text.length();
+    int at = (length > 0 && (text[0] == '+' || text[0] == '-')) ? 1 : 0;
+    int digits = 0;
+    bool point = false;
+    for (; at < length; ++at) {
+      if (juce::CharacterFunctions::isDigit(text[at]))
+        ++digits;
+      else if (text[at] == '.' && !point)
+        point = true;
+      else
+        return std::nullopt;
+    }
+    if (digits == 0)
+      return std::nullopt;
+    value = text.getDoubleValue();
+  } else {
+    return std::nullopt;
+  }
+  if (!std::isfinite(value) || value < kMatchReferenceMin || value > kMatchReferenceMax)
+    return std::nullopt;
+  return value;
+}
+
+std::optional<double> TONE3000Processor::getMatchReference() const {
+  const double lufs = matchReference.load();
+  return lufs < kNoMatchReference ? std::optional<double>(lufs) : std::nullopt;
+}
+
+void TONE3000Processor::writeMatchReferenceDefault(juce::PropertySet& settings) const {
+  if (const auto lufs = getMatchReference())
+    settings.setValue(kMatchReferenceKey, *lufs);
+  else
+    settings.removeValue(kMatchReferenceKey);
+}
+
+void TONE3000Processor::setMatchReference(std::optional<double> lufs, bool persist) {
+  // A value no loudness can take is no reference at all, not one to chase
+  // with 24 dB of gain.
+  const auto valid = lufs.has_value() ? matchReferenceFrom(*lufs) : std::nullopt;
+  const double next = valid.value_or(kNoMatchReference);
+  const bool changed = matchReference.exchange(next) != next;
+  // The test binary never touches the user's settings file, whichever call
+  // gets here (a finished measurement persists too).
+  if (persist && machineDefaultParametersEnabled.load()) {
+    juce::PropertiesFile settings(userSettingsOptions());
+    writeMatchReferenceDefault(settings);
+    saveSettingsOrLog(settings);
+  }
+  if (changed)
+    bumpChainRevision();
 }
 
 void TONE3000Processor::persistParameterAsMachineDefault(const juce::String& paramId) {
@@ -183,7 +278,8 @@ void TONE3000Processor::seedMachineDefaultParameters() {
   applyMachineDefaultParameters(juce::PropertiesFile(userSettingsOptions()));
 }
 
-juce::ValueTree TONE3000Processor::serializeBlockSettings(const ChainBlock& block) {
+// A live block or the settings-only copy taken for scene history.
+static juce::ValueTree blockSettingsTree(const auto& block) {
   juce::ValueTree blockState("ChainBlock");
 
   blockState.setProperty("id", juce::String(block.id), nullptr);
@@ -206,7 +302,90 @@ juce::ValueTree TONE3000Processor::serializeBlockSettings(const ChainBlock& bloc
   return blockState;
 }
 
+juce::ValueTree TONE3000Processor::serializeBlockSettings(const ChainBlock& block) {
+  return blockSettingsTree(block);
+}
+
+ChainHistory::State TONE3000Processor::captureSceneHistory(
+    juce::uint32 revision, const std::array<size_t, kNumLanes>& counts) const {
+  // Live recall has no mute window for building hundreds of ValueTrees.
+  // Allocate the rows first, then copy only scalars and shared tone strings
+  // under the lock. Model bytes, engines and IR workers never leave the rig.
+  struct Row {
+    std::string id;
+    ChainBlockType type;
+    bool enabled, normalizeEnabled, irStereoEnabled;
+    double namSlimSize;
+    float inputGainNormalized, outputGainNormalized, mixNormalized;
+    int toneId, activeModelId;
+    juce::String toneJson;
+    BlockEq eq;
+  };
+  std::array<std::vector<Row>, kNumLanes> rows;
+  for (size_t n = 0; n < rows.size(); ++n) {
+    rows[n].resize(counts[n]);
+    for (auto& row : rows[n])
+      row.id.reserve(128);
+  }
+  SceneBank bank;
+  SharedLane branch, merge;
+  bool stereo, pre;
+  {
+    juce::ScopedLock lock(chainMutex);
+    if (revision != chainRevision.load() || audition)
+      return {};
+    bank = scenes;
+    stereo = stereoEnabled.load();
+    pre = isSpreadPre();
+    branch = chainBranch;
+    merge = chainMerge;
+    for (size_t n = 0; n < rows.size(); ++n) {
+      if (lanes[n].size() != rows[n].size())
+        return {};
+      for (size_t j = 0; j < rows[n].size(); ++j) {
+        const auto& b = *lanes[n][j];
+        auto& row = rows[n][j];
+        row.id = b.id;
+        row.type = b.type;
+        row.enabled = b.enabled;
+        row.normalizeEnabled = b.normalizeEnabled;
+        row.irStereoEnabled = b.irStereoEnabled;
+        row.namSlimSize = b.namSlimSize;
+        row.inputGainNormalized = b.inputGainNormalized;
+        row.outputGainNormalized = b.outputGainNormalized;
+        row.mixNormalized = b.mixNormalized;
+        row.toneId = b.toneId;
+        row.activeModelId = b.activeModelId;
+        row.toneJson = b.toneJson;
+        row.eq = b.eq;
+      }
+    }
+  }
+  juce::ValueTree snapshot("ChainSnapshot");
+  snapshot.setProperty("stereoEnabled", stereo, nullptr);
+  snapshot.setProperty("spreadPre", pre, nullptr);
+  if (branch.active) {
+    snapshot.setProperty("branched", true, nullptr);
+    snapshot.setProperty("branchSide", chainSideName(branch.home), nullptr);
+    if (branch.split != BranchSplit::Full)
+      snapshot.setProperty("branchSplit", branchSplitToString(branch.split), nullptr);
+  }
+  if (merge.active) {
+    snapshot.setProperty("merged", true, nullptr);
+    snapshot.setProperty("mergeSide", chainSideName(merge.home), nullptr);
+  }
+  for (const auto side : kChainSides) {
+    juce::ValueTree tree(chainSideTreeName(side));
+    for (const auto& row : rows[static_cast<size_t>(laneIndex(side))])
+      tree.appendChild(blockSettingsTree(row), nullptr);
+    if (tree.getNumChildren() != 0)
+      snapshot.appendChild(tree, nullptr);
+  }
+  return {snapshot, std::move(bank), capturePresetParameters()};
+}
+
 void TONE3000Processor::applyBlockSettings(ChainBlock& block, const juce::ValueTree& blockState) {
+  block.sceneTailFrames = 0;
   block.enabled = static_cast<bool>(blockState.getProperty("enabled", true));
   block.normalizeEnabled = static_cast<bool>(blockState.getProperty("normalize", true));
   block.irStereoEnabled = static_cast<bool>(blockState.getProperty("irStereo", true));
@@ -235,7 +414,7 @@ void TONE3000Processor::applyBlockSettings(ChainBlock& block, const juce::ValueT
 
 void TONE3000Processor::serializeChainToTree(
     const std::vector<std::unique_ptr<ChainBlock>>& blocks, juce::ValueTree& chainState,
-    bool includeModelData) const {
+    PendingArtwork* artwork) const {
   for (const auto& live : blocks) {
     // An auditioned tone is not part of the chain: its position stores what
     // it stands in for.
@@ -244,7 +423,7 @@ void TONE3000Processor::serializeChainToTree(
       continue;
     juce::ValueTree blockState = serializeBlockSettings(*block);
 
-    if (includeModelData && block->type != ChainBlockType::INSERT) {
+    if (artwork != nullptr && block->type != ChainBlockType::INSERT) {
       juce::ValueTree cacheState("ModelCache");
       for (const auto& [modelId, modelData] : block->modelCache) {
         // Only models the block's tone still references are persisted: the
@@ -271,27 +450,35 @@ void TONE3000Processor::serializeChainToTree(
       }
       blockState.appendChild(cacheState, nullptr);
 
-      // A local folder's artwork rides along the same way. Reading it is a
-      // use, so the stash GC's liveness stamp is refreshed too.
-      const juce::File artwork = localArtworkFile(block->toneVar["local_image"].toString());
-      juce::MemoryBlock jpeg;
-      if (artwork.loadFileAsData(jpeg)) {
-        artwork.setLastModificationTime(juce::Time::getCurrentTime());
-        juce::ValueTree artworkState("LocalImage");
-        artworkState.setProperty("data", jpeg, nullptr);
-        blockState.appendChild(artworkState, nullptr);
-      }
+      const auto url = block->toneVar["local_image"].toString();
+      if (url.isNotEmpty()) artwork->emplace_back(blockState, url);
     }
 
     chainState.appendChild(blockState, nullptr);
   }
 }
 
+void TONE3000Processor::embedArtwork(PendingArtwork& pending) {
+  for (auto& [block, url] : pending) {
+    const auto artwork = localArtworkFile(url);
+    juce::MemoryBlock jpeg;
+    if (!artwork.loadFileAsData(jpeg)) continue;
+    // Reading it is a use, so refresh the stash GC's liveness stamp too.
+    artwork.setLastModificationTime(juce::Time::getCurrentTime());
+    juce::ValueTree artworkState("LocalImage");
+    artworkState.setProperty("data", jpeg, nullptr);
+    block.appendChild(artworkState, nullptr);
+  }
+}
+
 void TONE3000Processor::getStateInformation(juce::MemoryBlock& destData) {
   juce::ValueTree state("TONE3000State");
-  state.setProperty("schemaVersion", kStateSchemaVersion, nullptr);
 
-  state.appendChild(parameters.copyState(), nullptr);
+  const auto params = parameters.copyState();
+  // A v1 reader would silently drop an active trim of up to 24 dB.
+  // Use the saved parameter, not a second read racing host automation.
+  const bool matched = params.getChildWithProperty("id", "matchEnabled").getProperty("value");
+  state.appendChild(params, nullptr);
 
   // Session-only settings. Presets deliberately don't carry these: input
   // mode is I/O routing, editor scale is a workstation preference, and the
@@ -301,8 +488,13 @@ void TONE3000Processor::getStateInformation(juce::MemoryBlock& destData) {
   state.setProperty("editorScale", editorScale.load(), nullptr);
   state.setProperty("editorStretch", editorStretch.load(), nullptr);
   state.setProperty("editorExtraHeight", editorExtraHeight.load(), nullptr);
+  // The loudness match reference is the player's listening level: with the
+  // session, never with a preset. Written once there is one.
+  if (const auto reference = getMatchReference())
+    state.setProperty(kMatchReferenceKey, *reference, nullptr);
   state.appendChild(midiMapper.toValueTree(), nullptr);
 
+  PendingArtwork artwork;
   {
     juce::ScopedLock lock(chainMutex);
     state.setProperty("activePresetId", activePresetId, nullptr);
@@ -310,8 +502,13 @@ void TONE3000Processor::getStateInformation(juce::MemoryBlock& destData) {
     // The same ChainSnapshot tree that undo and presets use, with the
     // referenced models' bytes embedded so the project reopens offline
     // (see serializeChainToTree for what qualifies).
-    state.appendChild(captureChainSnapshot(true), nullptr);
+    const auto snapshot = captureChainSnapshot(&artwork);
+    const bool requiresV2 = matched || snapshot.hasProperty("branchSplit") ||
+                            snapshot.getChildWithName("Scenes").isValid();
+    state.setProperty("schemaVersion", requiresV2 ? kStateSchemaVersion : 1, nullptr);
+    state.appendChild(snapshot, nullptr);
   }
+  embedArtwork(artwork);
 
   // Magic-prefixed binary ValueTree stream. Binary rather than XML so the
   // embedded model bytes go out verbatim; Base64 in XML costs 100+ ms per
@@ -323,26 +520,45 @@ void TONE3000Processor::getStateInformation(juce::MemoryBlock& destData) {
 }
 
 void TONE3000Processor::setStateInformation(const void* data, int sizeInBytes) {
+  if (sizeInBytes > 0)
+    trySetStateInformation(data, static_cast<size_t>(sizeInBytes));
+}
+
+// Called only by our CLAP wrapper, whose createPluginFilter() constructs a
+// TONE3000Processor. Keep the wrapper independent of the NAM headers.
+bool loadTone3000ClapState(juce::AudioProcessor& processor, const juce::MemoryBlock& data) {
+  return static_cast<TONE3000Processor&>(processor).trySetStateInformation(data.getData(),
+                                                                         data.getSize());
+}
+
+bool TONE3000Processor::trySetStateInformation(const void* data, size_t sizeInBytes) {
   juce::ValueTree state;
-  if (sizeInBytes > static_cast<int>(sizeof(kStateMagic)) &&
+  if (data != nullptr && sizeInBytes > sizeof(kStateMagic) &&
       std::memcmp(data, kStateMagic, sizeof(kStateMagic)) == 0) {
-    state = juce::ValueTree::readFromData(
-        static_cast<const char*>(data) + sizeof(kStateMagic),
-        static_cast<size_t>(sizeInBytes) - sizeof(kStateMagic));
+    StateInput input(static_cast<const char*>(data) + sizeof(kStateMagic),
+                     sizeInBytes - sizeof(kStateMagic), false);
+    state = juce::ValueTree::readFromStream(input);
+    // Older hosts may pad a state chunk after the tree.
+    if (input.truncated)
+      state = {};
   }
 
-  if (!state.isValid()) {
+  // Legacy .t3kpreset files also start with T3KB. Validate the session
+  // envelope before changing parameters, MIDI mappings, history or routing.
+  const juce::ValueTree snapshot = state.getChildWithName("ChainSnapshot");
+  if (!state.hasType("TONE3000State") || !snapshot.isValid()) {
     juce::Logger::writeToLog("[Restore] Failed to parse plugin state (" +
                              juce::String(sizeInBytes) + " bytes)");
-    return;
+    return false;
   }
 
-  if (static_cast<int>(state.getProperty("schemaVersion", 1)) > kStateSchemaVersion) {
-    juce::Logger::writeToLog("[Restore] State schema is newer than this build; ignoring");
-    return;
+  const auto version = state.getProperty("schemaVersion", 1);
+  if ((!version.isInt() && !version.isInt64()) || static_cast<juce::int64>(version) < 1 ||
+      static_cast<juce::int64>(version) > kStateSchemaVersion) {
+    juce::Logger::writeToLog("[Restore] Unsupported state schema, ignoring");
+    return false;
   }
 
-  const juce::ValueTree snapshot = state.getChildWithName("ChainSnapshot");
   juce::Logger::writeToLog(
       "[Restore] Restoring state (" + juce::String(sizeInBytes) + " bytes, " +
       juce::String(snapshot.getChildWithName("ChainBlocks").getNumChildren()) + " left / " +
@@ -358,6 +574,22 @@ void TONE3000Processor::setStateInformation(const void* data, int sizeInBytes) {
                           t3k::legacy_ids::migrateParamIds(midiState, "targetId");
       renamed > 0)
     juce::Logger::writeToLog("[Restore] Renamed " + juce::String(renamed) + " legacy parameter ids");
+
+  // Hosts can re-set state mid-playback (DAW preset browsers), so mute-splice
+  // the restore like any structural edit. The mute is held until the restored
+  // chain's models settle (deferred release below); the first audible buffers
+  // are the finished rig gliding in, never the raw dry input of still-loading
+  // blocks.
+  //
+  // Armed ahead of the parameters, not just ahead of the chain: they land
+  // one at a time, and a callback between two of them plays a rig that was
+  // never saved. Harmless for most pairs, not for the Output level and the
+  // loudness match trim, which a state can trade against each other (Output
+  // down 24 dB, the trim up 24 dB): with one restored and the other not yet,
+  // the output is 24 dB hot. Under the mute nobody hears the in-between, and
+  // the output stage comes back up on the finished pair (see processBlock).
+  supersedeStagedPreset();
+  ChainEditFade editFade(*this);
 
   if (parameterState.isValid()) {
     parameters.replaceState(parameterState);
@@ -375,6 +607,14 @@ void TONE3000Processor::setStateInformation(const void* data, int sizeInBytes) {
   // Default matches the UI's default-visible hint bar (see Processor.h).
   editorExtraHeight.store(static_cast<int>(state.getProperty("editorExtraHeight", 36)));
 
+  // A state that carries a loudness match reference brings it along. One
+  // without (saved before the feature, or before the player set one), or
+  // with something that is not a level in its place, leaves this instance's
+  // as it is, which is the machine-wide one: the level the player's presets
+  // were matched to must not vanish with an older project.
+  if (const auto reference = matchReferenceFrom(state.getProperty(kMatchReferenceKey)))
+    setMatchReference(*reference, /*persist=*/false);
+
   // A missing child clears the map; a project without mappings must not
   // inherit the previous session's.
   midiMapper.restoreFromValueTree(midiState);
@@ -382,16 +622,8 @@ void TONE3000Processor::setStateInformation(const void* data, int sizeInBytes) {
   // A project load is a reconciling restore: matching blocks keep their
   // loaded engines, everything else decodes its embedded model bytes and
   // loads in the background. No synchronous model prepare under the chain
-  // lock.
-  //
-  // Hosts can re-set state mid-playback (DAW preset browsers), so mute-splice
-  // the restore like any structural edit. The mute is held until the restored
-  // chain's models settle (deferred release below); the first audible buffers
-  // are the finished rig gliding in, never the raw dry input of still-loading
-  // blocks.
-  supersedeStagedPreset();
-  ChainEditFade editFade(*this);
-
+  // lock. (The mute it splices under was armed above, ahead of the
+  // parameters.)
   Lane retired;  // destroyed after the lock; see restoreChainSnapshot
   {
     juce::ScopedLock lock(chainMutex);
@@ -404,6 +636,10 @@ void TONE3000Processor::setStateInformation(const void* data, int sizeInBytes) {
     // A project/state load replaces the whole session; undoing across it
     // would resurrect chains the user never saw in this session.
     chainHistory.clear();
+    // Likewise the A/B compare slots: the restored rig is rig A, alone.
+    compareSlots = {};
+    compareLive = 0;
+    comparePending = -1;
   }
 
   editFade.releaseWhenChainLoadsSettle();
@@ -422,4 +658,5 @@ void TONE3000Processor::setStateInformation(const void* data, int sizeInBytes) {
     updateHostDisplay(ChangeDetails{}.withProgramChanged(true));
 
   DBG("Plugin state restored successfully");
+  return true;
 }

@@ -23,6 +23,9 @@ ProcessorBackend::ProcessorBackend(TONE3000Processor& processor, juce::Component
   processor_.midiMapper.onTunerToggle = [this] {
     listeners.call([](Listener& l) { l.tunerToggleRequested(); });
   };
+  processor_.midiMapper.setRecorderCallbacks(
+      [this] { if (onRecorderStart) onRecorderStart(); },
+      [this] { if (onRecorderSave) onRecorderSave(); });
 }
 
 ProcessorBackend::~ProcessorBackend() {
@@ -30,11 +33,13 @@ ProcessorBackend::~ProcessorBackend() {
   // The mapper outlives the editor (it's the processor's): detach our hooks.
   processor_.midiMapper.onChanged = nullptr;
   processor_.midiMapper.onTunerToggle = nullptr;
+  processor_.midiMapper.setRecorderCallbacks({}, {});
   // Tear down the audio settings controller before the listeners it reports to.
   audioSettings_.reset();
   // The tuner and block spectrum analyzers are only useful while the UI is
   // visible; stop feeding them when the editor goes away.
   processor_.setTunerEnabled(false);
+  clearRecording();
   processor_.disableAllBlockSpectrums();
 }
 
@@ -50,6 +55,13 @@ juce::uint32 ProcessorBackend::chainRevision() { return processor_.getCurrentCha
 bool ProcessorBackend::undoChain() { return processor_.undoChain(); }
 bool ProcessorBackend::redoChain() { return processor_.redoChain(); }
 bool ProcessorBackend::resetToDefault() { return processor_.resetToDefault(); }
+bool ProcessorBackend::storeScene(int index, const juce::String& name, int revision) {
+  return processor_.storeScene(index, name, static_cast<juce::uint32>(revision));
+}
+bool ProcessorBackend::recallScene(int index) { return processor_.recallScene(index); }
+bool ProcessorBackend::clearScene(int index, int revision) {
+  return processor_.clearScene(index, static_cast<juce::uint32>(revision));
+}
 
 // Chain mutations
 std::string ProcessorBackend::loadTone(const juce::String& toneJson,
@@ -110,6 +122,7 @@ bool ProcessorBackend::setChainMerge(const juce::String& side, const std::string
   return processor_.setChainMerge(side, afterBlockId);
 }
 bool ProcessorBackend::clearChainMerge() { return processor_.clearChainMerge(); }
+bool ProcessorBackend::setChainSplit(const juce::String& mode) { return processor_.setChainSplit(mode); }
 void ProcessorBackend::setStereoMode(bool enabled) { processor_.setStereoMode(enabled); }
 void ProcessorBackend::setSpreadPre(bool pre) { processor_.setSpreadPre(pre); }
 void ProcessorBackend::setInputMode(const juce::String& mode) {
@@ -165,6 +178,22 @@ juce::var ProcessorBackend::savePreset(const juce::String& name) {
 bool ProcessorBackend::loadPreset(const juce::String& presetId) {
   return processor_.loadPreset(presetId);
 }
+void ProcessorBackend::prepareLivePreset(const juce::String& id, std::function<void(juce::Result)> done) {
+  processor_.prepareLivePreset(id, std::move(done));
+}
+bool ProcessorBackend::playLivePreset(const juce::String& id, int scene) {
+  return processor_.playLivePreset(id, scene);
+}
+void ProcessorBackend::setLiveStep(std::function<bool(int, int)> step) {
+  processor_.midiMapper.onLiveStep = std::move(step);
+}
+bool ProcessorBackend::receivesMidiPrograms() const {
+  // JUCE's VST3 wrapper delivers Program Change as setCurrentProgram.
+  return processor_.wrapperType != juce::AudioProcessor::wrapperType_VST3;
+}
+void ProcessorBackend::setLiveProgram(std::function<bool(int, int)> program) {
+  processor_.midiMapper.onLiveProgram = std::move(program);
+}
 bool ProcessorBackend::renamePreset(const juce::String& presetId, const juce::String& newName) {
   return processor_.renamePreset(presetId, newName);
 }
@@ -173,6 +202,36 @@ bool ProcessorBackend::deletePreset(const juce::String& presetId) {
 }
 bool ProcessorBackend::movePreset(const juce::String& presetId, int delta) {
   return processor_.movePreset(presetId, delta);
+}
+
+juce::Result ProcessorBackend::startRecording(int seconds) {
+  return processor_.recorder.start(seconds);
+}
+
+juce::Result ProcessorBackend::startBarRecording(const BarTake& plan) {
+  return processor_.recorder.startBars(plan.bars, plan.bpm, plan.numerator, plan.denominator,
+                                       plan.countIn, plan.click);
+}
+
+Backend::BarPosition ProcessorBackend::barPosition() const {
+  const auto position = processor_.recorder.transport();
+  return {position.countIn, position.bar, position.beat, position.complete, position.interrupted};
+}
+
+int ProcessorBackend::recordingMilliseconds() const {
+  return processor_.recorder.recording() ? processor_.recorder.milliseconds() : -1;
+}
+
+void ProcessorBackend::clearRecording() {
+  processor_.recorder.stop();
+}
+
+Backend::TakeWriter ProcessorBackend::freezeRecording() {
+  std::shared_ptr<t3k::RetrospectiveRecorder::Take> take = processor_.freezeRecording();
+  if (!take) return {};
+  return [this, take = std::move(take)](const juce::File& directory, std::shared_ptr<juce::TemporaryFile> archive) {
+    return processor_.recorder.exportTake(take, directory, std::move(archive));
+  };
 }
 
 void ProcessorBackend::exportPresetBackup(const juce::File& file, PresetTransferDone done) {
@@ -307,6 +366,13 @@ juce::var ProcessorBackend::pollAutoBalance() { return processor_.pollAutoBalanc
 void ProcessorBackend::startAutoOffset() { processor_.startAutoOffset(); }
 void ProcessorBackend::cancelAutoOffset() { processor_.cancelAutoOffset(); }
 juce::var ProcessorBackend::pollAutoOffset() { return processor_.pollAutoOffset(); }
+bool ProcessorBackend::startMatchMeasure(bool reference) {
+  return processor_.startMatchMeasure(reference ? TONE3000Processor::MatchMeasure::Reference
+                                                : TONE3000Processor::MatchMeasure::Match);
+}
+void ProcessorBackend::cancelMatchMeasure() { processor_.cancelMatchMeasure(); }
+juce::var ProcessorBackend::pollMatchMeasure() { return processor_.pollMatchMeasure(); }
+void ProcessorBackend::toggleCompareSlot() { processor_.toggleCompareSlot(); }
 
 // Misc
 juce::String ProcessorBackend::pluginVersion() { return config::kPluginVersion; }

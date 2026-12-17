@@ -4,6 +4,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include <array>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -22,8 +23,9 @@ inline bool isChain(ChainSide side) { return side == ChainSide::left || side == 
 juce::String toString(ChainSide side);
 ChainSide chainSideFromString(const juce::String& s);
 // A lane's accessible name. The Left chain is "Chain" while it is the only
-// one (mono mode).
-juce::String laneName(ChainSide side, bool stereo);
+// one (mono mode). `bands`: the chains carry a frequency split's two bands,
+// which the chains' names then say.
+juce::String laneName(ChainSide side, bool stereo, bool bands = false);
 
 // How a stereo source feeds the chain (see Processor.h, InputMode). `stereo`
 // is the natural routing for the chain mode (a mono chain sums L+R; stereo
@@ -167,10 +169,16 @@ struct ActivePreset {
 
 // The rig's routing. A branched rig runs the blocks of `chainHead` once and
 // feeds both chains from them; a merged rig joins the chains and runs the
-// blocks of `chainTail` on the result. `mono`: the chains are summed to one
-// signal at the merge (an amp in the tail, or a mono rig) instead of being
-// placed on a stereo bus by the pans.
-struct ChainBranch {};
+// blocks of `chainTail` on the result. `crossover`: the branch splits the
+// signal into two bands, the lows to the Left chain and the highs to the
+// Right (wire value split: "crossover"; "full" otherwise); the bands sum
+// back to one signal where the chains meet, merged or not. `mono`: the
+// chains are summed to one signal at the merge (an amp in the tail, a mono
+// rig, or a split's bands) instead of being placed on a stereo bus by the
+// pans.
+struct ChainBranch {
+  bool crossover = false;
+};
 struct ChainMerge {
   bool mono = false;
 };
@@ -185,6 +193,9 @@ struct ChainState {
   // like any other, but not part of the chain until it is kept.
   std::string auditionBlockId;
   std::optional<ActivePreset> preset;
+  std::array<juce::String, 4> sceneNames{};  // A..D, empty when unassigned
+  int activeScene = -1;  // most recently stored or recalled slot
+  bool rightLoadFailed = false;  // scene recall also checks the hidden lane
   bool stereoEnabled = false;
   ChainSide activeSide = ChainSide::left;
   bool stereoInput = false;
@@ -201,6 +212,13 @@ struct ChainState {
   // An enabled IR block is running in true stereo, so the output is stereo
   // even on a mono chain. The output meter splits while this is set.
   bool stereoIrActive = false;
+  // Loudness match: the reference level in LUFS, once the player has set
+  // one (the trim and the power are host parameters).
+  std::optional<double> matchReference;
+  // A/B compare: the selected rig, 0 = A, 1 = B. During staging the
+  // other rig is still playing and selecting it cancels the switch.
+  int compareSlot = 0;
+  bool comparePending = false;
   double namSlimSizeDefault = 0;
   bool multiCore = true;
   double sampleRate = 48000;
@@ -225,6 +243,10 @@ struct ChainState {
   bool live(ChainSide side) const;
   // More than one lane is live, so a position needs its lane named.
   bool severalLanes() const;
+  // The two chains carry a frequency split's bands (stereo mode, a branch
+  // split as a crossover): lows on the Left chain, highs on the Right, summed
+  // back to one signal where they meet. Mono mode plays the whole signal.
+  bool splitBands() const { return stereoEnabled && branch && branch->crossover; }
   // The lane's items (empty for a lane that is not live).
   const std::vector<ChainItem>& lane(ChainSide side) const;
   // Every tone block across the lanes, in signal order.
@@ -277,13 +299,23 @@ struct TunerReading {
   static TunerReading parse(const juce::var& v);
 };
 
-// pollAutoBalance / pollAutoOffset.
+// pollAutoBalance / pollAutoOffset / pollMatchMeasure.
 struct AutoMeasureResult {
-  enum class State { idle, listening, done, timeout };
+  // `changed` is the loudness match's alone: the rig moved under the
+  // measurement, which was dropped without setting anything.
+  enum class State { idle, listening, done, timeout, changed };
   State state = State::idle;
   std::optional<double> matchedDb;
   std::optional<double> matchedMs;
   bool polarityFlipped = false;
+  // Loudness match: the level in LUFS (the new reference, or the matched
+  // tone's), the trim a match set, and how far under the reference it had
+  // to stop (negative: over it, at the end of the trim's range). `clips`:
+  // the loudest playing heard is over the ceiling even so.
+  std::optional<double> loudness;
+  std::optional<double> trimDb;
+  std::optional<double> shortDb;
+  bool clips = false;
   double progress = 0;
 
   static AutoMeasureResult parse(const juce::var& v);

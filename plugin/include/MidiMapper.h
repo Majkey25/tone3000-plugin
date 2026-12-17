@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
 #include <atomic>
 #include <functional>
 #include <vector>
@@ -16,7 +17,7 @@
  * in hosts (the DAW hands us the buffer). The map serializes with plugin
  * state (getStateInformation), so it travels with DAW sessions.
  *
- * Targets come in five kinds:
+ * Targets:
  *   - APVTS parameters ("gateThreshold").
  *   - Positional block powers ("block1Power" = the first tone block in the
  *     Left lane, "rightBlock1Power" = the first in the Right lane; stereo
@@ -30,20 +31,25 @@
  *     CC / note buttons instead of program changes.
  *   - Tuner ("tuner"): opens / closes the tuner screen. The screen is the
  *     editor's, so this does nothing while the editor is closed.
+ *   - Scene slots ("sceneA" through "sceneD"): recall the last slot pressed
+ *     after any pending preset change.
+ *   - Recorder ("recorderStart" / "recorderSave"): editor-only commands.
+ *     A note-on or a CC crossing up to 64 fires once. Held CC values and
+ *     releases never start capture or freeze a take.
  *
  * Model: one source per target (mapping identity == targetId); one physical
  * control may drive any number of targets. A global channel filter (omni by
  * default) gates everything, program changes included. Behavior is derived
  * from the pairing instead of configured:
  *   - CC on a continuous parameter → absolute (value/127 → normalized).
- *   - CC on any toggle/trigger target (boolean parameter, block power,
- *     stereo mode, preset step) → fires once per press. Press detection
+ *   - CC on other toggle/trigger target (boolean parameter, block power,
+ *     stereo mode, preset step, scene, tuner) → fires once per press. Press detection
  *     (see applyEvent): value ≥ 64 fires; a value < 64 also fires unless it
  *     follows a ≥ 64 value from the same control (a momentary switch's
  *     release). Covers momentary pedals (127 then 0), latching values, and
  *     footswitches that only ever send low values; a plain ≥ 64 gate would
  *     drop that last kind entirely.
- *   - Note-on on any target → toggle (continuous flips 0 ↔ 1).
+ *   - Note-on → trigger or toggle (continuous flips 0 ↔ 1).
  *   - Program change n → onProgramChange(n), no mapping needed (the
  *     processor loads the nth preset in list order). Only raw-MIDI formats
  *     deliver PC here (Standalone, AU, LV2, CLAP): VST3 strips PC from the
@@ -55,7 +61,7 @@
  * Parameter writes go through setValueNotifyingHost, the standard MIDI-learn
  * path, which hosts accept from the processing callback. Everything else is
  * deferred to the message thread via AsyncUpdater: learn captures, program
- * changes, preset steps, and block-power / stereo toggles (chain edits take
+ * changes, preset steps, scenes and block-power / stereo toggles (chain edits take
  * the chain lock and are undoable, so they must never run on the audio
  * thread). Pending toggles are parity-coalesced (XOR per block, a flip
  * counter for stereo, a signed step sum for presets), so two stomps before
@@ -98,8 +104,9 @@ public:
       editor forwards it to the UI (Backend::Listener::midiMapChanged) so the
       settings page refreshes without polling. */
   std::function<void()> onChanged;
-  /** Program change n arrived (post channel filter). */
-  std::function<void(int program)> onProgramChange;
+  /** Return true if the preset request was accepted. A rejected program
+      must not send its paired scene to the previous preset. */
+  std::function<bool(int program)> onProgramChange;
   /** A mapped block-power control fired for the given chain position
       (rightLane = the Right lane's Nth tone block, stereo mode only). */
   std::function<void(int blockIndex, bool rightLane)> onBlockPowerToggle;
@@ -108,13 +115,29 @@ public:
   /** Mapped preset prev/next controls fired; delta is the net step count
       (+1 per next press, -1 per previous, coalesced like the toggles). */
   std::function<void(int delta)> onPresetStep;
+  /** Scene A..D in the current preset, coalesced to the last press. */
+  std::function<void(int index)> onSceneRecall;
+  // While the performance view is open, relative steps walk its setlist.
+  // Only consume a separate scene press (zero delta) during a setlist
+  // switch. Otherwise the processor owns it, including a pending host PC.
+  // Zero delta with no scene cancels the previous relative switch on PC.
+  std::function<bool(int delta, int scene)> onLiveStep;
+  /** Returning true claims the raw program and takes its paired scene and supersedes
+      relative steps in this dispatch. Host programs always address the library. */
+  std::function<bool(int program, int scene)> onLiveProgram;
   /** A mapped tuner control fired (net of parity coalescing). Set by the
       editor, which owns the tuner screen. */
   std::function<void()> onTunerToggle;
+  /** Bind or detach the editor's recorder. A new editor must not receive
+      pending commands from an earlier editor or while it was closed. */
+  void setRecorderCallbacks(std::function<void()> start, std::function<void()> save);
 
 private:
   enum class Source : int { cc = 0, note = 1 };
-  enum class Kind : int { parameter = 0, blockPower = 1, stereoMode = 2, presetStep = 3, tuner = 4 };
+  enum class Kind : int {
+    parameter = 0, blockPower = 1, stereoMode = 2, presetStep = 3, tuner = 4, scene = 5,
+    recorderStart = 6, recorderSave = 7
+  };
 
   /** Virtual target id for the chain's stereo on/off (chain state, not an
       APVTS parameter; the UI catalog uses the same id). */
@@ -125,6 +148,8 @@ private:
   static constexpr const char* kPresetNextTarget = "presetNext";
   /** Virtual target id for the tuner screen (the UI catalog uses the same id). */
   static constexpr const char* kTunerTarget = "tuner";
+  static constexpr const char* kRecorderStartTarget = "recorderStart";
+  static constexpr const char* kRecorderSaveTarget = "recorderSave";
 
   struct Mapping {
     juce::String targetId;
@@ -133,6 +158,7 @@ private:
     int blockIndex = -1;                          // Kind::blockPower only
     bool rightBlock = false;                      // Kind::blockPower only: Right lane
     int presetDelta = 0;                          // Kind::presetStep only: +1 / -1
+    int sceneIndex = -1;                          // Kind::scene only: 0..3
     Source source = Source::cc;
     int number = 0;       // CC number or note number
     bool toggle = false;  // derived: non-parameter kind, boolean param, or note source
@@ -141,9 +167,6 @@ private:
     int lastCcValue = -1;
   };
 
-  static Source sourceFromString(const juce::String& s) {
-    return s == "note" ? Source::note : Source::cc;
-  }
   static const char* sourceToString(Source s) { return s == Source::note ? "note" : "cc"; }
 
   /** Parsed block-power target: index -1 for anything else. */
@@ -156,14 +179,22 @@ private:
       for anything else. Bounded by the width of the pending-toggle bitmask. */
   static BlockPowerTarget blockPowerTargetFor(const juce::String& targetId);
 
+  static int sceneIndexFor(const juce::String& id) {
+    if (id.length() == 6 && id.startsWith("scene") && id[5] >= 'A' && id[5] <= 'D')
+      return static_cast<int>(id[5] - 'A');
+    return -1;
+  }
+
   bool isValidTarget(const juce::String& targetId) const {
     return blockPowerTargetFor(targetId).index >= 0 || targetId == kStereoTarget ||
            targetId == kPresetPrevTarget || targetId == kPresetNextTarget ||
-           targetId == kTunerTarget || parameters.getParameter(targetId) != nullptr;
+           targetId == kTunerTarget || targetId == kRecorderStartTarget ||
+           targetId == kRecorderSaveTarget || sceneIndexFor(targetId) >= 0 ||
+           parameters.getParameter(targetId) != nullptr;
   }
 
   Mapping makeMapping(const juce::String& targetId, Source source, int number) const;
-  void applyEvent(Mapping& mapping, const juce::MidiMessage& msg);
+  void applyEvent(Mapping& mapping, const juce::MidiMessage& msg, bool rising);
 
   /** All deferred work lands here on the message thread: commit a pending
       learn capture, deliver program changes and block toggles, and fire
@@ -178,18 +209,26 @@ private:
   mutable juce::SpinLock mapLock;
   std::vector<Mapping> mappings;
 
-  std::atomic<int> channelFilter{0};  // 0 = omni
+  int channelFilter = 0;  // 0 = omni
 
-  // Learn handshake. The audio thread disarms on first capture and records
-  // the source into the atomics; handleAsyncUpdate turns them into a mapping.
-  // learnTargetId is message-thread-only (set before arming, read on commit).
-  std::atomic<bool> learnArmed{false};
-  std::atomic<int> capturedSource{0};
-  std::atomic<int> capturedNumber{-1};  // -1 = nothing captured
+  // Under mapLock, so a restore also cancels a Learn awaiting commit.
   juce::String learnTargetId;
+  Source capturedSource = Source::cc;
+  int capturedNumber = -1;
+
+  // Track CC presses through Learn, separately for each channel in omni mode.
+  std::array<unsigned, 128> heldCcChannels{};
+  // Both actions are idempotent. Keep the first press of each in arrival order.
+  struct RecorderCommands {
+    Kind actions[2]{};
+    int count = 0;
+  } pendingRecorder;
+  std::function<void()> onRecorderStart;
+  std::function<void()> onRecorderSave;
 
   // Audio → message thread deliveries (see class comment).
   std::atomic<int> pendingProgram{-1};  // last PC wins
+  std::atomic<int> pendingScene{-1};
   // XOR-coalesced block-power toggles, bit = block position, one mask per lane.
   std::atomic<juce::uint64> pendingBlockToggles{0};
   std::atomic<juce::uint64> pendingRightBlockToggles{0};

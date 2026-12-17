@@ -3,6 +3,8 @@
 
 #include "LegacyParamIds.h"
 
+#include <set>
+
 #if JUCE_LINUX
 #include <sys/resource.h>
 #include <sys/syscall.h>
@@ -56,6 +58,11 @@ const std::vector<juce::String>& TONE3000Processor::presetParameterIds() {
       "alignDiffuseEnabled",
       "chainPanLeft",   "chainPanRight",    "chainPanLinked",
       "chainInvertLeft", "chainInvertRight",
+      "splitFrequency", "splitSlope",
+      // The loudness match trim is the tone's own level, so matched presets
+      // come up level with each other. The reference they were matched to
+      // is the player's, and stays out (see setMatchReference).
+      "matchEnabled",   "matchTrim",
   };
   return ids;
 }
@@ -81,33 +88,50 @@ juce::var TONE3000Processor::getPresetList() const {
   return root.get();
 }
 
+std::vector<float> TONE3000Processor::presetParameterValues() const {
+  std::vector<float> values;
+  values.reserve(presetParameterIds().size());
+  for (const auto& paramId : presetParameterIds())
+    if (auto* p = parameters.getParameter(paramId))
+      values.push_back(p->getValue());
+  return values;
+}
+
+juce::ValueTree TONE3000Processor::capturePresetTree() const {
+  juce::ValueTree preset(PresetManager::kPresetTag);
+  preset.setProperty("schemaVersion", 1, nullptr);
+
+  PendingArtwork artwork;
+  {
+    juce::ScopedLock lock(chainMutex);
+    preset.appendChild(captureChainSnapshot(&artwork), nullptr);
+  }
+
+  preset.appendChild(capturePresetParameters(), nullptr);
+  embedArtwork(artwork);
+  return preset;
+}
+
+
+std::unique_ptr<t3k::RetrospectiveRecorder::Take> TONE3000Processor::freezeRecording() {
+  // Release the callback boundary before taking chainMutex for the
+  // ordinary portable preset snapshot. No library entry or program change.
+  auto take = recorder.stop();
+  if (take) {
+    take->latencySamplesAtSave = getLatencySamples();
+    take->preset = capturePresetTree();
+    take->preset.setProperty("id", juce::Uuid().toString(), nullptr);
+    take->preset.setProperty("name", "Take " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S"), nullptr);
+  }
+  return take;
+}
+
 juce::var TONE3000Processor::savePreset(const juce::String& rawName) {
   const juce::String name = rawName.trim();
   if (name.isEmpty())
     return {};
 
-  juce::ValueTree preset(PresetManager::kPresetTag);
-  preset.setProperty("schemaVersion", 1, nullptr);
-
-  {
-    juce::ScopedLock lock(chainMutex);
-    preset.appendChild(captureChainSnapshot(true), nullptr);
-  }
-
-  // Values are stored denormalized (real dB/ratio units), so preset files
-  // stay meaningful if a parameter's range is ever retuned.
-  juce::ValueTree params("Params");
-  for (const auto& paramId : presetParameterIds()) {
-    if (auto* p = parameters.getParameter(paramId)) {
-      juce::ValueTree paramTree("Param");
-      paramTree.setProperty("id", paramId, nullptr);
-      paramTree.setProperty("value", static_cast<double>(p->convertFrom0to1(p->getValue())),
-                            nullptr);
-      params.appendChild(paramTree, nullptr);
-    }
-  }
-  preset.appendChild(params, nullptr);
-
+  const auto preset = capturePresetTree();
   const PresetManager::Info info = presetManager.save(name, preset);
   if (info.id.isEmpty())
     return {};
@@ -185,7 +209,11 @@ bool TONE3000Processor::stepPreset(int delta) {
 // has nothing to keep playing and applies at once.
 
 bool TONE3000Processor::loadPreset(const juce::String& presetId) {
-  const juce::ValueTree preset = presetManager.load(presetId);
+  return switchToPreset(presetId, presetManager.load(presetId));
+}
+
+bool TONE3000Processor::switchToPreset(const juce::String& presetId, const juce::ValueTree& preset,
+                                       int compareSlot) {
   const juce::ValueTree snapshot = preset.getChildWithName("ChainSnapshot");
   if (!snapshot.isValid())
     return false;
@@ -194,27 +222,38 @@ bool TONE3000Processor::loadPreset(const juce::String& presetId) {
   staged->generation = supersedeStagedPreset();
   staged->presetId = presetId;
   staged->preset = preset;
+  staged->compareSlot = compareSlot;
   staged->requestedAtMs = juce::Time::getMillisecondCounter();
 
   const bool rigIsPlaying = isAudioActive() && !isNonRealtime() &&
                             juce::MessageManager::getInstanceWithoutCreating() != nullptr;
   if (rigIsPlaying) {
+    // Validate the destination once, before taking the render lock. A
+    // preset may open in Post even though a footswitch needs Pre next.
+    staged->scenes = readScenes(snapshot);
     juce::ScopedLock lock(chainMutex);
-    staged->engines = planStagedEngines(snapshot);
-    if (!staged->engines.empty())
+    staged->engines = planStagedEngines(snapshot, staged->scenes.hasMonoPre());
+    if (!staged->engines.empty()) {
       pendingPresetId = presetId;
+      comparePending = compareSlot;
+      // The slot the rig is heading for is state the UI shows (and its way
+      // to call the switch off again): a poll by revision has to see it.
+      if (compareSlot >= 0)
+        bumpChainRevision();
+    }
   }
 
   if (staged->engines.empty())
-    applyPreset(presetId, preset);  // nothing to build: splice now
+    applyPreset(presetId, preset, nullptr, compareSlot);  // nothing to build: splice now
   else
     presetStagePool.addJob([this, staged] { buildStagedPreset(staged); });
   return true;
 }
 
 std::map<std::string, TONE3000Processor::StagedEngine> TONE3000Processor::planStagedEngines(
-    const juce::ValueTree& stored) const {
+    const juce::ValueTree& stored, bool reserveSceneVoice, juce::Result* offlineCheck) const {
   std::map<std::string, StagedEngine> engines;
+  std::set<std::string> seen;
   const juce::ValueTree snapshot = chain_snapshot::migrated(stored);
 
   // The live block the restore keeps for an id, from whichever lane holds
@@ -233,6 +272,14 @@ std::map<std::string, TONE3000Processor::StagedEngine> TONE3000Processor::planSt
         continue;
       StagedEngine engine;
       engine.type = chainBlockTypeFromString(blockState.getProperty("type").toString());
+      const std::string blockId = blockState.getProperty("id").toString().toStdString();
+      if (offlineCheck != nullptr &&
+          (blockId.empty() || !seen.insert(blockId).second ||
+           blockState["type"].toString() != chainBlockTypeToString(engine.type) ||
+           (engine.type != ChainBlockType::INSERT && !blockState.hasProperty("activeModelId")))) {
+        *offlineCheck = juce::Result::fail("Invalid block. Re-save this preset.");
+        return {};
+      }
       if (engine.type == ChainBlockType::INSERT)
         continue;
       engine.toneId = blockState.getProperty("toneId", 0);
@@ -242,17 +289,18 @@ std::map<std::string, TONE3000Processor::StagedEngine> TONE3000Processor::planSt
 
       // The live block the restore will keep for this entry, if any. Its
       // engine carries over when it already runs the right model.
-      const std::string blockId = blockState.getProperty("id").toString().toStdString();
-      const ChainBlock* kept = liveBlock(blockId);
+      const ChainBlock* kept = offlineCheck == nullptr ? liveBlock(blockId) : nullptr;
       if (kept != nullptr && !kept->holdsTone(engine.type, engine.toneId))
         kept = nullptr;
-      if (kept != nullptr && kept->loaded && kept->activeModelId == engine.modelId)
+      if (kept != nullptr && kept->loaded && kept->activeModelId == engine.modelId &&
+          !(reserveSceneVoice && kept->namEngine && kept->namEngine->getVoiceCapacity() < 2))
         continue;
 
       // Bytes in hand: embedded in the preset, else cached on the kept block.
       for (const auto& cached : blockState.getChildWithName("ModelCache"))
         if (static_cast<int>(cached.getProperty("modelId")) == engine.modelId)
           if (const auto* raw = cached.getProperty("data").getBinaryData()) {
+            if (raw->getSize() == 0) continue;
             const auto* data = static_cast<const uint8_t*>(raw->getData());
             engine.bytes.assign(data, data + raw->getSize());
           }
@@ -262,32 +310,124 @@ std::map<std::string, TONE3000Processor::StagedEngine> TONE3000Processor::planSt
 
       if (!engine.bytes.empty())
         engines[blockId] = std::move(engine);
+      else if (offlineCheck != nullptr) {
+        *offlineCheck = juce::Result::fail("Model missing. Load online and re-save this preset.");
+        return {};
+      }
     }
   }
 
   return engines;
 }
 
-void TONE3000Processor::buildStagedPreset(const std::shared_ptr<StagedPreset>& staged) {
-  lowerStageThreadPriority();
-
-  for (auto& [blockId, engine] : staged->engines) {
-    if (presetStageGeneration.load() != staged->generation)
-      return;  // superseded
+bool TONE3000Processor::prepareStagedEngines(StagedPreset& staged, const std::atomic<int>& generation) {
+  for (auto& [blockId, engine] : staged.engines) {
+    if (generation.load() != staged.generation)
+      return false;
+    // Let a program change take the staging worker at the next engine.
+    // Deliver the rejection even when the new program has the same id.
+    if (staged.liveOwner && *staged.liveOwner != presetStageGeneration.load()) break;
     const juce::String filename = "model " + juce::String(engine.modelId) +
                                   (engine.type == ChainBlockType::NAM ? ".nam" : ".wav");
-    engine.prepared =
-        prepareBlockModelOffThread(engine.type, engine.bytes, filename, engine.slimSize);
+    engine.prepared = prepareBlockModelOffThread(engine.type, engine.bytes, filename, engine.slimSize,
+                                                 staged.scenes.hasMonoPre());
     std::vector<uint8_t>().swap(engine.bytes);
   }
-  staged->buildMs =
-      static_cast<int>(juce::Time::getMillisecondCounter() - staged->requestedAtMs);
+  staged.buildMs = static_cast<int>(juce::Time::getMillisecondCounter() - staged.requestedAtMs);
+  return generation.load() == staged.generation;
+}
+
+void TONE3000Processor::buildStagedPreset(const std::shared_ptr<StagedPreset>& staged) {
+  lowerStageThreadPriority();
+  if (!prepareStagedEngines(*staged, presetStageGeneration)) return;
 
   {
     juce::ScopedLock lock(stagedPresetLock);
     readyStagedPreset = staged;
   }
   triggerAsyncUpdate();
+}
+
+void TONE3000Processor::prepareLivePreset(const juce::String& id, std::function<void(juce::Result)> done) {
+  const int generation = ++liveGeneration;
+  liveDone = std::move(done);
+  preparedLive.reset();
+  std::shared_ptr<StagedPreset> retired;
+  bool schedule = false;
+  {
+    juce::ScopedLock lock(stagedPresetLock);
+    retired = std::move(readyLive);
+    if (id.isEmpty()) return;
+    schedule = queuedLive == nullptr;
+    queuedLive = std::make_shared<StagedPreset>();
+    queuedLive->generation = generation;
+    queuedLive->liveOwner = presetStageGeneration.load();
+    queuedLive->presetId = id;
+    queuedLive->requestedAtMs = juce::Time::getMillisecondCounter();
+  }
+  if (schedule) presetStagePool.addJob([this] { buildLivePreset(); });
+}
+
+void TONE3000Processor::buildLivePreset() {
+  lowerStageThreadPriority();
+  std::shared_ptr<StagedPreset> staged;
+  {
+    juce::ScopedLock lock(stagedPresetLock);
+    staged = std::move(queuedLive);
+  }
+  if (staged->generation != liveGeneration.load()) return;
+
+  // A ready entry is an in-memory snapshot: neither the playing chain nor
+  // the network can mask a missing or undecodable model during preflight.
+  staged->preset = presetManager.load(staged->presetId);
+  const auto snapshot = staged->preset.getChildWithName("ChainSnapshot");
+  auto result = juce::Result::ok();
+  if (!snapshot.getChildWithName("ChainBlocks").isValid()) {
+    result = juce::Result::fail("Preset unavailable. Check your presets folder.");
+  } else {
+    staged->scenes = readScenes(snapshot);
+    staged->engines = planStagedEngines(snapshot, staged->scenes.hasMonoPre(), &result);
+    if (!prepareStagedEngines(*staged, liveGeneration)) return;
+    for (const auto& entry : staged->engines)
+      if (!entry.second.prepared.success) {
+        result = juce::Result::fail("Model failed to load. Re-save this preset.");
+        break;
+      }
+  }
+  {
+    juce::ScopedLock lock(stagedPresetLock);
+    if (staged->generation != liveGeneration.load()) return;
+    readyLive = std::move(staged);
+    liveResult = result;
+  }
+  triggerAsyncUpdate();
+}
+
+void TONE3000Processor::deliverLivePreset() {
+  std::shared_ptr<StagedPreset> staged;
+  auto result = juce::Result::ok();
+  {
+    juce::ScopedLock lock(stagedPresetLock);
+    if (!readyLive) return;
+    staged = std::move(readyLive);
+    result = liveResult;
+  }
+  if (staged->generation != liveGeneration.load()) return;
+  if (staged->liveOwner != presetStageGeneration.load())
+    result = juce::Result::fail("Rig changed. Select the preset again.");
+  if (result.wasOk()) preparedLive = std::move(staged);
+  // Completion can start the next job immediately.
+  if (auto done = std::move(liveDone)) done(result);
+}
+
+bool TONE3000Processor::playLivePreset(const juce::String& id, int scene) {
+  if (!preparedLive || preparedLive->presetId != id || preparedLive->liveOwner != presetStageGeneration.load())
+    return false;
+  auto staged = std::move(preparedLive);
+  supersedeStagedPreset();
+  applyPreset(id, staged->preset, staged.get());
+  if (scene >= 0) requestMidiScene(scene);
+  return true;
 }
 
 bool TONE3000Processor::installStagedEngine(ChainBlock& block) {
@@ -317,25 +457,64 @@ bool TONE3000Processor::installStagedEngine(ChainBlock& block) {
 int TONE3000Processor::supersedeStagedPreset() {
   juce::ScopedLock lock(chainMutex);
   pendingPresetId.clear();
+  deferredMidiScene = -1;
+  // A compare switch still staging stands down with it: the live rig stays
+  // the slot it was.
+  if (comparePending >= 0) {
+    comparePending = -1;
+    bumpChainRevision();
+  }
   return presetStageGeneration.fetch_add(1) + 1;
 }
 
 void TONE3000Processor::applyPreset(const juce::String& presetId, const juce::ValueTree& preset,
-                                    StagedPreset* staged) {
+                                    StagedPreset* staged, int compareSlot) {
   // The whole chain is replaced and the faceplate parameters jump with it,
   // so the output is muted across the splice.
   ChainEditFade editFade(*this, kSwitchFadeSeconds);
 
+  // The compare slot this rig is, when it is one (see toggleCompareSlot).
+  const int slot = staged != nullptr ? staged->compareSlot : compareSlot;
+
+  // Leaving a compare slot: the rig playing goes back into it first. Here,
+  // under the mute, because the capture copies the rig's model bytes under
+  // chainMutex and this is the one place the audio thread steps round that
+  // lock instead of waiting on it (see processBlock). And only when the rig
+  // was touched since its slot last held it, so flipping back and forth
+  // between two rigs captures nothing.
+  CompareSlot outgoing;
+  bool storeOutgoing = false;
+  if (slot >= 0) {
+    CompareSlot held;
+    {
+      juce::ScopedLock lock(chainMutex);
+      held = compareSlots[static_cast<size_t>(compareLive)];
+    }
+    if (!compareSlotIsCurrent(held)) {
+      outgoing = captureCompareSlot();
+      storeOutgoing = true;
+    }
+  }
+
   Lane retired;  // destroyed after the lock; see restoreChainSnapshot
   {
     juce::ScopedLock lock(chainMutex);
+    // The slot's previous rig ends up in `outgoing` and dies with it, after
+    // the lock: megabytes of model bytes are not freed under it.
+    if (storeOutgoing)
+      std::swap(compareSlots[static_cast<size_t>(compareLive)], outgoing);
     pushChainHistory();
     stagedEngines = staged != nullptr ? &staged->engines : nullptr;
-    retired = restoreChainSnapshot(preset.getChildWithName("ChainSnapshot"));
+    retired = restoreChainSnapshot(preset.getChildWithName("ChainSnapshot"),
+                                   staged ? &staged->scenes : nullptr);
     stagedEngines = nullptr;
     activePresetId = presetId;
     activePresetName = preset.getProperty("name").toString();
     pendingPresetId.clear();
+    // A slot's rig is live now. A preset lands in whichever slot is.
+    if (slot >= 0)
+      compareLive = slot;
+    comparePending = -1;
   }
   retired.clear();
 
@@ -344,7 +523,8 @@ void TONE3000Processor::applyPreset(const juce::String& presetId, const juce::Va
   applyPresetParameters(preset.getChildWithName("Params"));
 
   juce::Logger::writeToLog(
-      "[Presets] Loaded preset: " + activePresetName +
+      (slot >= 0 ? "[Compare] Switched to rig " + juce::String(slot == 0 ? "A" : "B")
+                 : "[Presets] Loaded preset: " + activePresetName) +
       (staged != nullptr ? " (" + juce::String(static_cast<int>(staged->engines.size())) +
                                " engines built ahead in " + juce::String(staged->buildMs) + " ms)"
                          : juce::String()));
@@ -360,10 +540,28 @@ void TONE3000Processor::applyPreset(const juce::String& presetId, const juce::Va
   editFade.releaseWhenChainLoadsSettle();
 }
 
-void TONE3000Processor::applyPresetParameters(juce::ValueTree params) {
+juce::ValueTree TONE3000Processor::capturePresetParameters() const {
+  // Values are stored denormalized (real dB/ratio units), so preset files
+  // stay meaningful if a parameter's range is ever retuned.
+  juce::ValueTree params("Params");
+  for (const auto& paramId : presetParameterIds()) {
+    if (auto* p = parameters.getParameter(paramId)) {
+      juce::ValueTree paramTree("Param");
+      paramTree.setProperty("id", paramId, nullptr);
+      paramTree.setProperty("value", static_cast<double>(p->convertFrom0to1(p->getValue())),
+                            nullptr);
+      params.appendChild(paramTree, nullptr);
+    }
+  }
+  return params;
+}
+
+void TONE3000Processor::applyPresetParameters(juce::ValueTree params, bool changedOnly) {
   // Ids an older build wrote are renamed first (in this copy of the tree;
   // the file is rewritten with the current ids on its next save).
-  t3k::legacy_ids::migrateParamIds(params, "id");
+  // Scene snapshots are immutable and already contain only current ids.
+  if (!changedOnly)
+    t3k::legacy_ids::migrateParamIds(params, "id");
 
   // Every preset-managed id is set, so a preset always restores the same
   // rig: entries missing from the tree (saved before a parameter existed, or
@@ -380,6 +578,8 @@ void TONE3000Processor::applyPresetParameters(juce::ValueTree params) {
             ? p->convertTo0to1(
                   static_cast<float>(static_cast<double>(paramTree.getProperty("value"))))
             : p->getDefaultValue();
+    if (changedOnly && std::abs(norm - p->getValue()) < 1.0e-6f)
+      continue;
     p->beginChangeGesture();
     p->setValueNotifyingHost(norm);
     p->endChangeGesture();
@@ -438,6 +638,9 @@ void TONE3000Processor::presetsImported() {
 }
 
 bool TONE3000Processor::isChainAtDefault() const {
+  for (const auto& slot : scenes.slots)
+    if (slot)
+      return false;
   if (activePresetId.isNotEmpty() || stereoEnabled.load() || isSpreadPre())
     return false;
   for (const auto& l : lanes)

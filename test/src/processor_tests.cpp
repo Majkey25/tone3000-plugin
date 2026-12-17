@@ -28,6 +28,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace {
@@ -334,6 +335,37 @@ TEST(ProcessorTest, BoundaryReportedLatencyMatchesMeasuredDelay) {
   }
 }
 
+TEST(ProcessorTest, BoundaryLatencyMatchesPulseAcrossDecimationPhases) {
+  // A one-sample impulse can disappear entirely when decimating to 48 kHz.
+  // Use broad peaks one frame further into the decimation cycle each time.
+  // Include blocks shorter than the silence the boundary needs at startup.
+  for (double rate : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
+    for (int block : {16, 127, 512}) {
+      SCOPED_TRACE(::testing::Message() << rate << " Hz, " << block << " frames");
+      TONE3000Processor proc;
+      proc.parameters.getParameter("gateEnabled")->setValueNotifyingHost(0.0f);
+      proc.setPlayConfigDetails(2, 2, rate, block);
+      proc.prepareToPlay(rate, block);
+
+      const int centres[] = {512, 769, 1026, 1283};
+      std::vector<float> input(((1536 + block - 1) / block) * block, 0.0f);
+      for (int centre : centres) {
+        for (int i = -24; i <= 24; ++i)
+          input[centre + i] = 0.5f * static_cast<float>(std::exp(-0.5 * i * i / 16.0));
+      }
+      const auto output = processThrough(proc, input, block);
+      EXPECT_TRUE(std::all_of(output.begin(), output.begin() + 256,
+                              [](float sample) { return sample == 0.0f; }));
+      for (int centre : centres) {
+        const auto start = output.begin() + centre;
+        const auto peak = std::max_element(start - 24, start + 128);
+        ASSERT_GT(*peak, 0.25f) << "Missing pulse at " << centre;
+        EXPECT_EQ(peak - start, proc.getLatencySamples()) << "Pulse at " << centre;
+      }
+    }
+  }
+}
+
 TEST(ProcessorTest, OversamplingTogglesWithoutPdcChange) {
   // The oversampler is minimum-phase precisely so enabling it never changes
   // reported latency; hosts re-compensate on PDC changes (an audible
@@ -515,13 +547,20 @@ TEST(ProcessorTest, IgnoresGarbageLegacyAndNewerSchemaState) {
   // carries inputLevel = 0.2; restoring it would be visible immediately.
   juce::MemoryBlock saved;
   {
-    TONE3000Processor future;
+    ChainTestProcessor future;
+    seedStereoChains(future, {"head", "low"}, {"high"});
+    ASSERT_TRUE(waitForChainLoaded(future));
+    ASSERT_TRUE(future.setChainBranch("left", "head"));
+    ASSERT_TRUE(future.setChainSplit("crossover"));
+    future.parameters.getParameter("matchEnabled")->setValueNotifyingHost(1.0f);
+    ASSERT_TRUE(future.storeScene(0, "Verse"));
     future.parameters.getParameter("inputLevel")->setValueNotifyingHost(0.2f);
     future.getStateInformation(saved);
   }
   juce::ValueTree tree = juce::ValueTree::readFromData(
       static_cast<const char*>(saved.getData()) + 4, saved.getSize() - 4);
   ASSERT_TRUE(tree.isValid());
+  ASSERT_EQ(static_cast<int>(tree.getProperty("schemaVersion")), 2);
   tree.setProperty("schemaVersion", static_cast<int>(tree.getProperty("schemaVersion")) + 1,
                    nullptr);
   juce::MemoryBlock reframed;

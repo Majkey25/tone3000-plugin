@@ -1,11 +1,12 @@
 // Full-width top bar (port of PluginHeader.tsx): logo, preset controls,
-// stereo toggle, tuner, undo/redo and the account menu.
+// stereo toggle, tuner, recorder, undo/redo and the account menu.
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "AccountMenu.h"
 #include "PresetBar.h"
+#include "RecordingButton.h"
 #include "StereoModeToggle.h"
 #include "core/Design.h"
 #include "services/Services.h"
@@ -23,6 +24,10 @@ public:
   ~PluginHeader() override;
 
   PresetBar& presetBar() { return presetBar_; }
+  // Live borrows the actual button, including its take and any pending
+  // file picker. This header owns it for the whole editor lifetime.
+  RecordingButton& recorder() { return recording_; }
+  void restoreRecorder();
 
   void setTunerShown(bool shown);
   void focusTunerButton() { if (tuner_.isShowing()) tuner_.grabKeyboardFocus(); }
@@ -30,7 +35,7 @@ public:
 
   std::function<void(bool show)> onToggleTuner;
   std::function<void(bool stereo)> onStereoToggle;
-  std::function<void()> onUndo, onRedo, onOpenSettings, onLogin, onLogout;
+  std::function<void()> onUndo, onRedo, onOpenSettings, onOpenLive, onLogin, onLogout;
 
   void paint(juce::Graphics& g) override;
   void resized() override;
@@ -49,10 +54,11 @@ private:
   PresetBar presetBar_;
   StereoModeToggle stereo_;
   IconButton tuner_;
+  RecordingButton recording_;
   IconButton undo_{Icon::Undo2, 28};
   IconButton redo_{Icon::Redo2, 28};
-  AccountMenu account_;
-  // Mono/stereo, tuner, undo/redo and account: one group for screen
+  AccountMenu account_{services_.prefs};
+  // Mono/stereo, tuner, optional recorder, undo/redo and account: one group for screen
   // readers and the group keys, the preset bar being another.
   a11y::AccessibleGroup tools_{"Toolbar", true};
   bool tunerShown_ = false;

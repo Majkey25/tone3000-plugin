@@ -37,6 +37,9 @@ public:
   bool undoChain() override { return true; }
   bool redoChain() override { return true; }
   bool resetToDefault() override { return true; }
+  bool storeScene(int index, const juce::String& name, int revision) override;
+  bool recallScene(int index) override;
+  bool clearScene(int index, int revision) override;
 
   std::string loadTone(const juce::String&, const std::string&) override { return {}; }
   juce::var loadLocalTonePath(const juce::File&, const std::string&) override;
@@ -68,6 +71,7 @@ public:
   bool clearChainBranch() override;
   bool setChainMerge(const juce::String& side, const std::string& after) override;
   bool clearChainMerge() override;
+  bool setChainSplit(const juce::String& mode) override;
   void setStereoMode(bool) override {}
   void setInputMode(const juce::String& mode) override;
   void setSpreadPre(bool pre) override;
@@ -92,11 +96,47 @@ public:
   juce::var getPresetList() override;
   juce::var savePreset(const juce::String& name) override;
   bool loadPreset(const juce::String& presetId) override;
+  void prepareLivePreset(const juce::String& id, std::function<void(juce::Result)> done) override;
+  bool playLivePreset(const juce::String& id, int scene) override;
+  void setLiveStep(std::function<bool(int, int)> step) override { liveStep = std::move(step); }
+  std::function<bool(int, int)> liveStep;
+  int lastLiveScene = -1;
+  bool forwardsMidiPrograms = true;
+  bool receivesMidiPrograms() const override { return forwardsMidiPrograms; }
+  void setLiveProgram(std::function<bool(int, int)> program) override { liveProgram = std::move(program); }
+  std::function<bool(int, int)> liveProgram;
   bool renamePreset(const juce::String&, const juce::String&) override { return true; }
   bool deletePreset(const juce::String&) override { return true; }
   // Reorders presets_ within the preset's section like the real store, and
   // records the call so self-tests can check what the browser asked for.
   bool movePreset(const juce::String& presetId, int delta) override;
+
+  // The testbed has no audio device. Exercise arming, the empty ring and
+  // dismissal without opening a native picker or touching the filesystem.
+  juce::Result startRecording(int seconds) override {
+    recordingWindow = seconds;
+    recordedMs = 0;
+    return juce::Result::ok();
+  }
+  int recordingMilliseconds() const override { return recordingWindow > 0 ? recordedMs : -1; }
+  juce::Result startBarRecording(const BarTake& plan) override {
+    barTake = plan;
+    position = {plan.countIn * plan.numerator, 0, 0, false};
+    recordingWindow = plan.bars;
+    recordedMs = 0;
+    return juce::Result::ok();
+  }
+  BarPosition barPosition() const override { return position; }
+  BarTake barTake;
+  BarPosition position{};
+  void clearRecording() override { recordingWindow = 0; }
+  TakeWriter freezeRecording() override {
+    clearRecording();
+    position = {};
+    return {};
+  }
+  int recordingWindow = 0;
+  int recordedMs = 0;
   struct Move {
     juce::String id;
     int delta{0};
@@ -145,6 +185,26 @@ public:
   void startAutoOffset() override {}
   void cancelAutoOffset() override {}
   juce::var pollAutoOffset() override { return autoMeasure_; }
+  // Loudness match. A measurement listens until a drive step finishes it
+  // (finishMatchMeasure), which applies the result the way the processor
+  // does: a reference lands in the chain state, a match in the parameters.
+  // A match with no reference in the chain state is refused, as there.
+  bool startMatchMeasure(bool reference) override;
+  void cancelMatchMeasure() override;
+  juce::var pollMatchMeasure() override;
+  // `value`: the reference in LUFS, or the trim in dB. `shortDb` > 0 ends a
+  // match that far under the reference, held back by headroom. `clips`: the
+  // loudest playing heard is over the ceiling even so.
+  void finishMatchMeasure(double value, double shortDb = 0, bool clips = false);
+  // As a measurement nobody played into.
+  void timeOutMatchMeasure();
+  // As the rig moving under a measurement: dropped, nothing set.
+  void disturbMatchMeasure();
+  // false: arming is refused, as while a model is still loading.
+  void setMatchReady(bool ready) { matchReady_ = ready; }
+  // Flips the chain state's `compareSlot`, and counts the calls.
+  void toggleCompareSlot() override;
+  int compareToggles() const { return compareToggles_; }
 
   juce::String pluginVersion() override { return version_; }
   juce::String uniqueDeviceId() override { return "testbed-device"; }
@@ -160,6 +220,7 @@ public:
 
 private:
   static juce::var okResult();
+  std::shared_ptr<juce::String> liveCue_;
   void bumpChain();
   void notifyMidiMapChanged();
   // Set or clear the "branch" / "merge" routing.
@@ -181,6 +242,11 @@ private:
   juce::var tuner_;
   bool tunerMuted_ = false;
   juce::var autoMeasure_;
+  // What pollMatchMeasure answers; a finished result is handed over once.
+  juce::var matchMeasure_;
+  bool matchMeasureIsReference_ = false;
+  bool matchReady_ = true;
+  int compareToggles_ = 0;
   juce::String version_;
   std::unique_ptr<MockSignal> signal_;
 };

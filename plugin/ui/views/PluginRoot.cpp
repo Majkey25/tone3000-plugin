@@ -70,6 +70,7 @@ PluginRoot::PluginRoot(Services& services)
   services_.session.onAuthenticated = [this] { setBrowserShown(true); };
 
   header_.onOpenSettings = [this] { openSettings(); };
+  header_.onOpenLive = [this] { openLive(); };
 
   addAndMakeVisible(header_);
   addAndMakeVisible(main_);
@@ -283,6 +284,7 @@ void PluginRoot::sessionChanged() {
 void PluginRoot::connectionProblemChanged() {
   juce::MessageManager::callAsync([self = juce::Component::SafePointer(this)] {
     if (self == nullptr) return;
+    if (self->live_) return;
     const auto& problem = self->services_.connection.problem();
     self->connectionModal_.reset();
     if (!problem) { self->restackModals(); return; }
@@ -299,6 +301,7 @@ void PluginRoot::connectionProblemChanged() {
 void PluginRoot::updateNoticeChanged() {
   juce::MessageManager::callAsync([self = juce::Component::SafePointer(this)] {
     if (self == nullptr) return;
+    if (self->live_) return;
     const auto& notice = self->services_.updates.notice();
     self->updateNotice_.reset();
     if (!notice) { self->restackModals(); return; }
@@ -319,7 +322,7 @@ void PluginRoot::hintChanged() {
 void PluginRoot::updateChromeHeight() {
   const int hintExtra = hintsVisible_ ? design::kHintHeight : 0;
   const int bannerExtra = bannerPhase_ != BannerPhase::hidden ? AppBanner::kHeight : 0;
-  hintBar_.setVisible(hintsVisible_);
+  hintBar_.setVisible(hintsVisible_ && !live_);
   applyDesignSize();
   services_.shell.setExtraContentHeight(bannerExtra + hintExtra, hintExtra);
 }
@@ -417,6 +420,7 @@ bool PluginRoot::FocusPolicy::keyPressed(const juce::KeyPress& key, juce::Compon
   // Focus resting on the window itself (a standalone DocumentWindow takes
   // it when the OS activates it) is nothing focused as far as the UI goes.
   auto* focused = juce::Component::getCurrentlyFocusedComponent();
+  const bool windowKey = focused == nullptr || focused == root_.keyWindow_.getComponent();
   if (focused != nullptr && !root_.isParentOf(focused)) focused = nullptr;
 
   // A dialog is the whole UI while it is up: Tab and Escape are its own
@@ -440,6 +444,9 @@ bool PluginRoot::FocusPolicy::keyPressed(const juce::KeyPress& key, juce::Compon
     return false;
   }
   if (focused != nullptr) return false;
+  if (windowKey && sceneShortcut(key)) return true;
+  if (windowKey && root_.liveShortcut(key)) return true;
+  if (windowKey && root_.recorderShortcut(key)) return true;
   // A screen opened with the mouse leaves nothing focused, so its Escape
   // arrives here rather than through PluginRoot::keyPressed.
   if (key == juce::KeyPress::escapeKey) return root_.closeFrontScreen();
@@ -462,7 +469,41 @@ bool PluginRoot::FocusPolicy::keyPressed(const juce::KeyPress& key, juce::Compon
   return scroller != nullptr && scroller->scrollByKey(key);
 }
 
-bool PluginRoot::FocusPolicy::keyStateChanged(bool, juce::Component*) {
+bool PluginRoot::FocusPolicy::sceneShortcut(const juce::KeyPress& key) {
+  const auto slot = static_cast<size_t>(key.getKeyCode()) - '1';
+  if (slot >= sceneKeysDown_.size() || key.getModifiers() != juce::ModifierKeys::commandModifier)
+    return false;
+  if (root_.settings_ || root_.tunerShown() ||
+      !(root_.live_ ? root_.live_->performing() : root_.main_.chainScreen().gallery().isShowing()) ||
+      root_.isCurrentlyBlockedByAnotherModalComponent())
+    return false;
+  // A click can drop focus inside a still-open menu. Keep the menu in
+  // charge, but let a transient toast or knob readout stay out of the way.
+  for (auto* child : root_.overlay_.getChildren())
+    if (dynamic_cast<Popover*>(child) != nullptr && child->isVisible()) return false;
+
+  if (sceneKeysDown_[slot]) return true;
+  // A MIDI preset change can have landed since the last UI clock tick.
+  root_.services_.chain.refresh();
+  sceneKeysDown_[slot] = root_.live_ ? root_.live_->triggerScene(slot)
+                                     : root_.header_.presetBar().recallScene(slot);
+  return sceneKeysDown_[slot];
+}
+
+bool PluginRoot::FocusPolicy::keyStateChanged(bool isKeyDown, juce::Component*) {
+  if (!isKeyDown && root_.live_) root_.live_->releaseStepKeys();
+#if JUCE_MAC
+  // On macOS JUCE synthesises a release immediately after each Command
+  // press. The next modifier change or a different key also updates us.
+  if (!isKeyDown && juce::ModifierKeys::getCurrentModifiers().isCommandDown()) return false;
+#endif
+  for (size_t i = 0; i < sceneKeysDown_.size(); ++i)
+    if (sceneKeysDown_[i] && !juce::KeyPress::isKeyCurrentlyDown('1' + static_cast<int>(i)))
+      sceneKeysDown_[i] = false;
+  if (root_.recorderStartHandled_ && !juce::KeyPress::isKeyCurrentlyDown('R'))
+    root_.recorderStartHandled_.reset();
+  if (root_.recorderSaveHandled_ && !juce::KeyPress::isKeyCurrentlyDown('S'))
+    root_.recorderSaveHandled_.reset();
 #if JUCE_WINDOWS
   // JUCE reports VK_APPS through key-state callbacks rather than keyPressed.
   const bool down = juce::KeyPress::isKeyCurrentlyDown(a11y::kApplicationsKey);
@@ -481,12 +522,16 @@ SettingsScreen* PluginRoot::settingsInFront() const {
 DragScroller* PluginRoot::frontScroller() {
   if (frontModal() != nullptr) return nullptr;  // behind a scrim: nothing moves
   if (settings_ != nullptr) return &settings_->scroller();
-  if (tunerShown() || signInShown()) return nullptr;  // neither screen scrolls
+  if (live_ || tunerShown() || signInShown()) return nullptr;
   if (browserShown()) return &browser_->scroller();
   return &main_.chainScreen().scroller();
 }
 
 void PluginRoot::FocusPolicy::mouseDown(const juce::MouseEvent& event) {
+#if JUCE_MAC
+  // An edit with Command still held must allow another recall of that slot.
+  sceneKeysDown_.fill(false);
+#endif
   // A text field may already have taken focus in its own mouseDown.
   auto* focused = juce::Component::getCurrentlyFocusedComponent();
   auto* pressed = event.eventComponent;
@@ -502,6 +547,31 @@ bool PluginRoot::keysBelongElsewhere(const juce::Component& focused) const {
   for (auto* c = &focused; c != nullptr && c != this; c = c->getParentComponent())
     if (dynamic_cast<const juce::TextEditor*>(c) != nullptr) return true;
   return false;
+}
+
+bool PluginRoot::liveShortcut(const juce::KeyPress& key) {
+  if (!live_ || settings_ || !live_->isShowing() || isCurrentlyBlockedByAnotherModalComponent() ||
+      getPeer() == nullptr || !getPeer()->isFocused()) return false;
+  for (auto* child : overlay_.getChildren())
+    if (child->isVisible() && dynamic_cast<Popover*>(child) != nullptr) return false;
+  return live_->handleShortcut(key);
+}
+
+bool PluginRoot::recorderShortcut(const juce::KeyPress& key) {
+  constexpr auto mods = juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier;
+  const bool start = key == juce::KeyPress('R', mods, 0);
+  if (!start && key != juce::KeyPress('S', mods, 0)) return false;
+  auto& recorder = header_.recorder();
+  if (!recorder.isShowing() || settings_ || tunerShown() ||
+      !(live_ ? live_->performing() : main_.chainScreen().gallery().isShowing()) ||
+      frontModal() || isCurrentlyBlockedByAnotherModalComponent() ||
+      getPeer() == nullptr || !getPeer()->isFocused()) return false;
+  // A mouse-opened menu can still be up with no control focused.
+  for (auto* child : overlay_.getChildren())
+    if (child->isVisible() && dynamic_cast<Popover*>(child) != nullptr) return false;
+  auto& handled = start ? recorderStartHandled_ : recorderSaveHandled_;
+  if (!handled) handled = start ? recorder.start() : recorder.save();
+  return *handled;
 }
 
 bool PluginRoot::moveToGroup(bool forward) {
@@ -523,6 +593,9 @@ bool PluginRoot::keyPressed(const juce::KeyPress& key) {
   auto* focused = getCurrentlyFocusedComponent();
   if (focused == nullptr || !isParentOf(focused)) return false;
   const bool screenKeys = !keysBelongElsewhere(*focused);
+  if (screenKeys && focusPolicy_.sceneShortcut(key)) return true;
+  if (screenKeys && live_ && live_->isParentOf(focused) && liveShortcut(key)) return true;
+  if (screenKeys && recorderShortcut(key)) return true;
   bool forward = true;
   if (a11y::isGroupKey(key, forward)) return screenKeys && moveToGroup(forward);
   if (key != juce::KeyPress::escapeKey) return false;
@@ -540,6 +613,10 @@ bool PluginRoot::closeFrontScreen() {
   }
   if (tunerShown()) {
     setTunerShown(false);  // returns focus to the tuner button
+    return true;
+  }
+  if (live_) {
+    if (!live_->finishEditing()) closeLive();
     return true;
   }
   if (signInShown()) {
@@ -561,8 +638,9 @@ bool PluginRoot::closeFrontScreen() {
 void PluginRoot::bannerShow() {
   bannerWait_.cancel();
   bannerPhase_ = BannerPhase::shown;
-  banner_.setVisible(true);
+  banner_.setVisible(!live_);
   resized();
+  if (live_) return;
   if (const auto& spec = services_.banners.active()) help::announce(plainText(spec->content));
 }
 
@@ -588,6 +666,7 @@ void PluginRoot::setTunerShown(bool shown) {
   const bool moveFocus = frontModal() == nullptr && getPeer() != nullptr && getPeer()->isFocused()
       && (shown ? hasKeyboardFocus(true) : tuner_->hasKeyboardFocus(true));
   if (shown) {
+    if (live_) live_->finishEditing();
     tuner_ = std::make_unique<TunerView>(services_);
     tuner_->onClose = [this] { setTunerShown(false); };
     addAndMakeVisible(*tuner_);
@@ -596,10 +675,12 @@ void PluginRoot::setTunerShown(bool shown) {
     tuner_.reset();
   }
   syncTakeovers();
+  if (shown && live_) header_.recorder().closePanel();
   header_.setTunerShown(shown);
   resized();
   if (!moveFocus) return;
   if (shown) tuner_->grabKeyboardFocus();
+  else if (live_) live_->focusTuner();
   else header_.focusTunerButton();
 }
 
@@ -656,10 +737,12 @@ void PluginRoot::setBrowserShown(bool shown) {
 void PluginRoot::syncTakeovers() {
   const bool tuner = tunerShown(), browser = browserShown(), signIn = signInShown();
   const bool column = browser || signIn;  // something covers the whole column
-  main_.setVisible(!tuner && !column);
-  faceplate_.setVisible(tuner || !column);
-  if (browser_) browser_->setVisible(!tuner && !signIn);
-  if (signIn_) signIn_->setVisible(!tuner);
+  if (live_) live_->setVisible(!tuner);
+  header_.setVisible(!live_);
+  main_.setVisible(!live_ && !tuner && !column);
+  faceplate_.setVisible(!live_ && (tuner || !column));
+  if (browser_) browser_->setVisible(!live_ && !tuner && !signIn);
+  if (signIn_) signIn_->setVisible(!live_ && !tuner);
 }
 
 void PluginRoot::closeTunerThen(const std::function<void()>& fn) {
@@ -685,6 +768,46 @@ void PluginRoot::logout() {
 
 // Layout
 void PluginRoot::paint(juce::Graphics& g) { g.fillAll(theme::kBlack); }
+
+void PluginRoot::openLive() {
+  if (live_ || settings_ || frontModal()) return;
+  showChainThen({});
+  header_.recorder().closePanel();
+  const bool focus = liveOpener_.remember(*this);
+  live_ = std::make_unique<LiveView>(services_, header_.recorder());
+  live_->onClose = [this] { closeLive(); };
+  live_->onTuner = [this] { setTunerShown(true); };
+  addChildComponent(*live_);
+  live_->toBehind(&overlay_);
+  hintBar_.setVisible(false);
+  banner_.setVisible(false);
+  services_.hints.setHover({});
+  syncTakeovers();
+  services_.shell.setLiveFullscreen(true);
+  resized();
+  if (focus) a11y::focusFirst(*live_);
+}
+
+void PluginRoot::closeLive() {
+  if (!live_) return;
+  juce::MessageManager::callAsync([safe = juce::Component::SafePointer<PluginRoot>(this)] {
+    if (safe == nullptr || !safe->live_) return;
+    safe->setTunerShown(false);
+    safe->header_.recorder().closePanel();
+    const bool focus = safe->live_->hasKeyboardFocus(true);
+    safe->live_.reset();
+    safe->header_.restoreRecorder();
+    safe->services_.shell.setLiveFullscreen(false);
+    safe->hintBar_.setVisible(safe->hintsVisible_);
+    safe->banner_.setVisible(safe->bannerPhase_ == BannerPhase::shown);
+    safe->syncTakeovers();
+    safe->resized();
+    if (focus && !safe->liveOpener_.restore()) safe->header_.focusAccount();
+    safe->liveOpener_.forget();
+    safe->connectionProblemChanged();
+    safe->updateNoticeChanged();
+  });
+}
 
 void PluginRoot::openSettings(SettingsScreen::Tab tab) {
   if (settings_ != nullptr) {
@@ -741,14 +864,16 @@ void PluginRoot::resized() {
   if (signIn_) signIn_->setBounds(column);
   faceplate_.setBounds(column.removeFromBottom(Faceplate::kHeight));
   main_.setBounds(column);
-  if (tuner_) tuner_->setBounds(column);
+  if (live_) live_->setBounds(getLocalBounds());
+  if (tuner_) tuner_->setBounds(live_ ? getLocalBounds() : column);
 
   // The toast floats above the faceplate, measured from the overlay's bottom;
   // over the tone browser or the sign-in screen (no faceplate) it floats the
   // same gap above the column's foot.
   const int belowColumn = getHeight() - (slotH + coreH + hintH);
   const int plateH = browser_ || signIn_ ? 0 : design::kPlateHeight;
-  toast_.setBottomOffset(belowColumn + plateH + hintH + kToastGap);
+  // The full-screen tuner needs the space below the note for its pitch arrow.
+  toast_.setBottomOffset(live_ && tuner_ ? kToastGap : belowColumn + plateH + hintH + kToastGap);
 }
 
 }  // namespace t3k::ui

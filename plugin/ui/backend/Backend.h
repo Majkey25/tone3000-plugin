@@ -10,6 +10,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <future>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,9 @@ public:
   virtual bool undoChain() = 0;
   virtual bool redoChain() = 0;
   virtual bool resetToDefault() = 0;
+  virtual bool storeScene(int index, const juce::String& name, int revision) = 0;
+  virtual bool recallScene(int index) = 0;
+  virtual bool clearScene(int index, int revision) = 0;
 
   // Chain mutations
   // Returns the new block id, "" on failure.
@@ -71,6 +75,8 @@ public:
   virtual bool clearChainBranch() = 0;
   virtual bool setChainMerge(const juce::String& side, const std::string& afterBlockId) = 0;
   virtual bool clearChainMerge() = 0;
+  // The branch's split, "full" or "crossover" (see Processor.h, setChainSplit).
+  virtual bool setChainSplit(const juce::String& mode) = 0;
   virtual void setStereoMode(bool enabled) = 0;
   virtual void setInputMode(const juce::String& mode) = 0;
   // Spread before the chain (true) or after it (see Processor.h, setSpreadPre).
@@ -99,9 +105,45 @@ public:
   virtual juce::var getPresetList() = 0;
   virtual juce::var savePreset(const juce::String& name) = 0;
   virtual bool loadPreset(const juce::String& presetId) = 0;
+  // Performance view. A new preparation supersedes the last, including
+  // its callback. An empty id releases the slot on close.
+  virtual void prepareLivePreset(const juce::String& id, std::function<void(juce::Result)> done) = 0;
+  virtual bool playLivePreset(const juce::String& id, int scene) = 0;
+  virtual void setLiveStep(std::function<bool(int, int)> step) = 0;
+  // Host programs use the library even if a setlist claims raw MIDI.
+  virtual bool receivesMidiPrograms() const = 0;
+  virtual void setLiveProgram(std::function<bool(int, int)> program) = 0;
   virtual bool renamePreset(const juce::String& presetId, const juce::String& newName) = 0;
   virtual bool deletePreset(const juce::String& presetId) = 0;
   virtual bool movePreset(const juce::String& presetId, int delta) = 0;
+
+  // Session-only capture. A negative duration means capture is off.
+  // Freeze stops capture and returns a retryable command. It launches a
+  // processor-owned export to a folder or (for Files) a temporary ZIP.
+  // MIDI requests go through the same editor controls as a button press.
+  std::function<void()> onRecorderStart;
+  std::function<void()> onRecorderSave;
+  using TakeExport = std::future<std::pair<juce::File, juce::Result>>;
+  using TakeWriter = std::function<TakeExport(const juce::File&, std::shared_ptr<juce::TemporaryFile>)>;
+  struct BarTake {
+    int bars = 4;
+    double bpm = 120;
+    int numerator = 4, denominator = 4;
+    int countIn = 1;
+    bool click = false;
+  };
+  struct BarPosition {
+    int countInBeats, bar, beat;
+    bool complete;
+    bool interrupted = false;
+    bool operator==(const BarPosition&) const = default;
+  };
+  virtual juce::Result startRecording(int seconds) = 0;
+  virtual juce::Result startBarRecording(const BarTake&) = 0;
+  virtual BarPosition barPosition() const = 0;
+  virtual int recordingMilliseconds() const = 0;
+  virtual void clearRecording() = 0;
+  virtual TakeWriter freezeRecording() = 0;
 
   // Completion runs on the message thread. File work runs in the background.
   using PresetTransferDone = std::function<void(juce::Result)>;
@@ -155,6 +197,14 @@ public:
   virtual void startAutoOffset() = 0;
   virtual void cancelAutoOffset() = 0;
   virtual juce::var pollAutoOffset() = 0;
+  // Loudness match (see Processor.h, startMatchMeasure): one measurement of
+  // real playing, either taking the tone as the reference or levelling it
+  // to the reference. A match with no reference is refused (false).
+  virtual bool startMatchMeasure(bool reference) = 0;
+  virtual void cancelMatchMeasure() = 0;
+  virtual juce::var pollMatchMeasure() = 0;
+  // A/B compare: flip to the other rig (see Processor.h, toggleCompareSlot).
+  virtual void toggleCompareSlot() = 0;
 
   // Misc
   virtual juce::String pluginVersion() = 0;

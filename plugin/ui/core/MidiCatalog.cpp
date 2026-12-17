@@ -11,6 +11,12 @@ const std::vector<MappableTarget>& mappableTargets() {
         // programmed with CC / note buttons instead of program changes.
         {"presetPrevious", "Previous Preset", "Presets", K::trigger},
         {"presetNext", "Next Preset", "Presets", K::trigger},
+        {"sceneA", "Scene A", "Scenes", K::trigger},
+        {"sceneB", "Scene B", "Scenes", K::trigger},
+        {"sceneC", "Scene C", "Scenes", K::trigger},
+        {"sceneD", "Scene D", "Scenes", K::trigger},
+        {"recorderStart", "Start Recording", "Recorder", K::trigger},
+        {"recorderSave", "Keep Take", "Recorder", K::trigger},
         // Virtual: opens / closes the tuner screen.
         {"tuner", "Tuner", "Global", K::toggle},
         {"inputLevel", "Input Gain", "Global", K::continuous},
@@ -55,6 +61,16 @@ const std::vector<MappableTarget>& mappableTargets() {
         {"chainSoloRight", "Solo R", "Stereo", K::toggle},
         {"chainInvertLeft", "Invert L", "Stereo", K::toggle},
         {"chainInvertRight", "Invert R", "Stereo", K::toggle},
+        // The branch's frequency split. Its on/off is chain routing (an undo
+        // step, like the branch), so only its parameters map; a CC sweeps
+        // the slope through its three choices.
+        {"splitFrequency", "Split Frequency", "Split", K::continuous},
+        {"splitSlope", "Split Slope", "Split", K::continuous},
+
+        // The measured trim: a footswitch on the power flips between the
+        // matched level and the tone's own.
+        {"matchEnabled", "Match Power", "Loudness Match", K::toggle},
+        {"matchTrim", "Match Trim", "Loudness Match", K::continuous},
     };
     for (int i = 1; i <= kBlockPowerTargets; ++i)
       t.push_back({"block" + juce::String(i) + "Power", "Block " + juce::String(i) + " Power", "Chain", K::toggle});

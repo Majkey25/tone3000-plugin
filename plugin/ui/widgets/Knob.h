@@ -101,7 +101,10 @@ public:
   std::function<void(bool)> onDragStateChange;
   // Extra work on reset (after writing defaultValue).
   std::function<void()> onReset;
-  // Touch-and-hold on the face (500 ms, 8px slop).
+  // Touch-and-hold on the face. The Match group's dimmed shield shares
+  // the timing and travel threshold of a live knob.
+  static constexpr int kHoldMs = 500;
+  static constexpr float kHoldSlop = 8.0f;
   std::function<void()> onLongPress;
 
   void paint(juce::Graphics& g) override;
@@ -114,6 +117,7 @@ public:
   void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
   bool keyPressed(const juce::KeyPress& key) override;
   void visibilityChanged() override;
+  void enablementChanged() override;
   std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 private:
