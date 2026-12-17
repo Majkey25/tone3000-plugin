@@ -44,7 +44,7 @@ public:
   std::string loadTone(const juce::String&, const std::string&) override { return {}; }
   std::string addEffect(ChainEffect effect, const std::string& targetInsertId = {}) override;
   juce::var loadLocalTonePath(const juce::File&, const std::string&) override;
-  juce::var loadLocalToneUrls(const juce::Array<juce::URL>&, const std::string&) override;
+  LocalToneLoader localToneLoader(const std::string&) override;
   bool swapTone(const std::string&, const juce::String&) override { return true; }
   // The testbed does not load or audition models.
   bool beginAudition(const juce::String&, const std::string&) override { return false; }
