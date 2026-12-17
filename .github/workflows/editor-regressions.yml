@@ -1,0 +1,60 @@
+name: Native editor regression checks on Apple Silicon
+on:
+  push:
+    branches: ['ci/verify-contributions-16-12']
+    paths: ['.github/workflows/editor-regressions.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  editor:
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { area: refresh, sha: '916f79c917a96cad1345e08a87939a75ba2494ca' }
+          - { area: effects, sha: 'c1fadb55f2c7fc1df5666999e1a9f112963ae511' }
+    name: ${{ matrix.area }} on Apple Silicon
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      T3K_UPDATE_NOTICE: '0'
+      T3K_API_DOMAIN: http://127.0.0.1:1
+      SOURCE: ${{ matrix.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Build native UI testbed for the exact revision
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          git log -1 --oneline
+          test "$(uname -m)" = arm64
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DT3K_BUILD_UI_TESTBED=ON -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" -DBUILD_AAX=OFF
+          cmake --build build --config Release --target UiTestbed --parallel "$(sysctl -n hw.ncpu)"
+      - name: Run each fixture that used to stop before printing a result
+        if: matrix.area == 'refresh'
+        run: |
+          ui=build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed.app/Contents/MacOS/UiTestbed
+          test -x "$ui"
+          for fixture in 'Pointer leaves focus alone' 'Settings keyboard' 'Touch scroll' 'Preset reorder' 'Chain cross-lane drag' 'Block size toggle' 'Knob readout' 'Accessibility settings'; do
+            T3K_UI_TEST_FILTER="$fixture" "$ui" --selftest 2>&1 | tee "$fixture.log"
+            grep -F "$fixture / " "$fixture.log" | grep -F ' passed, 0 failed'
+          done
+      - name: Check delivery of the queued click in three fresh processes
+        if: matrix.area == 'effects'
+        run: |
+          ui=build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed.app/Contents/MacOS/UiTestbed
+          test -x "$ui"
+          for n in 1 2 3; do
+            T3K_UI_TEST_FILTER='Chain effects' "$ui" --selftest 2>&1 | tee "picker-$n.log"
+            grep -F 'Show T3K FX is opt-in and a pick fills the selected slot: 15 passed, 0 failed' "picker-$n.log"
+          done
+      - name: All native editor tests
+        if: "!cancelled()"
+        run: |
+          ctest --test-dir build/plugin/ui/testbed --no-tests=error --output-on-failure --verbose
