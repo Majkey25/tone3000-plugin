@@ -370,6 +370,12 @@ void MidiMapper::restoreFromValueTree(const juce::ValueTree& tree) {
     pedalMoveCount = 0;
     channelFilter.store(channel);
     mappings = std::move(restored);
+    // Drop queued edits for the old rig. The tuner is independent of it.
+    pendingProgram.store(-1);
+    pendingPresetSteps.store(0);
+    pendingBlockToggles.store(0);
+    pendingRightBlockToggles.store(0);
+    pendingStereoToggles.store(0);
   }
   notifyChanged();
 }
