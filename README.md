@@ -205,6 +205,7 @@ the main controls. **Advanced** reveals finer settings for that effect.
 The [12 built-in effects](plugin/docs/chain-effects.md) cover time,
 modulation, pitch and envelope tracking. All work offline. Hiding the
 menu keeps your existing blocks audible and editable.
+
 ### Use an installed VST3 effect on Windows
 
 In the standalone app, turn on **Plugin Settings → Display → Show Plug-ins**.

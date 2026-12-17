@@ -1316,12 +1316,10 @@ bool TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
     if (wetSilent)
       block->swapFadeDone.store(true);  // a waiting requester may splice now
 
-    if ((block->effect || block->plugin) && block->effectGeneration != rtEffectGeneration) {
-      if (block->effect) block->effect->reset();
-      if (block->plugin) {
-        block->plugin->reset();
-        block->irBaseRateIsland.reset();
-      }
+    // A built-in effect reset must not clear only the dry half of a retained
+    // VST3's latency compensation. The host parks both paths together.
+    if (block->effect && block->effectGeneration != rtEffectGeneration) {
+      block->effect->reset();
       block->effectGeneration = rtEffectGeneration;
     }
     if (!block->loaded || (!wantsWet && wetSilent)) {
@@ -1416,8 +1414,9 @@ bool TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
           }
           continue;
         }
-        // A mono device needs both wet returns. Stereo amps use the common width ramp below.
-        if (numChannels == 2 && !rtDualMono && !rtStereoRig) {
+        // Fold the hosted wet return only at a mono destination. Keep the
+        // existing Post Spread source unless a built-in needs both channels.
+        if (numChannels == 2 && !rtDualMono && (!rtStereoRig || (idx < lastNamIndex && !rtTwoVoices))) {
           buffer.addFrom(0, 0, buffer, 1, 0, numSamples);
           buffer.applyGain(0, 0, numSamples, 0.5f);
           buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
@@ -1426,10 +1425,9 @@ bool TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
                                 block->irBaseRateIsland.getFactor(), block->wetFadeGain);
       } else if (!rtSkipEffects) {
         block->effect->process(buffer, block->effectParams, rtHostBpm, rtDualMono || !rtStereoRig);
+        if (numChannels == 2 && (block->mixNormalized > 0 || block->mixSmoother.getCurrentValue() > 0))
+          stereoFx = true;
       }
-      if (!rtSkipEffects && numChannels == 2 &&
-          (block->mixNormalized > 0 || block->mixSmoother.getCurrentValue() > 0))
-        stereoFx = true;
     } else if (block->type == ChainBlockType::NAM) {
       // NAM Processing (the engine runs at the chain rate, no per-block resampling)
       try {
@@ -2216,7 +2214,7 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   const bool wasMuted = outputGainSmoother.getCurrentValue() == 0.0f;
   const bool splicing = chainEditFadePending.load() && chainEditFadeDone.load();
   rtSkipEffects = measuring;
-  rtParkPlugins = measuring || (muteTuner && wasMuted) || splicing;
+  rtParkPlugins = measuring || (muteTuner && wasMuted);
   const bool requestedReset = resetEffects.load() && resetEffects.exchange(false);
   if (requestedReset || wasMuted || measuring || splicing)
     ++rtEffectGeneration;
