@@ -95,6 +95,8 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
       showChainEffects_("Show Effects",
                         "Choose Effects from the + menu to add built-in effects, even offline. "
                         "Existing effects stay editable when this is off."),
+      showPlugins_("Show Plug-ins",
+                        "Use + to add installed VST3 effects, even offline. Existing plug-ins stay editable when this is off."),
       namSize_("NAM A2 Size",
                "Default size for new NAM blocks. Existing blocks keep their own, so presets load as saved."),
       lite_("A2-Lite", "Sounds great and uses less CPU"),
@@ -167,6 +169,10 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
     services_.prefs.setBool(UiPrefs::kShowChainEffects, on);
   };
   add(display_, showChainEffects_);
+  showPlugins_.onChange = [this](bool on) {
+    services_.prefs.setBool(UiPrefs::kShowPlugins, on);
+  };
+  if (services_.backend.supportsHostedPlugins()) add(display_, showPlugins_);
 
   // NAM A2 Size.
   namSize_.setInlineLabel();
@@ -277,7 +283,7 @@ PluginSettingsPage::~PluginSettingsPage() {
 
 void PluginSettingsPage::prefChanged(const juce::String& key) {
   if (key == UiPrefs::kShowHints || key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl ||
-      key == UiPrefs::kShowChainEffects || key == UiPrefs::kShowBlockSizeControl ||
+      key == UiPrefs::kShowChainEffects || key == UiPrefs::kShowPlugins || key == UiPrefs::kShowBlockSizeControl ||
       key == UiPrefs::kShowBlockNormalizeControl)
     syncPrefs();
 }
@@ -287,6 +293,7 @@ void PluginSettingsPage::syncPrefs() {
   showGate_.setValue(services_.prefs.getBool(UiPrefs::kShowGateControl, true));
   showPitch_.setValue(services_.prefs.getBool(UiPrefs::kShowPitchControl, false));
   showChainEffects_.setValue(services_.prefs.getBool(UiPrefs::kShowChainEffects, false));
+  showPlugins_.setValue(services_.prefs.getBool(UiPrefs::kShowPlugins, false));
   const bool size = services_.prefs.getBool(UiPrefs::kShowBlockSizeControl, false);
   blockSize_.setValue(size);
   blockSize_.setExpanded(size);

@@ -88,6 +88,10 @@ std::string ChainStore::addEffect(ChainEffect effect, const std::string& targetI
   return run([&] { return backend_.addEffect(effect, targetInsertId); });
 }
 
+std::string ChainStore::addPlugin(const juce::File& file, const std::string& slot, juce::String& error) {
+  return run([&] { return backend_.addPlugin(file, slot, error); });
+}
+
 juce::String ChainStore::loadLocalTonePath(const juce::File& source, const std::string& targetId) {
   return localLoadResult(run([&] { return backend_.loadLocalTonePath(source, targetId); }));
 }

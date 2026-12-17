@@ -24,6 +24,8 @@ namespace {
 // glyph with its title once, independently of the changing value below.
 const char* effectPath(ChainEffect effect) {
   switch (effect) {
+    case ChainEffect::vst3:
+      return "M21 2v10 M35 2v10 M13 12h30 M16 12v7a12 12 0 0 0 24 0v-7 M28 31v7";
     case ChainEffect::delay:
       return "M4 3v34 M16 9v22 M28 13v14 M40 16v8 M52 18v4";
     case ChainEffect::echo:
@@ -102,6 +104,8 @@ void ToneImage::setTone(const juce::String& imageUrl, const juce::String& gear, 
 }
 
 juce::String ToneImage::effectReadout(const ChainItem& block) {
+  if (block.effect == ChainEffect::vst3)
+    return block.loaded ? "VST3" : block.modelLoading ? "Loading" : "Offline";
   const auto controls = effectControls(block.effect);
   if (controls.empty()) return {};
   const auto& params = block.params.effectParams;

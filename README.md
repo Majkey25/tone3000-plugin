@@ -201,6 +201,16 @@ the main controls. **Advanced** reveals finer settings for that effect.
 The [12 built-in effects](plugin/docs/chain-effects.md) cover time,
 modulation, pitch and envelope tracking. All work offline. Hiding the
 menu keeps your existing blocks audible and editable.
+### Use an installed VST3 effect on Windows
+
+In the standalone app, turn on **Plugin Settings → Display → Show Plug-ins**.
+Choose an empty **+**, then **Plug-ins**. Pick a trusted audio effect to open
+its own editor. Close the window to keep playing, or select its tile and
+choose **Open editor** to get it back. Drag the tile before or after an amp
+to change what the effect hears.
+
+The [plug-in guide](plugin/docs/hosted-plugins.md) explains offline recall,
+latency, missing plug-ins and what happens when you move a preset.
 
 ### Signal flow
 

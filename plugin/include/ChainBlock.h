@@ -13,13 +13,14 @@
 #include "ChainEffect.h"
 #include "ChainOversampler.h"
 #include "TimeEffects.h"
+#include "HostedPlugin.h"
 #include "IrTail.h"
 #include "NamEngine.h"
 
 // Only the string keys are persisted. Give each effect a distinct live
 // type so preset staging never reuses a different engine at the same ID.
 enum class ChainBlockType { NAM, IR, INSERT, DELAY, ECHO, REVERB, CHORUS, FLANGER, PHASER,
-                            TREMOLO, ROTARY, OCTAVER, HARMONIZER, WHAMMY, ENVELOPE };
+                            TREMOLO, ROTARY, OCTAVER, HARMONIZER, WHAMMY, ENVELOPE, VST3 };
 
 inline constexpr ChainBlockType effectBlockType(ChainEffect kind) {
   switch (kind) {
@@ -35,12 +36,14 @@ inline constexpr ChainBlockType effectBlockType(ChainEffect kind) {
     case ChainEffect::harmonizer: return ChainBlockType::HARMONIZER;
     case ChainEffect::whammy: return ChainBlockType::WHAMMY;
     case ChainEffect::envelope: return ChainBlockType::ENVELOPE;
+    case ChainEffect::vst3: return ChainBlockType::VST3;
     case ChainEffect::none: break;
   }
   return ChainBlockType::INSERT;
 }
 
 inline constexpr ChainEffect chainEffect(ChainBlockType type) {
+  if (type == ChainBlockType::VST3) return ChainEffect::vst3;
   for (auto kind : allEffects)
     if (type == effectBlockType(kind))
       return kind;
@@ -182,6 +185,7 @@ struct ChainBlock {
   // with the block, while queued audio never enters the clipboard or a preset.
   EffectParams effectParams;
   std::unique_ptr<TimeEffects> effect;
+  std::shared_ptr<HostedPlugin> plugin;
   uint64_t effectGeneration = 0;
 
   // Tone metadata (full tone JSON stored for complete state persistence)

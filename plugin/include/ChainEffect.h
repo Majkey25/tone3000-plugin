@@ -7,7 +7,7 @@
 // Keys are part of the preset format. Labels and menu order can change.
 enum class ChainEffect {
   none, delay, echo, reverb, chorus, flanger, phaser, tremolo, rotary,
-  octaver, harmonizer, whammy, envelope
+  octaver, harmonizer, whammy, envelope, vst3
 };
 
 struct EffectParams {
@@ -202,8 +202,12 @@ inline constexpr Entry entries[]{
     {ChainEffect::envelope, "envelope", "Envelope Filter", "Pitch & Tracking", "Play harder to move the filter.", 1, envelope}};
 
 inline constexpr Entry empty{ChainEffect::none, "", "", "", "", 1, {}};
+// Installed plug-ins have their own chooser, separate from the built-in catalog.
+inline constexpr Entry external{ChainEffect::vst3, "vst3", "VST3", "Plug-ins",
+                                "Open this effect in its own window.", 1, {}};
 
 constexpr const Entry& get(ChainEffect kind) {
+  if (kind == ChainEffect::vst3) return external;
   for (const auto& entry : entries)
     if (entry.kind == kind)
       return entry;
@@ -226,6 +230,7 @@ inline constexpr float defaultEffectMix(ChainEffect kind) { return fx_catalog::g
 inline juce::String effectToString(ChainEffect kind) { return fx_catalog::get(kind).id; }
 
 inline ChainEffect effectFromString(const juce::String& name) {
+  if (name == fx_catalog::external.id) return ChainEffect::vst3;
   for (const auto& entry : fx_catalog::entries)
     if (name == entry.id)
       return entry.kind;

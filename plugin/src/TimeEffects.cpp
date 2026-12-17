@@ -27,7 +27,7 @@ TimeEffects::TimeEffects() = default;
 TimeEffects::~TimeEffects() = default;
 
 void TimeEffects::prepare(ChainEffect kind, double rate) {
-  if (kind == ChainEffect::none || !(rate >= 10 && rate <= 768000)) {
+  if (kind == ChainEffect::none || kind == ChainEffect::vst3 || !(rate >= 10 && rate <= 768000)) {
     engine.reset();
     return;
   }
@@ -64,6 +64,7 @@ void TimeEffects::prepare(ChainEffect kind, double rate) {
       engine->use<ReverbEffect>().prepare(rate);
       engine->right->use<ReverbEffect>().prepare(rate);
       break;
+    case ChainEffect::vst3:
     case ChainEffect::none:
       break;
   }
@@ -135,6 +136,7 @@ double TimeEffects::tailSeconds(ChainEffect kind, const EffectParams& p) noexcep
       return juce::jmax(0.5, -std::log(0.0001) * p.fxResonance / (std::numbers::pi * low));
     }
     case ChainEffect::rotary: return 0.5;
+    case ChainEffect::vst3:
     case ChainEffect::none:
     case ChainEffect::tremolo: return 0.0;
   }

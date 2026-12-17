@@ -141,6 +141,8 @@ private:
   int sizeSignature_ = -1;
   std::unique_ptr<Indicator> calibration_;
   std::unique_ptr<ChromeTextButton> advanced_;
+  std::unique_ptr<class PillButton> editor_;
+  std::unique_ptr<class PluginPicker> reconnect_;
   a11y::AccessibleGroup eqPill_{"EQ"};
   ChromeIconButton eqPower_{Icon::Power, ChromeIconButton::Tone::power, help::Key::eqPower};
   DimGroup preGroup_;

@@ -62,6 +62,7 @@ public:
   static constexpr const char* kShowGateControl = "t3k.showGateControl";
   static constexpr const char* kShowPitchControl = "t3k.showPitchControl";
   static constexpr const char* kShowChainEffects = "t3k.showChainEffects";
+  static constexpr const char* kShowPlugins = "t3k.showPlugins";
   static constexpr const char* kShowPresetPcNumbers = "t3k.showPresetPcNumbers";
   static constexpr const char* kTunerMuted = "t3k.tunerMuted";
   static constexpr const char* kTokens = "t3k_tokens";

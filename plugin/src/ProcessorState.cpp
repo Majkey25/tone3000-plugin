@@ -184,7 +184,7 @@ void TONE3000Processor::seedMachineDefaultParameters() {
   applyMachineDefaultParameters(juce::PropertiesFile(userSettingsOptions()));
 }
 
-juce::ValueTree TONE3000Processor::serializeBlockSettings(const ChainBlock& block) {
+juce::ValueTree TONE3000Processor::serializeBlockSettings(const ChainBlock& block, bool history) {
   juce::ValueTree blockState("ChainBlock");
 
   blockState.setProperty("id", juce::String(block.id), nullptr);
@@ -200,6 +200,7 @@ juce::ValueTree TONE3000Processor::serializeBlockSettings(const ChainBlock& bloc
   blockState.setProperty("mix", block.mixNormalized, nullptr);
 
   if (isEffect(block.type)) {
+    if (block.plugin) block.plugin->write(blockState, history);
     for (const auto& c : effectControls(chainEffect(block.type)))
       blockState.setProperty(c.key, block.effectParams.*c.member, nullptr);
   } else if (isModel(block.type)) {
@@ -224,7 +225,17 @@ void TONE3000Processor::applyBlockSettings(ChainBlock& block, const juce::ValueT
   block.outputGainNormalized = normalized("outputGain", 0.5f);
   block.mixNormalized = normalized("mix", defaultEffectMix(kind));
 
-  if (isEffect(block.type)) {
+  if (block.type == ChainBlockType::VST3) {
+    // Power, order and gain edits belong to the chain. Undoing one must
+    // leave the vendor's live controls and open window alone.
+    if (!block.plugin || !block.plugin->matchesHistory(blockState)) {
+      block.plugin = HostedPlugin::read(blockState);
+      block.loaded = false;
+      block.modelLoading = supportsHostedPlugins();
+      block.loadFailed = !block.modelLoading;
+      if (block.modelLoading) triggerAsyncUpdate();
+    }
+  } else if (isEffect(block.type)) {
     // A reused effect starts with the same defaults as a new one. Missing
     // or malformed fields must never inherit the previous preset's values.
     block.effectParams = defaultEffectParams(kind);
@@ -267,7 +278,7 @@ void TONE3000Processor::serializeChainToTree(
     const ChainBlock* block = committedBlock(*live);
     if (block == nullptr)
       continue;
-    juce::ValueTree blockState = serializeBlockSettings(*block);
+    juce::ValueTree blockState = serializeBlockSettings(*block, !includeModelData);
 
     if (includeModelData && isEffect(block->type)) {
       // Older versions see a free slot here. See chain_snapshot::blockType.
@@ -319,6 +330,7 @@ void TONE3000Processor::serializeChainToTree(
 }
 
 void TONE3000Processor::getStateInformation(juce::MemoryBlock& destData) {
+  capturePluginStates();
   juce::ValueTree state("TONE3000State");
   state.setProperty("schemaVersion", kStateSchemaVersion, nullptr);
 

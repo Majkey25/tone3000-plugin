@@ -301,10 +301,12 @@ TONE3000Processor::Lane TONE3000Processor::restoreChainSnapshot(const juce::Valu
   refreshIrTailLength();
 
   bumpChainRevision();
+  if (supportsHostedPlugins()) triggerAsyncUpdate();
   return retired;
 }
 
 bool TONE3000Processor::undoChain() {
+  capturePluginStates();
   // No-op undos (hotkey spam at the stack end) must not dip the audio, so
   // check the stack before arming the fade.
   {
@@ -338,6 +340,7 @@ bool TONE3000Processor::undoChain() {
 }
 
 bool TONE3000Processor::redoChain() {
+  capturePluginStates();
   {
     juce::ScopedLock lock(chainMutex);
     if (!chainHistory.canRedo())

@@ -82,6 +82,7 @@ juce::var TONE3000Processor::getPresetList() const {
 }
 
 juce::var TONE3000Processor::savePreset(const juce::String& rawName) {
+  if (!capturePluginStates()) return {};
   const juce::String name = rawName.trim();
   if (name.isEmpty())
     return {};
@@ -237,6 +238,7 @@ std::map<std::string, TONE3000Processor::StagedEngine> TONE3000Processor::planSt
         continue;
       const std::string blockId = blockState.getProperty("id").toString().toStdString();
       const ChainBlock* kept = liveBlock(blockId);
+      if (engine.type == ChainBlockType::VST3) continue;
       if (isEffect(engine.type)) {
         // Allocate large delay lines on the stage thread. Effects never
         // consume embedded model bytes, even if a preset includes them.
@@ -340,6 +342,7 @@ int TONE3000Processor::supersedeStagedPreset() {
 
 void TONE3000Processor::applyPreset(const juce::String& presetId, const juce::ValueTree& preset,
                                     StagedPreset* staged) {
+  capturePluginStates();
   // The whole chain is replaced and the faceplate parameters jump with it,
   // so the output is muted across the splice.
   ChainEditFade editFade(*this, kSwitchFadeSeconds);
@@ -473,6 +476,7 @@ bool TONE3000Processor::isChainAtDefault() const {
 }
 
 bool TONE3000Processor::resetToDefault() {
+  capturePluginStates();
   {
     juce::ScopedLock lock(chainMutex);
     if (isChainAtDefault())

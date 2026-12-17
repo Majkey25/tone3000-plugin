@@ -1291,7 +1291,7 @@ void TONE3000Processor::requestSwapFadeAndWait(const std::string& blockId, bool 
     // off, or no engine yet. The change can splice in directly.
     const bool audible = block->loaded && block->enabled &&
                          (block->namEngine != nullptr || block->convolverMono != nullptr ||
-                          block->effect != nullptr);
+                          block->effect != nullptr || block->plugin != nullptr);
     if (!audible)
       return;
     block->swapMuteWet.store(muteWetOnly);

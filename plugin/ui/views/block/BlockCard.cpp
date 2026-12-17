@@ -1,6 +1,7 @@
 #include "BlockCard.h"
 
 #include "widgets/Accessible.h"
+#include "widgets/PluginPicker.h"
 
 #include <algorithm>
 
@@ -382,6 +383,33 @@ void BlockCard::buildBody() {
 }
 
 void BlockCard::buildEffectControls() {
+  if (effect() == ChainEffect::vst3) {
+    editor_ = std::make_unique<PillButton>("Open editor", PillButton::Style::outline);
+    editor_->setComponentID("openPluginEditor");
+    editor_->setHelpText("Open the plug-in's own window. Closing the window keeps the effect running.");
+    editor_->onClick = [this] {
+      const juce::Component::SafePointer<BlockCard> self(this);
+      if (!services_.backend.showPlugin(blockId()) && self) services_.toast.show("Could not open the editor.");
+    };
+    body_.addChildComponent(*editor_);
+    if (services_.backend.supportsHostedPlugins()) {
+      reconnect_ = std::make_unique<PluginPicker>(services_.backend, "Reconnect");
+      reconnect_->onPick = [this](const juce::File& file) {
+        // Vendor setup can pump the message loop and dismiss this card.
+        const juce::Component::SafePointer<BlockCard> self(this);
+        const auto id = blockId();
+        juce::String error;
+        const bool connected = services_.backend.reconnectPlugin(id, file, error);
+        if (!self || blockId() != id) return;
+        if (!connected)
+          services_.toast.show(error.isEmpty() ? "Could not reconnect the plug-in." : error);
+        else
+          services_.backend.showPlugin(id);
+      };
+      body_.addChildComponent(*reconnect_);
+    }
+    return;
+  }
   for (const auto& c : effectControls(effect())) {
     auto& slot = effectSlots_.emplace_back(std::make_unique<EffectSlot>(*this, c));
     body_.addChildComponent(*slot);
@@ -400,6 +428,10 @@ void BlockCard::buildEffectControls() {
 }
 
 void BlockCard::syncEffectControls() {
+  if (editor_) {
+    editor_->setLabel(block_.loaded ? "Open editor" : block_.modelLoading ? "Loading..." : "Windows standalone only");
+    editor_->setEnabled(block_.loaded);
+  }
   for (auto& slot : effectSlots_) slot->sync(block_.params.effectParams);
   image_.setEffect(block_);
 }
@@ -463,7 +495,8 @@ void BlockCard::syncFromBlock() {
 
   if (block_.isEffect()) {
     syncEffectControls();
-    syncHeader();
+    if (editor_) setBodyView();
+    else syncHeader();
     return;
   }
 
@@ -707,7 +740,10 @@ void BlockCard::setBodyView() {
     c->setVisible(view == Body::tone);
   imageFrame_.setVisible(view != Body::eq);
   if (block_.isEffect()) {
-    advanced_->setVisible(view == Body::tone);
+    if (advanced_) advanced_->setVisible(view == Body::tone);
+    const bool missing = reconnect_ && block_.loadFailed;
+    if (editor_) editor_->setVisible(view == Body::tone && !missing);
+    if (reconnect_) reconnect_->setVisible(view == Body::tone && missing);
     for (auto& slot : effectSlots_)
       slot->setVisible(view == Body::tone && slot->advanced() == advanced_->isOpen());
   } else {
@@ -836,6 +872,12 @@ void BlockCard::layoutToneBody(juce::Rectangle<int> body) {
     imageFrame_.setBounds(centreX, cy - kImageSize / 2, kImageSize, kImageSize);
     image_.setBounds(imageFrame_.getLocalBounds());
     const int left = imageFrame_.getRight() + kBodyGap;
+    if (editor_) {
+      const int x = (left + centreX + centreW) / 2;
+      editor_->setCentrePosition(x, cy);
+      if (reconnect_) reconnect_->setCentrePosition(x, cy);
+      return;
+    }
     int count = 0, lift = 0;
     for (const auto& slot : effectSlots_) {
       if (!slot->isVisible()) continue;

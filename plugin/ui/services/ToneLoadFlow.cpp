@@ -59,6 +59,18 @@ void ToneLoadFlow::addModel(ChainSide side, const std::string& insertBlockId, bo
   else connection_.requireConnection(std::move(open));
 }
 
+std::string ToneLoadFlow::pickPlugin(const juce::File& file, juce::String& error) {
+  if (!hasInsertTarget()) return {};
+  audition_.stop();
+  const auto slot = pendingInsertId_;
+  auto id = chain_.addPlugin(file, slot, error);
+  if (!id.empty()) {
+    pendingInsertId_.clear();
+    if (onShowBrowser) onShowBrowser(false);
+  }
+  return id;
+}
+
 bool ToneLoadFlow::pickEffect(ChainEffect effect) {
   if (!hasInsertTarget() || effect == ChainEffect::none) return false;
   audition_.stop();  // restore the original insert before placing the effect

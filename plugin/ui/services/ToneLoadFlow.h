@@ -43,6 +43,7 @@ public:
   bool hasInsertTarget() const { return !pendingInsertId_.empty(); }
   // A local effect lands directly in the slot. Success closes the browser.
   bool pickEffect(ChainEffect effect);
+  std::string pickPlugin(const juce::File&, juce::String& error);
   // Abandon the pending target (browser closed without picking, logout,
   // preset load), and with it whatever was auditioning there.
   void clearPendingTargets();

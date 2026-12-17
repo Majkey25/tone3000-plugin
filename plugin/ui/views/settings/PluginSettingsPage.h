@@ -60,6 +60,7 @@ private:
   // Faceplate shows a powered effect regardless.
   ToggleRow showGate_, showPitch_;
   ToggleRow showChainEffects_;
+  ToggleRow showPlugins_;
   FieldRow namSize_;
   RadioOption lite_, full_;
   ToggleRow blockSize_;

@@ -93,7 +93,7 @@ void ToneTile::syncState() {
   image_.setVisible(!armed);
   imageFade_.animateTo(enabled_ && !busy && !block_.loadFailed ? 1.0f : kDimmedImage, kImageFadeMs);
   dots_.setVisible(!armed && busy && !block_.loadFailed);
-  retry_.setVisible(!armed && block_.loadFailed);
+  retry_.setVisible(!armed && block_.loadFailed && !block_.isEffect());
   chrome_.setVisible(!armed);
   ledSlot_.setVisible(!armed);
   power_.setOn(enabled_);

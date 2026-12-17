@@ -177,7 +177,14 @@ ChainItem parseItem(const juce::var& v) {
     item.tone.title = effectTitle(item.effect);
     item.tone.format = effectToString(item.effect);
     item.tone.local = true;
-    item.loaded = true;
+    if (item.effect == ChainEffect::vst3) {
+      item.tone.title = str(v, "pluginName", "VST3");
+      item.loaded = boolean(v, "loaded", false);
+      item.modelLoading = boolean(v, "modelLoading", false);
+      item.loadFailed = !item.loaded && !item.modelLoading;
+    } else {
+      item.loaded = true;
+    }
     return item;
   }
   item.tone = parseTone(v["tone"]);

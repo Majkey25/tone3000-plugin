@@ -1,3 +1,4 @@
+#include <utility>
 #include "Processor.h"
 #include "ImageGains.h"
 #if !HEADLESS
@@ -416,6 +417,17 @@ void TONE3000Processor::parameterChanged(const juce::String& parameterID, float 
 }
 
 void TONE3000Processor::handleAsyncUpdate() {
+  // Never re-enter a VST3 reset (JUCE holds its non-recursive process
+  // lock). Revisit the graph once the outer pass drops its strong refs.
+  if (servicingPlugins) {
+    repeatPluginService = true;
+    return;
+  }
+  if (supportsHostedPlugins()) {
+    juce::ScopedValueSetter<bool> guard(servicingPlugins, true);
+    serviceHostedPlugins();
+    if (std::exchange(repeatPluginService, false)) triggerAsyncUpdate();
+  }
   applyOversamplingSettings();
   updateLatency();
 
@@ -574,6 +586,7 @@ TONE3000Processor::~TONE3000Processor() {
       l.clear();
   }
 
+  livePlugins.clear();
   juce::Logger::writeToLog("[Processor] Destructor called");
 
   // Clean up the logger to prevent leaks
@@ -621,6 +634,9 @@ void TONE3000Processor::refreshEffectTailLength() {
   needsEffectTempo = false;
   for (const auto& blocks : lanes) {
     for (const auto& block : blocks) {
+      if (block->enabled && block->plugin) {
+        seconds += block->plugin->tailSeconds();
+      }
       if (!block->effect || !block->enabled)
         continue;
       const auto& p = block->effectParams;
@@ -690,7 +706,10 @@ void TONE3000Processor::prepareBlockForChainRate(ChainBlock& block, bool prepari
   const double chainRate = chainSampleRate();
   block.eq.prepare(chainRate);
   block.spectrum.prepare(chainRate);
-  if (isEffect(block.type)) {
+  if (block.type == ChainBlockType::VST3) {
+    if (block.plugin && block.plugin->park()) triggerAsyncUpdate();
+    block.irBaseRateIsland.prepare(chainOversampleFactor.load(), juce::jmax(1, chainBaseBlockSize()));
+  } else if (isEffect(block.type)) {
     if (!block.effect)
       block.effect = std::make_unique<TimeEffects>();
     block.effect->prepare(chainEffect(block.type), chainRate);
@@ -712,7 +731,7 @@ void TONE3000Processor::prepareBlockForChainRate(ChainBlock& block, bool prepari
   // Model gains follow the existing ramp on first process. An effect is
   // ready immediately, including when a saved rig restores a non-unity trim.
   const auto initialGain = [&](float level) {
-    return block.effect ? juce::Decibels::decibelsToGain((level - 0.5f) * 48.0f) : 1.0f;
+    return isEffect(block.type) ? juce::Decibels::decibelsToGain((level - 0.5f) * 48.0f) : 1.0f;
   };
   block.inputGainSmoother.setCurrentAndTargetValue(initialGain(block.inputGainNormalized));
   block.outputGainSmoother.setCurrentAndTargetValue(initialGain(block.outputGainNormalized));
@@ -1329,11 +1348,19 @@ bool TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
     if (wetSilent)
       block->swapFadeDone.store(true);  // a waiting requester may splice now
 
-    if (block->effect && block->effectGeneration != rtEffectGeneration) {
-      block->effect->reset();
+    if ((block->effect || block->plugin) && block->effectGeneration != rtEffectGeneration) {
+      if (block->effect) block->effect->reset();
+      if (block->plugin) {
+        block->plugin->reset();
+        block->irBaseRateIsland.reset();
+      }
       block->effectGeneration = rtEffectGeneration;
     }
     if (!block->loaded || (!wantsWet && wetSilent)) {
+      if (block->plugin && block->plugin->park()) {
+        block->irBaseRateIsland.reset();
+        triggerAsyncUpdate();
+      }
       // Not processing: park the block's meters at the floor. The EQ view can
       // still be open, so keep its analyzer fed with the pass-through audio.
       block->inputMeterDb.store(-60.0f);
@@ -1346,7 +1373,7 @@ bool TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
       continue;
     }
 
-    T3K_PROFILE_STAGE(block->effect ? "EffectBlock" :
+    T3K_PROFILE_STAGE(block->effect || block->plugin ? "EffectBlock" :
                       block->type == ChainBlockType::NAM ? "NamBlock" : "IrBlock", idx);
     // Prepare dry copy before processing for mix (reuse the lane's scratch)
     jassert(dryScratch.getNumChannels() >= numChannels);
@@ -1391,14 +1418,50 @@ bool TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
       block->inputMeterDb.store(std::max(-60.0f, blockInputDb));
     }
 
-    if (block->effect) {
+    if (block->effect || block->plugin) {
       // Auto-align needs the direct path. Keep the EQ, gains and ramps
       // running so a fully wet effect cannot leak dry audio on resume.
-      if (!rtSkipEffects) {
+      if (block->plugin) {
+        // Keep TONE3000's pre/post EQ and input/output controls around the insert.
+        auto status = HostedPlugin::Result::unavailable;
+        if (rtParkPlugins) {
+          if (block->plugin->park()) triggerAsyncUpdate();
+        } else {
+          block->irBaseRateIsland.processBaseRateIsland(
+              buffer.getArrayOfWritePointers(), numChannels, numSamples,
+              [&](float* const* audio, int frames) {
+                status = block->plugin->process(audio, numChannels, frames);
+              });
+        }
+        if (status != HostedPlugin::Result::processed) {
+          // Never send the preamplified input to the output while a vendor
+          // holds its callback lock. Fade back in when processing resumes.
+          for (int c = 0; c < numChannels; ++c)
+            buffer.copyFrom(c, 0, dryScratch, c, 0, numSamples);
+          block->wetFadeGain.setCurrentAndTargetValue(0);
+          block->irBaseRateIsland.reset();
+          block->plugin->reset();
+          if (status == HostedPlugin::Result::failed) {
+            block->loaded = false;
+            block->loadFailed = true;
+            bumpChainRevision();
+          }
+          continue;
+        }
+        // A mono device needs both wet returns. Stereo amps use the common width ramp below.
+        if (numChannels == 2 && !rtDualMono && !rtStereoRig) {
+          buffer.addFrom(0, 0, buffer, 1, 0, numSamples);
+          buffer.applyGain(0, 0, numSamples, 0.5f);
+          buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+        }
+        block->plugin->alignDry(dryScratch, numChannels, numSamples,
+                                block->irBaseRateIsland.getFactor(), block->wetFadeGain);
+      } else if (!rtSkipEffects) {
         block->effect->process(buffer, block->effectParams, rtHostBpm, rtDualMono || !rtStereoRig);
-        if (numChannels == 2 && (block->mixNormalized > 0 || block->mixSmoother.getCurrentValue() > 0))
-          stereoFx = true;
       }
+      if (!rtSkipEffects && numChannels == 2 &&
+          (block->mixNormalized > 0 || block->mixSmoother.getCurrentValue() > 0))
+        stereoFx = true;
     } else if (block->type == ChainBlockType::NAM) {
       // NAM Processing (the engine runs at the chain rate, no per-block resampling)
       try {
@@ -2185,6 +2248,7 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   const bool wasMuted = outputGainSmoother.getCurrentValue() == 0.0f;
   const bool splicing = chainEditFadePending.load() && chainEditFadeDone.load();
   rtSkipEffects = measuring;
+  rtParkPlugins = measuring || (muteTuner && wasMuted) || splicing;
   const bool requestedReset = resetEffects.load() && resetEffects.exchange(false);
   if (requestedReset || wasMuted || measuring || splicing)
     ++rtEffectGeneration;
