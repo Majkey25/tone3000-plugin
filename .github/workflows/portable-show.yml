@@ -1,0 +1,167 @@
+name: Recall a portable show with the integrated Live and Scenes processor
+on:
+  push:
+    branches: ['ci/verify-contributions-16-12']
+    paths: ['.github/workflows/portable-show.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      T3K_UPDATE_NOTICE: '0'
+      T3K_API_DOMAIN: http://127.0.0.1:1
+      BASE: 39e00606870ef0532c8020a029fde9e1d922106f
+      EDITOR: 9e0073dfd38fee116288f2038f4327453a55fd09
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 74e01de0cebd71d2d9b2695e42e10f4347f8a34c
+          submodules: recursive
+          persist-credentials: false
+      - name: Apply the combined editor patch to the backup revision
+        run: |
+          git fetch --no-tags --depth=1 https://github.com/Majkey25/tone3000-plugin.git "$EDITOR" "$BASE"
+          git diff --binary "$BASE" "$EDITOR" > "$RUNNER_TEMP/editor.patch"
+          git apply --3way "$RUNNER_TEMP/editor.patch" || test $? = 1
+          expected=(plugin/src/Processor.cpp plugin/ui/backend/ProcessorBackend.cpp plugin/ui/services/UiPrefs.cpp plugin/ui/services/UiPrefs.h)
+          diff <(printf '%s\n' "${expected[@]}") <(git diff --name-only --diff-filter=U)
+          python3 - <<'PY'
+          from pathlib import Path
+          def patch(path, before, after):
+              file = Path(path)
+              text = file.read_text()
+              assert text.count(before) == 1, (path, before)
+              file.write_text(text.replace(before, after))
+          def resolve(path, combine):
+              text = Path(path).read_text()
+              assert text.count('<<<<<<< ') == text.count('>>>>>>> ') == 1, path
+              prefix, _, conflict = text.partition('<<<<<<< ')
+              conflict = conflict.split('\n', 1)[1]
+              left, right = conflict.split('=======\n')
+              right, suffix = right.split('>>>>>>> ')
+              Path(path).write_text(prefix + combine(left, right) + suffix.split('\n', 1)[1])
+
+          resolve('plugin/src/Processor.cpp', lambda a,b: a[:a.index('  parameters.removeParameterListener')] + b)
+          resolve('plugin/ui/backend/ProcessorBackend.cpp', lambda a,b: b[:b.index('void ProcessorBackend::exportPresetBackup')] + a)
+          resolve('plugin/ui/services/UiPrefs.h', lambda a,b: a)
+          prefs = 'plugin/ui/services/UiPrefs.cpp'
+          import subprocess as sp
+          def stage(n):
+              return sp.check_output(['git','show',f':{n}:' + prefs],text=True)
+          def listener_block(src):
+              return src[src.index('UiPrefs::UiPrefs('):src.index('juce::String UiPrefs::get(')]
+          archive, editor = stage(2), stage(3)
+          Path(prefs).write_text(archive.replace(listener_block(archive), listener_block(editor)))
+          key = 'bool UiPrefs::replaceIfCurrent('
+          assert 'sharedPrefsChanged' in Path(prefs).read_text()
+          assert Path(prefs).read_text().count(key) == 1
+          assert 'presetTransfers->removeAllJobs' in Path('plugin/src/Processor.cpp').read_text()
+          file = 'test/src/gapless_preset_tests.cpp'
+          marker = 'TEST(GaplessPresetTest, LivePreflightRequiresDecodableEmbeddedModelsEvenForThePlayingRig)'
+          patch(file, marker, r'''TEST(GaplessPresetTest, PortableShowRestoresBothScenesAcrossLiveSwitches) {
+            TempPresetDir original, destination;
+            const auto archive = destination.dir.getChildFile("show.zip");
+            juce::String verse, bridge;
+            {
+              ChainTestProcessor source;
+              source.setPresetStoreForTesting(original.dir);
+              source.setPlayConfigDetails(2, 2, kFs, kBlock);
+              source.prepareToPlay(kFs, kBlock);
+              bridge = saveRigAsPreset(source, "Bridge", 1, "a2-amp-test.nam", "cab-ir-test.wav");
+              ASSERT_TRUE(bridge.isNotEmpty());
+              auto* volume = source.parameters.getParameter("outputLevel");
+              ASSERT_NE(volume, nullptr);
+              volume->setValueNotifyingHost(0.45f);
+              ASSERT_TRUE(source.storeScene(0, "Quiet"));
+              volume->setValueNotifyingHost(0.65f);
+              ASSERT_TRUE(source.storeScene(1, "Loud"));
+              verse = source.savePreset("Verse")["id"].toString();
+              ASSERT_TRUE(verse.isNotEmpty());
+              ASSERT_NE(verse, bridge);
+              const auto set = juce::String(R"([{"name":"Festival","programByPosition":true,"slots":[{"id":")")
+                  + verse + R"(","name":"Verse"},{"id":")" + bridge + R"(","name":"Bridge"},{"id":")"
+                  + verse + R"(","name":"Verse"}]}])";
+              juce::String warning;
+              ASSERT_TRUE(destination.dir.createDirectory().wasOk());
+              auto result = source.presetStoreForTransfer().exportBackup(archive, set, &warning);
+              ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
+              ASSERT_TRUE(warning.isEmpty()) << warning;
+            }
+
+            ChainTestProcessor target;
+            target.setPresetStoreForTesting(destination.dir.getChildFile("touring-rig"));
+            target.setPlayConfigDetails(2, 2, kFs, kBlock);
+            target.prepareToPlay(kFs, kBlock);
+            juce::String lists;
+            auto restored = target.presetStoreForTransfer().importPresets(
+                archive, {{}, [&](const auto& next) { lists = next; return true; }});
+            ASSERT_TRUE(restored.wasOk()) << restored.getErrorMessage();
+            auto festival = juce::JSON::parse(lists)[0];
+            ASSERT_TRUE(static_cast<bool>(festival["programByPosition"]));
+            auto slots = festival["slots"];
+            ASSERT_EQ(slots.size(), 3);
+            const auto first = slots[0]["id"].toString();
+            const auto middle = slots[1]["id"].toString();
+            ASSERT_TRUE(first.isNotEmpty() && middle.isNotEmpty());
+            ASSERT_NE(first, verse);
+            ASSERT_NE(middle, bridge);
+            ASSERT_NE(first, middle);
+            ASSERT_EQ(slots[2]["id"].toString(), first);
+            AudioRunner audio(target);
+            for (int position = 0; position < 3; ++position) {
+              SCOPED_TRACE(position);
+              const auto id = slots[position]["id"].toString();
+              const int scene = position == 0 ? 0 : position == 2 ? 1 : -1;
+              auto ready = prepareLive(target, id);
+              ASSERT_TRUE(ready.wasOk()) << ready.getErrorMessage();
+              ASSERT_TRUE(target.playLivePreset(id, scene));
+              ASSERT_TRUE(pumpUntilActive(target, id));
+              for (int n = 0; n < 100 && int(target.getChainState(-1)["activeScene"]) != scene; ++n)
+                pumpMessages();
+              const auto state = target.getChainState(-1);
+              ASSERT_EQ(static_cast<int>(state["activeScene"]), scene);
+              ASSERT_TRUE(static_cast<bool>(state["chain"][0]["loaded"]));
+              ASSERT_TRUE(static_cast<bool>(state["chain"][1]["loaded"]));
+              if (scene >= 0)
+                EXPECT_NEAR(target.parameters.getParameter("outputLevel")->getValue(),
+                            scene == 0 ? 0.45f : 0.65f, 0.0001f);
+              const auto start = audio.blockCount();
+              for (int n = 0; n < 80 && audio.blockCount() < start + 24; ++n) pumpMessages();
+              auto peaks = audio.peaksFrom(start);
+              ASSERT_GE(peaks.size(), 24u);
+              EXPECT_GT(*std::max_element(peaks.begin(), peaks.end()), 1e-5f);
+            }
+          }
+
+          ''' + marker)
+          PY
+          git add -- "${expected[@]}" test/src/gapless_preset_tests.cpp
+          git write-tree
+      - name: Linux build and test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          # Only Ubuntu packages are needed. Do not fetch unrelated third-party
+          # feeds installed on the runner image.
+          ubuntu=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get "${ubuntu[@]}" update
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends build-essential pkg-config libgtk-3-dev \
+            libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev \
+            libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev \
+            xvfb xauth lilv-utils liblilv-dev lv2-dev meson sordi
+      - name: Exercise the restored library under an audio callback
+        run: |
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake -DT3K_BUILD_UI_TESTBED=OFF -DBUILD_AAX=OFF
+          cmake --build build --parallel 3 --target DspTests
+          testbin=build/test/DspTests_artefacts/Release/DspTests
+          "$testbin" --gtest_filter=GaplessPresetTest.PortableShowRestoresBothScenesAcrossLiveSwitches --gtest_repeat=3 | tee "$RUNNER_TEMP/show.log"
+          test "$(grep -c '\[       OK \] GaplessPresetTest.PortableShowRestoresBothScenesAcrossLiveSwitches' "$RUNNER_TEMP/show.log")" = 3
+          "$testbin" '--gtest_filter=PresetBackupTest.*:SceneTest.*:*Live*'
