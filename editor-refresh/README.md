@@ -72,3 +72,5 @@ The [test-only follow-up](https://github.com/Majkey25/tone3000-plugin/commit/916
 Each filter ran in a separate process. All eight stopped before reporting any test result on the earlier revision. **Knob readout** exited with `0xC0000005`. To check a single case in a POSIX shell, run `T3K_UI_TEST_FILTER="Knob readout" UiTestbed --selftest`. Remove the filter for the full suite.
 
 The full Windows Release run then passed all 295 groups on the same binary.
+
+On [macOS 15 with Apple Silicon](https://github.com/Majkey25/tone3000-plugin/actions/runs/50080831678/job/154400812175), `916f79c` also passed the eight filtered runs covering 27 groups. The full suite passed 2,602 assertions in 295 groups.

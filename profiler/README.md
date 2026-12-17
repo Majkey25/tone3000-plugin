@@ -10,6 +10,8 @@ All three callbacks process **64 frames**. The second runs at twice the sample r
 | 2 | 96 kHz | 666,666 ns | 900,000 ns | Missed |
 | 3 | 48 kHz | 1,333,333 ns | 1,000,000 ns | On time |
 
+An additional local stress test at `a0a2abe` shuffled 162,500 records from 50,000 synthetic callbacks. It used eight frame counts, five sample rates and durations on the deadline and one nanosecond to either side. Each of the 40 groups matched the independently computed block count, misses, longest duration and stage totals.
+
 ## Reproduce
 
 Download [switch.csv](switch.csv) to the root of a source checkout and run `python -B script/profile-report.py switch.csv`. The two text files above contain the command output from [main at 39e0060](https://github.com/tone-3000/tone3000-plugin/blob/39e00606870ef0532c8020a029fde9e1d922106f/script/profile-report.py) and [the patch at a0a2abe](https://github.com/Majkey25/tone3000-plugin/blob/a0a2abead7d19483ee99c2319e2c04633c888dbf/script/profile-report.py).

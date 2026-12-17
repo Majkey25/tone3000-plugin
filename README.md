@@ -1,6 +1,6 @@
 # TONE3000 contributions
 
-The desktop changes target `main` independently. To combine them, see the [merge table](COMBINING.md) and [current routing and update checks](ROUTING-AND-UPDATES.md).
+The desktop changes target `main` independently. To combine them, see the [merge table](COMBINING.md), [routing and update checks](ROUTING-AND-UPDATES.md) and [offline backup combinations](PORTABLE-BACKUPS.md#combining-revisions).
 
 **Android tablets** · The [follow-up for local models and preset backups](android-documents/README.md) targets the existing [tablet port](https://github.com/tone-3000/tone3000-plugin/pull/403) on `feat-android`.
 
@@ -21,6 +21,7 @@ The other videos are silent walkthroughs. Use the WAV links alongside them for d
 
 | PR | What to try | Demo |
 | --- | --- | --- |
+| [#407 Offline backups](https://github.com/tone-3000/tone3000-plugin/pull/407) | [Move saved rigs, stored scenes and setlists](PORTABLE-BACKUPS.md) to a second computer. | [Transfer checks](PORTABLE-BACKUPS.md#what-ran) · [Scenes and Live merge recipes](PORTABLE-BACKUPS.md#reproduce-a-tested-pair) |
 | [#405 Update controls](https://github.com/tone-3000/tone3000-plugin/pull/405) | [Dismiss future prompts](updates/README.md) or opt in to Windows downloads and setup on quit. | [Video](updates/workflow.mp4) · [Checks](updates/checks.txt) |
 | [#389 Input profiles](https://github.com/tone-3000/tone3000-plugin/pull/389) | [Estimate trim by playing](integration/profiles.md) or calibrate against a known reference. | [Video](integration/profiles.mp4) |
 | [#400 Gate](https://github.com/tone-3000/tone3000-plugin/pull/400) | [Learn the idle noise](optional-tools/README.md#smart-noise-gate). Only **Apply** changes the threshold. | [Video](optional-tools/gate.mp4) · [Before](optional-tools/before.wav) · [After](optional-tools/after.wav) |

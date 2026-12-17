@@ -37,6 +37,30 @@ sequenceDiagram
     end
 ```
 
+## Tablet emulator
+
+The [Android follow-up](https://github.com/tone-3000/tone3000-plugin/pull/406) at
+`1f8b580` ran on an Android 15 Pixel Tablet emulator at 1600 × 1000.
+The x86_64 image translated the ARM64 debug APK. The test used the Android
+Files picker and local synthetic fixtures. Hardware latency, a physical ARM
+tablet, USB audio, a footswitch and cloud providers remain unverified.
+
+1. Load a NAM and a cabinet WAV, save **Tablet Rig** and export the ZIP.
+   The ZIP passed CRC checks and contained both files byte for byte.
+2. Import an individual preset. Select Model 10 and Model 2 together in reverse
+   order. The picker result displayed Model 2 first and switched to Model 10.
+3. Reinstall with empty app storage, import the ZIP and open **Tablet Rig**.
+   Both blocks loaded. Cancelling a subsequent picker left the rig unchanged.
+4. Import that ZIP into a fresh [Windows library](../PORTABLE-BACKUPS.md#what-ran).
+   The amp and cabinet loaded. The original preset-only index reader accepted
+   the re-exported archive.
+
+On Linux, the pinned toolchain built and integrity-checked the ARM64 release
+APK for the [base](https://github.com/Majkey25/tone3000-plugin/actions/runs/50065815346/job/154348121695)
+and the [follow-up](https://github.com/Majkey25/tone3000-plugin/actions/runs/50065815346/job/154348122223).
+Release lint failed on both with 31 errors and 28 warnings. JUCE MIDI accounts
+for 30 permission diagnostics and ComponentPeerView for one constant diagnostic.
+
 ## Repeat the ZIP writer checks
 
 This directory is an independent Gradle test project. The build copies the

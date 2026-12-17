@@ -79,6 +79,8 @@ Compile `native.cpp` with the same definitions, includes and runtime library as 
 
 ## Platform results
 
+The [macOS 15 Apple Silicon rerun](https://github.com/Majkey25/tone3000-plugin/actions/runs/50080831678/job/154400812672) at `c1fadb5` passed the Chain effects suite in three fresh processes. The complete editor run then passed 3,438 assertions in 318 groups. This checks the queued click on the architecture where it previously failed.
+
 The [build and test run](https://github.com/Majkey25/tone3000-plugin/actions/runs/49843009429) used [dd35a47](https://github.com/Majkey25/tone3000-plugin/commit/dd35a47eca515bea540018a725b665ac66345e6e). Only the guide and one UI test changed between that run and [c1fadb5](https://github.com/Majkey25/tone3000-plugin/compare/dd35a47eca515bea540018a725b665ac66345e6e...c1fadb55f2c7fc1df5666999e1a9f112963ae511). The checks ran on the fork.
 
 | Platform | Verified | Limits and follow-up |
