@@ -9,6 +9,7 @@ namespace t3k::ui {
 class UiPrefs::Guard {
 public:
   explicit Guard(juce::InterProcessLock* lock) : lock_(lock), held_(lock != nullptr && lock->enter(kLockTimeoutMs)) {}
+  bool locked() const { return lock_ == nullptr || held_; }
   ~Guard() {
     if (held_) lock_->exit();
   }
@@ -118,10 +119,12 @@ void UiPrefs::remove(const juce::String& key) {
   notify(changed);
 }
 
-void UiPrefs::sync() {
-  if (file_ == nullptr) return;
+bool UiPrefs::sync() {
+  if (file_ == nullptr) return true;
   Guard guard(lock_);
-  notify(pullLocked());
+  bool failed = false;
+  notify(pullLocked(&failed));
+  return guard.locked() && !failed && file_->getFile().existsAsFile();
 }
 
 juce::StringArray UiPrefs::pullLocked(bool* readFailed) {
