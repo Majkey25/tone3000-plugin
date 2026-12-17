@@ -1,5 +1,7 @@
 # Combining contributions
 
+**Historical comparisons.** This table covers the revisions listed below. For the complete set of 16 contributions, use the [resolved review branches and current checks](REVIEW-BUILDS.md).
+
 [Demos and PR list](README.md) · [Routing, state and MIDI integration notes](INTEGRATION.md#combining-selected-changes)
 
 Each PR is based on [main at 39e0060](https://github.com/tone-3000/tone3000-plugin/commit/39e00606870ef0532c8020a029fde9e1d922106f). You can review or merge one without taking any of the others. If you want more than one, the table below estimates the manual merge work for each pair. The [resolution patches](#reproduce-the-three-host-integrations) and [six-PR build](#six-changes-without-manual-resolution) give two starting points for integration tests.

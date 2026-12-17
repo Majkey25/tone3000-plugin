@@ -2,7 +2,9 @@
 
 **[Choose one PR](INDEPENDENT.md)** for a list of independent changes, their exact revisions and what each provides on its own. The desktop PRs all target `main`.
 
-For optional combinations, see the [merge table](COMBINING.md), [routing and update checks](ROUTING-AND-UPDATES.md) and [offline backup combinations](PORTABLE-BACKUPS.md#combining-revisions).
+**[Try all the changes together](REVIEW-BUILDS.md)** with a desktop branch or the full branch including Android. [Watch Bass Foundry inside TONE3000](https://github.com/tone-3000/tone3000-plugin/pull/409) to see the independent Windows VST3 host.
+
+For individual combinations, see the [earlier merge table](COMBINING.md), [routing and update checks](ROUTING-AND-UPDATES.md) and [offline backup combinations](PORTABLE-BACKUPS.md#combining-revisions).
 
 **Android tablets** · The [follow-up for local models and preset backups](android-documents/README.md) targets the existing [tablet port](https://github.com/tone-3000/tone3000-plugin/pull/403) on `feat-android`.
 
