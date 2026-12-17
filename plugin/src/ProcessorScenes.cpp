@@ -64,7 +64,9 @@ struct SceneBlock {
     if (type == ChainBlockType::INSERT || chainBlockTypeToString(type) != tag)
       return false;
     const auto kind = chainEffect(type);
+    effectParams = defaultEffectParams(kind);
     for (const auto& c : effectControls(kind)) {
+      if (!tree.hasProperty(c.key)) continue;
       const auto value = tree[c.key];
       if (!inRange(value, c.min, c.max) ||
           !setEffectParam(effectParams, kind, c.key, static_cast<double>(value)))

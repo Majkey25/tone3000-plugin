@@ -479,14 +479,15 @@ void TONE3000Processor::applyBlockSettings(ChainBlock& block, const juce::ValueT
 
 void TONE3000Processor::serializeChainToTree(
     const std::vector<std::unique_ptr<ChainBlock>>& blocks, juce::ValueTree& chainState,
-    PendingArtwork* artwork) const {
+    PendingArtwork* artwork, PluginSnapshot plugins) const {
   for (const auto& live : blocks) {
     // An auditioned tone is not part of the chain: its position stores what
     // it stands in for.
     const ChainBlock* block = committedBlock(*live);
     if (block == nullptr)
       continue;
-    juce::ValueTree blockState = serializeBlockSettings(*block, artwork == nullptr);
+    const bool linkVendorState = artwork == nullptr && plugins == PluginSnapshot::linked;
+    juce::ValueTree blockState = serializeBlockSettings(*block, linkVendorState);
 
     if (artwork != nullptr && isEffect(block->type)) {
       // Older versions see a free slot here. See chain_snapshot::blockType.

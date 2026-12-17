@@ -342,6 +342,8 @@ juce::Result RetrospectiveRecorder::Take::writeFolder(const juce::File& dir) con
     details->setProperty("interrupted", interrupted);
   }
   details->setProperty("presetAtSave", kFiles[2]);
+  if (preset.hasProperty("pluginStateIncomplete"))
+    details->setProperty("pluginStateIncomplete", true);
   if (!writeWave(dir.getChildFile(kFiles[0]), 0) || !writeWave(dir.getChildFile(kFiles[1]), 2) ||
       !presetfile::write(dir.getChildFile(kFiles[2]), preset) ||
       !dir.getChildFile(kFiles[3]).replaceWithText(juce::JSON::toString(juce::var(details.get())))) {

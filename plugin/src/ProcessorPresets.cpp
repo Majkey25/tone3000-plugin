@@ -128,7 +128,11 @@ std::unique_ptr<t3k::RetrospectiveRecorder::Take> TONE3000Processor::freezeRecor
   auto take = recorder.stop();
   if (take) {
     take->latencySamplesAtSave = getLatencySamples();
+    // Keep the audio even if a vendor refuses to serialize. Tell the
+    // player that this companion preset may use older plug-in settings.
+    const bool captured = capturePluginStates();
     take->preset = capturePresetTree();
+    if (!captured) take->preset.setProperty("pluginStateIncomplete", true, nullptr);
     take->preset.setProperty("id", juce::Uuid().toString(), nullptr);
     take->preset.setProperty("name", "Take " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S"), nullptr);
   }
@@ -290,8 +294,15 @@ std::map<std::string, TONE3000Processor::StagedEngine> TONE3000Processor::planSt
         *offlineCheck = juce::Result::fail("Invalid block. Re-save this preset.");
         return {};
       }
-      if (engine.type == ChainBlockType::INSERT)
+      if (engine.type == ChainBlockType::INSERT) {
+        // Preset loading allows future effects to degrade to an empty
+        // slot. The offline check must never promise the same sound.
+        if (offlineCheck && blockState.hasProperty("effectType")) {
+          *offlineCheck = juce::Result::fail("Unsupported effect. Update before using this preset live.");
+          return {};
+        }
         continue;
+      }
       const ChainBlock* kept = offlineCheck == nullptr ? liveBlock(blockId) : nullptr;
       if (engine.type == ChainBlockType::VST3) {
         // Live promises that a ready cue needs no further disk access.
@@ -506,7 +517,12 @@ int TONE3000Processor::supersedeStagedPreset() {
 
 void TONE3000Processor::applyPreset(const juce::String& presetId, const juce::ValueTree& preset,
                                     StagedPreset* staged, int compareSlot) {
-  capturePluginStates();
+  const bool captured = capturePluginStates();
+  if (!captured && (staged ? staged->compareSlot : compareSlot) >= 0) {
+    // Keep the current rig if it cannot be saved as the outgoing A/B slot.
+    supersedeStagedPreset();
+    return;
+  }
   // The whole chain is replaced and the faceplate parameters jump with it,
   // so the output is muted across the splice.
   ChainEditFade editFade(*this, kSwitchFadeSeconds);

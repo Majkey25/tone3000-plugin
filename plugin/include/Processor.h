@@ -1083,8 +1083,12 @@ private:
   // reading local covers never holds the audio chain lock.
   using PendingArtwork = std::vector<std::pair<juce::ValueTree, juce::String>>;
   static void embedArtwork(PendingArtwork& pending);
+  // Undo should preserve a live vendor window. A/B must remember the
+  // sound on each side independently, even when only a vendor knob moves.
+  enum class PluginSnapshot { linked, frozen };
   void serializeChainToTree(const std::vector<std::unique_ptr<ChainBlock>>& blocks,
-                            juce::ValueTree& chainState, PendingArtwork* artwork) const;
+                            juce::ValueTree& chainState, PendingArtwork* artwork,
+                            PluginSnapshot plugins) const;
 
   // The audition in progress, if any (see beginAudition). `committed` is
   // what the chain holds at the auditioning block's position as far as
@@ -1122,7 +1126,8 @@ private:
   // settings-only; presets embed the model bytes so they load offline.
   // Caller must hold chainMutex. For portable snapshots pass an artwork
   // list and call embedArtwork after releasing the lock.
-  juce::ValueTree captureChainSnapshot(PendingArtwork* artwork = nullptr) const;
+  juce::ValueTree captureChainSnapshot(PendingArtwork* artwork = nullptr,
+                                      PluginSnapshot plugins = PluginSnapshot::linked) const;
   // Record the pre-mutation state before a chain edit. `coalesceKey` groups a
   // continuous gesture (knob/EQ drags) into a single undo step; pass an empty
   // string for discrete edits. Caller must hold chainMutex.

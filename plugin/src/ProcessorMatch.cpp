@@ -235,7 +235,7 @@ TONE3000Processor::CompareSlot TONE3000Processor::captureCompareSlot() const {
   juce::String presetName;
   {
     juce::ScopedLock lock(chainMutex);
-    slot.settings = captureChainSnapshot();
+    slot.settings = captureChainSnapshot(nullptr, PluginSnapshot::frozen);
     appendScenes(slot.settings);
     for (const auto& l : lanes) {
       for (const auto& live : l) {
@@ -295,7 +295,7 @@ bool TONE3000Processor::compareSlotIsCurrent(const CompareSlot& slot) const {
   juce::String presetId, presetName;
   {
     juce::ScopedLock lock(chainMutex);
-    live = captureChainSnapshot();
+    live = captureChainSnapshot(nullptr, PluginSnapshot::frozen);
     appendScenes(live);
     presetId = activePresetId;
     presetName = activePresetName;
@@ -338,6 +338,7 @@ void TONE3000Processor::toggleCompareSlot() {
     // The first toggle: there is no other rig yet. This one is stored as
     // the slot being left and the other slot becomes the live one, so it
     // starts as the same rig and nothing is switched or heard.
+    if (!capturePluginStates()) return;
     CompareSlot baseline = captureCompareSlot();
     {
       juce::ScopedLock lock(chainMutex);
