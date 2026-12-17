@@ -17,10 +17,10 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { platform: ubuntu-24.04, target: { name: backups, sha: 'fec06692ac4da4035e48e8a0cecfed17f0dabcd1' } }
-          - { platform: macos-15, target: { name: backups, sha: 'fec06692ac4da4035e48e8a0cecfed17f0dabcd1' } }
-          - { platform: ios, target: { name: backups, sha: 'fec06692ac4da4035e48e8a0cecfed17f0dabcd1' } }
-          - { platform: ubuntu-24.04, target: { name: scenes, sha: 'fec06692ac4da4035e48e8a0cecfed17f0dabcd1' } }
+          - { platform: ubuntu-24.04, target: { name: backups, sha: '17602ac6fba8611507c7fcc31dbcd67fb7fe8b60' } }
+          - { platform: macos-15, target: { name: backups, sha: '17602ac6fba8611507c7fcc31dbcd67fb7fe8b60' } }
+          - { platform: ios, target: { name: backups, sha: '17602ac6fba8611507c7fcc31dbcd67fb7fe8b60' } }
+          - { platform: ubuntu-24.04, target: { name: scenes, sha: '17602ac6fba8611507c7fcc31dbcd67fb7fe8b60' } }
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
     timeout-minutes: 100
     env:
