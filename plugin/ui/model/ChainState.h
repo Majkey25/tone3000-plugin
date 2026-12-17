@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "ChainEffect.h"
+
 namespace t3k::ui {
 
 // The lanes of the chain, in signal order: `head` (shared, ahead of a
@@ -90,6 +92,7 @@ struct BlockParams {
   double outputGain = 0.5;
   double mix = 1;
   BlockEqParams eq;
+  EffectParams effectParams;
 };
 
 struct ToneModelRef {
@@ -152,8 +155,11 @@ struct ChainItem {
   std::optional<double> inputLevelDbu;
   std::optional<double> outputLevelDbu;
   BlockParams params;
+  ChainEffect effect = ChainEffect::none;
 
+  // Both built-in effects and loaded tones occupy a playable, movable tile.
   bool isTone() const { return !isInsert; }
+  bool isEffect() const { return effect != ChainEffect::none; }
 };
 
 struct PresetInfo {

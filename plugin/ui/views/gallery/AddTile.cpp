@@ -10,8 +10,24 @@ namespace t3k::ui {
 
 AddTile::AddTile(Services& services, std::string blockId, int size)
     : GalleryTile(services, std::move(blockId), size) {
-  setHelpText(help::text(help::Key::addTile));
-  setTitle("Add Tone");
+  services.prefs.addListener(this);
+  prefChanged(UiPrefs::kShowChainEffects);
+}
+
+AddTile::~AddTile() { services().prefs.removeListener(this); }
+
+void AddTile::prefChanged(const juce::String& key) {
+  if (key != UiPrefs::kShowChainEffects && key != UiPrefs::kShowPlugins) return;
+  const bool effects = services().prefs.getBool(UiPrefs::kShowChainEffects, false);
+  const bool plugins = services().backend.supportsHostedPlugins() && services().prefs.getBool(UiPrefs::kShowPlugins, false);
+  if (plugins) {
+    setHelpText(effects ? "Add a tone, a built-in effect or an installed VST3 plug-in."
+                        : "Add a tone or an installed VST3 plug-in.");
+    setTitle(effects ? "Add Tone, Effect or Plug-in" : "Add Tone or Plug-in");
+    return;
+  }
+  setHelpText(help::text(effects ? help::Key::addTileWithEffects : help::Key::addTile));
+  setTitle(effects ? "Add Tone or Effect" : "Add Tone");
 }
 
 void AddTile::setRouting(Routing routing) {

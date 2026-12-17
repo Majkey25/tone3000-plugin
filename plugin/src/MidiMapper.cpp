@@ -8,18 +8,19 @@ MidiMapper::~MidiMapper() {
   cancelPendingUpdate();
 }
 
-MidiMapper::BlockPowerTarget MidiMapper::blockPowerTargetFor(const juce::String& targetId) {
+MidiMapper::BlockTarget MidiMapper::blockTargetFor(const juce::String& targetId) {
   const bool right = targetId.startsWith("rightBlock");
+  const bool pedal = targetId.endsWith("Pedal");
   const int prefixLength = right ? 10 : 5;  // "rightBlock" / "block"
-  if ((!right && !targetId.startsWith("block")) || !targetId.endsWith("Power"))
+  if ((!right && !targetId.startsWith("block")) || (!pedal && !targetId.endsWith("Power")))
     return {};
   const auto middle = targetId.substring(prefixLength, targetId.length() - 5);
-  if (middle.isEmpty() || !middle.containsOnly("0123456789"))
+  if (middle.isEmpty() || middle.length() > 2 || !middle.containsOnly("0123456789"))
     return {};
   const int position = middle.getIntValue();  // 1-based in the id
-  if (position < 1 || position > 64)
+  if (position < 1 || position > kPositionsPerLane)
     return {};
-  return {position - 1, right};
+  return {position - 1, right, pedal};
 }
 
 //==============================================================================
@@ -33,8 +34,10 @@ void MidiMapper::processMidi(const juce::MidiBuffer& midi) {
   if (!tryLock.isLocked())
     return;  // rare contended edit: drop one buffer of MIDI, never block audio
 
-  const bool learning = learnTargetId.isNotEmpty() && capturedNumber < 0;
+  const auto learning = learnMode != LearnMode::off;
   for (const auto metadata : midi) {
+    if (metadata.numBytes != 2 && metadata.numBytes != 3)
+      continue;  // program changes, CCs and notes all fit inline
     const auto msg = metadata.getMessage();
     if (channelFilter != 0 && msg.getChannel() != channelFilter)
       continue;
@@ -48,7 +51,7 @@ void MidiMapper::processMidi(const juce::MidiBuffer& midi) {
       continue;
     }
 
-    if (!msg.isController() && !msg.isNoteOn())
+    if (metadata.numBytes != 3 || (!msg.isController() && !msg.isNoteOn()))
       continue;
     const auto source = msg.isController() ? Source::cc : Source::note;
     const int number = msg.isController() ? msg.getControllerNumber() : msg.getNoteNumber();
@@ -67,7 +70,8 @@ void MidiMapper::processMidi(const juce::MidiBuffer& midi) {
     // Capture the first event and drive nothing. Still track releases in
     // this buffer so learning a pedal never consumes the next actual press.
     if (learning) {
-      if (capturedNumber < 0) {
+      if (capturedNumber < 0 && (learnMode != LearnMode::ccOnly || msg.isController())) {
+        learnMode = LearnMode::off;
         capturedSource = source;
         capturedNumber = number;
         triggerAsyncUpdate();
@@ -80,68 +84,101 @@ void MidiMapper::processMidi(const juce::MidiBuffer& midi) {
   }
 }
 
+std::span<const MidiMapper::PitchPedalMove> MidiMapper::takePitchPedalMoves() noexcept {
+  const juce::SpinLock::ScopedTryLockType tryLock(mapLock);
+  if (!tryLock.isLocked())
+    return {};  // keep pending moves for the next render
+  const std::span<const PitchPedalMove> moves{pedalMoves.data(), pedalMoveCount};
+  // Map edits only remove pending moves. Once the count is zero the span
+  // stays untouched until the audio thread next calls processMidi.
+  pedalMoveCount = 0;
+  return moves;
+}
+
+void MidiMapper::discardPendingPedals(const std::function<bool(const PitchPedalMove&)>& matches) {
+  const juce::SpinLock::ScopedLockType lock(mapLock);
+  auto* first = pedalMoves.data();
+  pedalMoveCount = static_cast<size_t>(std::remove_if(first, first + pedalMoveCount, matches) - first);
+}
+
+void MidiMapper::discardPedalMove(int blockIndex, bool rightLane) noexcept {
+  auto* end = pedalMoves.data() + pedalMoveCount;
+  auto* prior = std::find_if(pedalMoves.data(), end, [&](const PitchPedalMove& move) {
+    return move.blockIndex == blockIndex && move.rightLane == rightLane;
+  });
+  if (prior != end) {
+    std::move(prior + 1, end, prior);
+    --pedalMoveCount;
+  }
+}
+
 void MidiMapper::applyEvent(Mapping& mapping, const juce::MidiMessage& msg, bool rising) {
-  if (mapping.toggle) {
+  const auto normalizedCc = [&] {
+    return static_cast<float>(juce::jmin(127, msg.getControllerValue())) / 127.0f;
+  };
+  if (mapping.toggle && msg.isController()) {
     // Note-ons always fire. For CCs, detect a *press*: any value ≥ 64, or a
     // value < 64 that doesn't follow a ≥ 64 one from this control. A
     // momentary switch (127 then 0) still fires once per stomp (the 0 is
     // its release), while footswitches programmed to send only low values (a
     // common programmable-pedal setup) fire on every message instead of
     // being silently dropped by a plain ≥ 64 gate.
-    if (msg.isController()) {
-      const int value = msg.getControllerValue();
-      const bool press = value >= 64 || mapping.lastCcValue < 64;
-      mapping.lastCcValue = value;
-      if (!press)
-        return;
+    const int value = msg.getControllerValue();
+    const bool press = value >= 64 || mapping.lastCcValue < 64;
+    mapping.lastCcValue = value;
+    if (!press)
+      return;
+  }
+  switch (mapping.kind) {
+    case Kind::blockPedal: {
+      // Keep just the final move per position in arrival order. Both lanes
+      // can address the same shared block, so the latest of those must win.
+      discardPedalMove(mapping.blockIndex, mapping.rightBlock);
+      pedalMoves[pedalMoveCount++] = {mapping.blockIndex, mapping.rightBlock, normalizedCc()};
+      return;
     }
-    switch (mapping.kind) {
-      case Kind::recorderStart:
-      case Kind::recorderSave:
+    case Kind::recorderStart:
+    case Kind::recorderSave:
         if (rising && (pendingRecorder.count == 0 ||
                        (pendingRecorder.count == 1 && pendingRecorder.actions[0] != mapping.kind))) {
           pendingRecorder.actions[pendingRecorder.count++] = mapping.kind;
           triggerAsyncUpdate();
         }
         return;
-      case Kind::blockPower:
-        // Block enable is a locked, undoable chain edit, so hop to the message
-        // thread. XOR keeps rapid double-stomps parity-correct if they land
-        // before the async update runs.
-        (mapping.rightBlock ? pendingRightBlockToggles : pendingBlockToggles)
-            .fetch_xor(juce::uint64(1) << mapping.blockIndex);
-        triggerAsyncUpdate();
-        return;
-      case Kind::stereoMode:
-        // Same deferral as block powers; a flip counter's parity is the XOR
-        // equivalent for a single toggle.
-        pendingStereoToggles.fetch_add(1);
-        triggerAsyncUpdate();
-        return;
-      case Kind::scene:
-        pendingScene.store(mapping.sceneIndex);
-        triggerAsyncUpdate();
-        return;
-      case Kind::tuner:
-        pendingTunerToggles.fetch_add(1);
-        triggerAsyncUpdate();
-        return;
-      case Kind::presetStep:
-        // Preset loads are heavyweight message-thread work; the signed sum
-        // nets rapid prev/next stomps to the right landing spot.
-        pendingPresetSteps.fetch_add(mapping.presetDelta);
-        triggerAsyncUpdate();
-        return;
-      case Kind::parameter: {
-        auto& param = *mapping.param;
-        param.setValueNotifyingHost(param.getValue() < 0.5f ? 1.0f : 0.0f);
-        return;
-      }
+    case Kind::scene:
+      pendingScene.store(mapping.sceneIndex);
+      triggerAsyncUpdate();
+      return;
+    case Kind::blockPower:
+      // Block enable is a locked, undoable chain edit, so hop to the message
+      // thread. XOR keeps rapid double-stomps parity-correct if they land
+      // before the async update runs.
+      (mapping.rightBlock ? pendingRightBlockToggles : pendingBlockToggles)
+          .fetch_xor(juce::uint64(1) << mapping.blockIndex);
+      triggerAsyncUpdate();
+      return;
+    case Kind::stereoMode:
+      // Same deferral as block powers; a flip counter's parity is the XOR
+      // equivalent for a single toggle.
+      pendingStereoToggles.fetch_add(1);
+      triggerAsyncUpdate();
+      return;
+    case Kind::tuner:
+      pendingTunerToggles.fetch_add(1);
+      triggerAsyncUpdate();
+      return;
+    case Kind::presetStep:
+      // Preset loads are heavyweight message-thread work; the signed sum
+      // nets rapid prev/next stomps to the right landing spot.
+      pendingPresetSteps.fetch_add(mapping.presetDelta);
+      triggerAsyncUpdate();
+      return;
+    case Kind::parameter: {
+      auto& param = *mapping.param;
+      param.setValueNotifyingHost(mapping.toggle ? (param.getValue() < 0.5f ? 1.0f : 0.0f) : normalizedCc());
+      return;
     }
-    return;
   }
-
-  mapping.param->setValueNotifyingHost(static_cast<float>(msg.getControllerValue()) / 127.0f);
 }
 
 //==============================================================================
@@ -155,7 +192,7 @@ juce::var MidiMapper::getState() const {
   {
     const juce::SpinLock::ScopedLockType lock(mapLock);
     obj->setProperty("channel", channelFilter);
-    obj->setProperty("learnTargetId", capturedNumber < 0 ? learnTargetId : juce::String());
+    obj->setProperty("learnTargetId", learnMode != LearnMode::off ? learnTargetId : juce::String());
     for (const auto& mapping : mappings) {
       auto* m = new juce::DynamicObject();
       m->setProperty("targetId", mapping.targetId);
@@ -183,32 +220,50 @@ void MidiMapper::setChannelFilter(int channel) {
 void MidiMapper::startLearn(const juce::String& targetId) {
   if (!isValidTarget(targetId))
     return;
+  const auto mode = blockTargetFor(targetId).pedal ? LearnMode::ccOnly : LearnMode::any;
   {
     const juce::SpinLock::ScopedLockType lock(mapLock);
     capturedNumber = -1;
     learnTargetId = targetId;
+    learnMode = mode;
   }
   notifyChanged();
+}
+
+void MidiMapper::clearLearn() {
+  learnMode = LearnMode::off;
+  capturedNumber = -1;
+  learnTargetId.clear();
 }
 
 void MidiMapper::cancelLearn() {
   {
     const juce::SpinLock::ScopedLockType lock(mapLock);
-    capturedNumber = -1;
-    learnTargetId.clear();
+    clearLearn();
   }
   notifyChanged();
 }
 
+bool MidiMapper::eraseMappingAndPendingMoves(const juce::String& targetId) {
+  if (std::erase_if(mappings, [&](const Mapping& m) { return m.targetId == targetId; }) == 0)
+    return false;
+  if (const auto block = blockTargetFor(targetId); block.pedal)
+    discardPedalMove(block.index, block.right);
+  return true;
+}
+
 bool MidiMapper::removeMapping(const juce::String& targetId) {
   bool removed = false;
+  bool cancelled = false;
   {
     const juce::SpinLock::ScopedLockType lock(mapLock);
-    const auto before = mappings.size();
-    std::erase_if(mappings, [&](const Mapping& m) { return m.targetId == targetId; });
-    removed = mappings.size() != before;
+    removed = eraseMappingAndPendingMoves(targetId);
+    if (learnTargetId == targetId && targetId.isNotEmpty()) {
+      clearLearn();
+      cancelled = true;
+    }
   }
-  if (removed)
+  if (removed || cancelled)
     notifyChanged();
   return removed;
 }
@@ -219,14 +274,11 @@ bool MidiMapper::setCcMapping(const juce::String& targetId, int ccNumber) {
   auto mapping = makeMapping(targetId, Source::cc, ccNumber);
   {
     const juce::SpinLock::ScopedLockType lock(mapLock);
-    std::erase_if(mappings, [&](const Mapping& m) { return m.targetId == targetId; });
+    eraseMappingAndPendingMoves(targetId);
     mappings.push_back(std::move(mapping));
-    // Typing supersedes a listen on the same target, including a capture
-    // already waiting for its async commit.
-    if (learnTargetId == targetId) {
-      capturedNumber = -1;
-      learnTargetId.clear();
-    }
+    // Typing supersedes a listen or a pending capture for this target only.
+    if (learnTargetId == targetId)
+      clearLearn();
   }
   notifyChanged();
   return true;
@@ -234,7 +286,7 @@ bool MidiMapper::setCcMapping(const juce::String& targetId, int ccNumber) {
 
 MidiMapper::Mapping MidiMapper::makeMapping(const juce::String& targetId, Source source,
                                             int number) const {
-  const auto block = blockPowerTargetFor(targetId);
+  const auto block = blockTargetFor(targetId);
   const int presetDelta = targetId == kPresetNextTarget   ? 1
                           : targetId == kPresetPrevTarget ? -1
                                                           : 0;
@@ -245,11 +297,12 @@ MidiMapper::Mapping MidiMapper::makeMapping(const juce::String& targetId, Source
                     : targetId == kTunerTarget         ? Kind::tuner
                     : targetId == kRecorderStartTarget ? Kind::recorderStart
                     : targetId == kRecorderSaveTarget  ? Kind::recorderSave
+                    : block.pedal                      ? Kind::blockPedal
                     : block.index >= 0                 ? Kind::blockPower
                                                        : Kind::parameter;
   auto* param = kind == Kind::parameter ? parameters.getParameter(targetId) : nullptr;
   jassert(kind != Kind::parameter || param != nullptr);  // callers validate the id first
-  const bool toggle = kind != Kind::parameter || source == Source::note ||
+  const bool toggle = (kind != Kind::parameter && kind != Kind::blockPedal) || source == Source::note ||
                       (param != nullptr && param->isBoolean());
   return {targetId, kind, param, block.index, block.right, presetDelta, scene, source, number, toggle};
 }
@@ -273,10 +326,9 @@ void MidiMapper::handleAsyncUpdate() {
     const juce::SpinLock::ScopedLockType lock(mapLock);
     if (capturedNumber >= 0) {
       auto mapping = makeMapping(learnTargetId, capturedSource, capturedNumber);
-      std::erase_if(mappings, [&](const Mapping& m) { return m.targetId == learnTargetId; });
+      eraseMappingAndPendingMoves(learnTargetId);
       mappings.push_back(std::move(mapping));
-      capturedNumber = -1;
-      learnTargetId.clear();
+      clearLearn();
       mapDirty.store(true);
     }
     std::swap(recorder, pendingRecorder);
@@ -363,7 +415,7 @@ void MidiMapper::restoreFromValueTree(const juce::ValueTree& tree) {
       if (!child.hasType("Mapping"))
         continue;
       const auto targetId = child.getProperty("targetId").toString();
-      if (!isValidTarget(targetId))
+      if (!isValidTarget(targetId, child.getProperty("source").toString() == "note" ? Source::note : Source::cc))
         continue;  // unknown/renamed target in an old project: drop it
       const auto source = child.getProperty("source").toString();
       const auto number = child.getProperty("number");
@@ -383,8 +435,8 @@ void MidiMapper::restoreFromValueTree(const juce::ValueTree& tree) {
     channelFilter = channel;
     heldCcChannels.fill(0);
     pendingRecorder = {};
-    learnTargetId.clear();
-    capturedNumber = -1;
+    clearLearn();
+    pedalMoveCount = 0;
     mappings = std::move(restored);
     pendingProgram.store(-1);
     pendingPresetSteps.store(0);

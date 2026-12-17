@@ -5,6 +5,7 @@
 #include <array>
 #include <atomic>
 #include <functional>
+#include <span>
 #include <vector>
 
 /**
@@ -24,6 +25,8 @@
  *     only). Positional addressing is deliberate: block ids are ephemeral
  *     (tone swaps, preset loads), but "my second stomp bypasses block 2" is
  *     a pedalboard fact that should survive all of that.
+ *   - Pitch Pedal position ("block1Pedal", "rightBlock1Pedal"): identical
+ *     numbering, but CC only, and inert when that block is not a Pitch Pedal.
  *   - Stereo mode ("stereoEnabled"): chain state, not a parameter, so it
  *     gets the same virtual-target treatment as block powers.
  *   - Preset steps ("presetPrevious" / "presetNext"): fire-per-press
@@ -49,7 +52,7 @@
  *     release). Covers momentary pedals (127 then 0), latching values, and
  *     footswitches that only ever send low values; a plain ≥ 64 gate would
  *     drop that last kind entirely.
- *   - Note-on → trigger or toggle (continuous flips 0 ↔ 1).
+ *   - Note-on on a note-capable target → toggle (continuous flips 0 ↔ 1).
  *   - Program change n → onProgramChange(n), no mapping needed (the
  *     processor loads the nth preset in list order). Only raw-MIDI formats
  *     deliver PC here (Standalone, AU, LV2, CLAP): VST3 strips PC from the
@@ -59,7 +62,8 @@
  * Threading: the audio thread applies mappings under a SpinLock try-lock
  * (skipping one buffer on the rare contended edit) and never mutates the map.
  * Parameter writes go through setValueNotifyingHost, the standard MIDI-learn
- * path, which hosts accept from the processing callback. Everything else is
+ * path, which hosts accept from the processing callback. The processor takes
+ * pedal moves at the next chain render, under its existing chain lock. Other work is
  * deferred to the message thread via AsyncUpdater: learn captures, program
  * changes, preset steps, scenes and block-power / stereo toggles (chain edits take
  * the chain lock and are undoable, so they must never run on the audio
@@ -74,15 +78,27 @@ public:
 
   // Audio thread.
   void processMidi(const juce::MidiBuffer& midi);
+  struct PitchPedalMove {
+    int blockIndex;
+    bool rightLane;
+    float value;
+  };
+  /** Consume the latest CC per position in event order when the chain is
+      available. The span is valid until the next processMidi. */
+  std::span<const PitchPedalMove> takePitchPedalMoves() noexcept;
 
   // Message thread (the UI's calls).
+  /** A manual edit supersedes any controller values still waiting for that
+      block. A shared block can have a different position in each lane. */
+  void discardPendingPedals(const std::function<bool(const PitchPedalMove&)>& matches);
   /** { channel, learnTargetId, mappings: [{ targetId, source, number }] } */
   juce::var getState() const;
   /** Global channel filter: 0 = omni, 1-16 = that channel only. */
   void setChannelFilter(int channel);
   /** Arm learn for a target: the next CC / note-on (passing the channel
-      filter) wins and replaces any existing mapping for that target. Arming
-      a second target re-targets the same armed listen. */
+      filter) wins and replaces any existing mapping for that target.
+      Pitch Pedal listens only for CCs. Arming a second target replaces
+      the previous listen. */
   void startLearn(const juce::String& targetId);
   void cancelLearn();
   bool removeMapping(const juce::String& targetId);
@@ -134,9 +150,10 @@ public:
 
 private:
   enum class Source : int { cc = 0, note = 1 };
+  enum class LearnMode { off, any, ccOnly };
   enum class Kind : int {
     parameter = 0, blockPower = 1, stereoMode = 2, presetStep = 3, tuner = 4, scene = 5,
-    recorderStart = 6, recorderSave = 7
+    recorderStart = 6, recorderSave = 7, blockPedal = 8
   };
 
   /** Virtual target id for the chain's stereo on/off (chain state, not an
@@ -155,13 +172,13 @@ private:
     juce::String targetId;
     Kind kind = Kind::parameter;
     juce::RangedAudioParameter* param = nullptr;  // Kind::parameter only
-    int blockIndex = -1;                          // Kind::blockPower only
-    bool rightBlock = false;                      // Kind::blockPower only: Right lane
+    int blockIndex = -1;                          // positional block targets
+    bool rightBlock = false;                      // positional block targets: Right lane
     int presetDelta = 0;                          // Kind::presetStep only: +1 / -1
     int sceneIndex = -1;                          // Kind::scene only: 0..3
     Source source = Source::cc;
     int number = 0;       // CC number or note number
-    bool toggle = false;  // derived: non-parameter kind, boolean param, or note source
+    bool toggle = false;  // derived: action, boolean param, or note source
     // Audio-thread scratch for CC press detection (see applyEvent): the last
     // controller value seen for this mapping, -1 before the first event.
     int lastCcValue = -1;
@@ -169,15 +186,16 @@ private:
 
   static const char* sourceToString(Source s) { return s == Source::note ? "note" : "cc"; }
 
-  /** Parsed block-power target: index -1 for anything else. */
-  struct BlockPowerTarget {
+  // Bounded by the width of the pending-toggle bitmask.
+  static constexpr int kPositionsPerLane = 64;
+  struct BlockTarget {
     int index = -1;
     bool right = false;
+    bool pedal = false;
   };
 
-  /** "block3Power" → {2, left}, "rightBlock3Power" → {2, right}; index -1
-      for anything else. Bounded by the width of the pending-toggle bitmask. */
-  static BlockPowerTarget blockPowerTargetFor(const juce::String& targetId);
+  /** "block3Power" and "rightBlock3Pedal" both address position 2 (zero-based). */
+  static BlockTarget blockTargetFor(const juce::String& targetId);
 
   static int sceneIndexFor(const juce::String& id) {
     if (id.length() == 6 && id.startsWith("scene") && id[5] >= 'A' && id[5] <= 'D')
@@ -185,16 +203,20 @@ private:
     return -1;
   }
 
-  bool isValidTarget(const juce::String& targetId) const {
-    return blockPowerTargetFor(targetId).index >= 0 || targetId == kStereoTarget ||
-           targetId == kPresetPrevTarget || targetId == kPresetNextTarget ||
-           targetId == kTunerTarget || targetId == kRecorderStartTarget ||
-           targetId == kRecorderSaveTarget || sceneIndexFor(targetId) >= 0 ||
-           parameters.getParameter(targetId) != nullptr;
+  bool isValidTarget(const juce::String& targetId, Source source = Source::cc) const {
+    if (const auto block = blockTargetFor(targetId); block.index >= 0)
+      return !block.pedal || source == Source::cc;
+    return targetId == kStereoTarget || targetId == kPresetPrevTarget || targetId == kPresetNextTarget ||
+           targetId == kRecorderStartTarget || targetId == kRecorderSaveTarget ||
+           sceneIndexFor(targetId) >= 0 || targetId == kTunerTarget || parameters.getParameter(targetId) != nullptr;
   }
 
   Mapping makeMapping(const juce::String& targetId, Source source, int number) const;
   void applyEvent(Mapping& mapping, const juce::MidiMessage& msg, bool rising);
+  // Caller holds mapLock.
+  void clearLearn();
+  void discardPedalMove(int blockIndex, bool rightLane) noexcept;
+  bool eraseMappingAndPendingMoves(const juce::String& targetId);
 
   /** All deferred work lands here on the message thread: commit a pending
       learn capture, deliver program changes and block toggles, and fire
@@ -211,7 +233,10 @@ private:
 
   int channelFilter = 0;  // 0 = omni
 
-  // Under mapLock, so a restore also cancels a Learn awaiting commit.
+  // mapLock keeps each capture with its armed target through retarget,
+  // cancellation, typed assignment and session restore. The audio thread
+  // only touches the mode and captured MIDI data, never the string.
+  LearnMode learnMode = LearnMode::off;
   juce::String learnTargetId;
   Source capturedSource = Source::cc;
   int capturedNumber = -1;
@@ -225,6 +250,10 @@ private:
   } pendingRecorder;
   std::function<void()> onRecorderStart;
   std::function<void()> onRecorderSave;
+
+  // mapLock protects the pending prefix. Only processMidi can grow it.
+  std::array<PitchPedalMove, 2 * kPositionsPerLane> pedalMoves{};
+  size_t pedalMoveCount = 0;
 
   // Audio → message thread deliveries (see class comment).
   std::atomic<int> pendingProgram{-1};  // last PC wins

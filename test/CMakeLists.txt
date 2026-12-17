@@ -62,6 +62,14 @@ target_sources(DspTests PRIVATE
     src/split_crossover_tests.cpp
     src/split_tests.cpp
     src/retrospective_recording_tests.cpp
+    src/time_effects_tests.cpp
+    src/time_effects_processor_tests.cpp
+    src/tap_effects_tests.cpp
+    src/reverb_effect_tests.cpp
+    src/pitch_effects_tests.cpp
+    src/modulation_effects_tests.cpp
+    src/effect_library_tests.cpp
+    src/hosted_plugin_tests.cpp
     src/spread_pre_tests.cpp
     src/spread_tests.cpp
     src/state_cache_tests.cpp
@@ -86,6 +94,8 @@ target_sources(DspTests PRIVATE
     ../plugin/src/PresetBackup.cpp
     ../plugin/src/PresetManager.cpp
     ../plugin/src/Processor.cpp
+    ../plugin/src/HostedPlugin.cpp
+    ../plugin/src/ProcessorPlugins.cpp
     ../plugin/src/ProcessorChain.cpp
     ../plugin/src/ProcessorHistory.cpp
     ../plugin/src/ProcessorMatch.cpp
@@ -101,6 +111,7 @@ target_sources(DspTests PRIVATE
     # also what the plugin itself compiles to everywhere but iOS).
     ../plugin/src/StandaloneStateAutosave.cpp
     ../plugin/src/PitchShift.cpp
+    ../plugin/src/TimeEffects.cpp
     ../plugin/src/StereoOffset.cpp
     ../plugin/src/TunerDetector.cpp
 )

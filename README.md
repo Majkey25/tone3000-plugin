@@ -202,6 +202,28 @@ to delay compensation. At 48 kHz it contributes none. Each host activation
 starts the resampler at the same phase, including when the rate and block
 size stay the same.
 
+### Built-in effects
+
+Enable **Show Effects** in **Plugin Settings → Display**. Open an empty
+**+** and choose **Effects**. Try **Delay** before your amp, then drag it
+after the amp to hear how the repeats change. Open the block to adjust
+the main controls. **Advanced** reveals finer settings for that effect.
+
+The [12 built-in effects](plugin/docs/chain-effects.md) cover time,
+modulation, pitch and envelope tracking. All work offline. Hiding the
+menu keeps your existing blocks audible and editable.
+
+### Use an installed VST3 effect on Windows
+
+In the standalone app, turn on **Plugin Settings → Display → Show Plug-ins**.
+Choose an empty **+**, then **Plug-ins**. Pick a trusted audio effect to open
+its own editor. Close the window to keep playing, or select its tile and
+choose **Open editor** to get it back. Drag the tile before or after an amp
+to change what the effect hears.
+
+The [plug-in guide](plugin/docs/hosted-plugins.md) explains offline recall,
+latency, missing plug-ins and what happens when you move a preset.
+
 ### Signal flow
 
 The full path in processing order (`TONE3000Processor::processBlock` in
@@ -217,7 +239,7 @@ flowchart LR
     RS --> OS(("×N ↑ *"))
     subgraph CHAINS["Tone chains, 48 kHz × oversampling factor"]
         direction LR
-        CL["Left chain\n(NAM / IR blocks;\n2 voices in dual mono\nor under Spread Pre)"]
+        CL["Left chain\n(NAM / IR / effect blocks;\n2 voices in dual mono\nor under Spread Pre)"]
         CR["Right chain\n(stereo mode only)"]
     end
     OS --> CL

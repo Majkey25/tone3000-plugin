@@ -136,6 +136,7 @@ std::unique_ptr<t3k::RetrospectiveRecorder::Take> TONE3000Processor::freezeRecor
 }
 
 juce::var TONE3000Processor::savePreset(const juce::String& rawName) {
+  if (!capturePluginStates()) return {};
   const juce::String name = rawName.trim();
   if (name.isEmpty())
     return {};
@@ -280,17 +281,26 @@ std::map<std::string, TONE3000Processor::StagedEngine> TONE3000Processor::planSt
       if (!blockState.hasType("ChainBlock"))
         continue;
       StagedEngine engine;
-      engine.type = chainBlockTypeFromString(blockState.getProperty("type").toString());
+      engine.type = chainBlockTypeFromString(chain_snapshot::blockType(blockState));
       const std::string blockId = blockState.getProperty("id").toString().toStdString();
       if (offlineCheck != nullptr &&
           (blockId.empty() || !seen.insert(blockId).second ||
-           blockState["type"].toString() != chainBlockTypeToString(engine.type) ||
-           (engine.type != ChainBlockType::INSERT && !blockState.hasProperty("activeModelId")))) {
+           chain_snapshot::blockType(blockState) != chainBlockTypeToString(engine.type) ||
+           (isModel(engine.type) && !blockState.hasProperty("activeModelId")))) {
         *offlineCheck = juce::Result::fail("Invalid block. Re-save this preset.");
         return {};
       }
       if (engine.type == ChainBlockType::INSERT)
         continue;
+      const ChainBlock* kept = offlineCheck == nullptr ? liveBlock(blockId) : nullptr;
+      if (engine.type == ChainBlockType::VST3) continue;
+      if (isEffect(engine.type)) {
+        // Allocate large delay lines on the stage thread. Effects never
+        // consume embedded model bytes, even if a preset includes them.
+        if (kept == nullptr || kept->type != engine.type)
+          engines[blockId] = std::move(engine);
+        continue;
+      }
       engine.toneId = blockState.getProperty("toneId", 0);
       engine.modelId = blockState.getProperty("activeModelId", 0);
       engine.slimSize =
@@ -298,7 +308,6 @@ std::map<std::string, TONE3000Processor::StagedEngine> TONE3000Processor::planSt
 
       // The live block the restore will keep for this entry, if any. Its
       // engine carries over when it already runs the right model.
-      const ChainBlock* kept = offlineCheck == nullptr ? liveBlock(blockId) : nullptr;
       if (kept != nullptr && !kept->holdsTone(engine.type, engine.toneId))
         kept = nullptr;
       if (kept != nullptr && kept->loaded && kept->activeModelId == engine.modelId &&
@@ -336,6 +345,11 @@ bool TONE3000Processor::prepareStagedEngines(StagedPreset& staged, const std::at
     // Let a program change take the staging worker at the next engine.
     // Deliver the rejection even when the new program has the same id.
     if (staged.liveOwner && *staged.liveOwner != presetStageGeneration.load()) break;
+    if (isEffect(engine.type)) {
+      engine.effect = std::make_unique<TimeEffects>();
+      engine.effect->prepare(chainEffect(engine.type), chainSampleRate());
+      continue;
+    }
     const juce::String filename = "model " + juce::String(engine.modelId) +
                                   (engine.type == ChainBlockType::NAM ? ".nam" : ".wav");
     engine.prepared = prepareBlockModelOffThread(engine.type, engine.bytes, filename, engine.slimSize,
@@ -446,6 +460,12 @@ bool TONE3000Processor::installStagedEngine(ChainBlock& block) {
   if (it == stagedEngines->end())
     return false;
   StagedEngine& engine = it->second;
+  if (isEffect(block.type)) {
+    if (engine.type != block.type || !engine.effect)
+      return false;
+    block.effect.swap(engine.effect);
+    return true;
+  }
   if (!engine.prepared.success || !block.holdsTone(engine.type, engine.toneId) ||
       block.activeModelId != engine.modelId)
     return false;
@@ -478,6 +498,7 @@ int TONE3000Processor::supersedeStagedPreset() {
 
 void TONE3000Processor::applyPreset(const juce::String& presetId, const juce::ValueTree& preset,
                                     StagedPreset* staged, int compareSlot) {
+  capturePluginStates();
   // The whole chain is replaced and the faceplate parameters jump with it,
   // so the output is muted across the splice.
   ChainEditFade editFade(*this, kSwitchFadeSeconds);
@@ -668,6 +689,7 @@ bool TONE3000Processor::isChainAtDefault() const {
 }
 
 bool TONE3000Processor::resetToDefault() {
+  capturePluginStates();
   {
     juce::ScopedLock lock(chainMutex);
     if (isChainAtDefault())
