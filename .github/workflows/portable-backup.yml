@@ -1,0 +1,277 @@
+name: Portable backups
+on:
+  push:
+    branches: ['ci/verify-contributions-16-12']
+    paths: ['.github/workflows/portable-backup.yml']
+
+permissions:
+  contents: read
+
+# Test immutable revisions on the fork. Never use release credentials or publish builds.
+jobs:
+  verify:
+    name: ${{ matrix.target.name }} / ${{ matrix.platform }}
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { platform: ubuntu-24.04, target: { name: backups, sha: 'fec06692ac4da4035e48e8a0cecfed17f0dabcd1' } }
+          - { platform: macos-15, target: { name: backups, sha: 'fec06692ac4da4035e48e8a0cecfed17f0dabcd1' } }
+          - { platform: ios, target: { name: backups, sha: 'fec06692ac4da4035e48e8a0cecfed17f0dabcd1' } }
+          - { platform: ubuntu-24.04, target: { name: scenes, sha: 'fec06692ac4da4035e48e8a0cecfed17f0dabcd1' } }
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || matrix.platform }}
+    timeout-minutes: 100
+    env:
+      T3K_UPDATE_NOTICE: '0'
+      T3K_API_DOMAIN: http://127.0.0.1:1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.target.sha }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Confirm source
+        run: |
+          git log -1 --oneline
+          test "$(git rev-parse HEAD)" = "${{ matrix.target.sha }}"
+          git submodule status --recursive
+          uname -sm
+          cmake --version
+      - name: Linux build and test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          # Only Ubuntu packages are needed. Do not fetch unrelated third-party
+          # feeds installed on the runner image.
+          ubuntu=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get "${ubuntu[@]}" update
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends build-essential pkg-config libgtk-3-dev \
+            libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev \
+            libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev \
+            xvfb xauth lilv-utils liblilv-dev lv2-dev meson sordi
+      - name: Exercise ZIP export and both scene recalls with PR 391
+        if: matrix.target.name == 'scenes'
+        run: |
+          git fetch --no-tags --depth=1 https://github.com/Majkey25/tone3000-plugin.git e1969f7b430df35d5884917c1c192e7fae85172c
+          git fetch --no-tags --depth=1 https://github.com/Majkey25/tone3000-plugin.git 39e00606870ef0532c8020a029fde9e1d922106f
+          git diff --binary 39e00606870ef0532c8020a029fde9e1d922106f e1969f7b430df35d5884917c1c192e7fae85172c | git apply --3way
+          python3 - <<'PY'
+          from pathlib import Path
+          file = Path("test/src/scene_tests.cpp")
+          src = file.read_text()
+          anchor = "    ASSERT_TRUE(proc.loadPreset(legacyId));"
+          assert src.count(anchor) == 1
+          src = src.replace(anchor, r'''
+              const auto archive = dir.getChildFile("portable.zip");
+              const auto sets = juce::String(R"([{"name":"Festival","programByPosition":true,"slots":[{"id":")")
+                              + id + R"(","name":"Two sounds"}]}])";
+              juce::String warning;
+              ASSERT_TRUE(proc.presetStoreForTransfer().exportBackup(archive, sets, &warning).wasOk());
+              EXPECT_TRUE(warning.isEmpty()) << warning;
+              ChainTestProcessor offline;
+              offline.setPresetStoreForTesting(dir.getChildFile("other-machine"));
+              offline.setPlayConfigDetails(2, 2, kFs, 128);
+              offline.prepareToPlay(kFs, 128);
+              juce::String lists;
+              auto restoredStore = offline.presetStoreForTransfer();
+              const auto imported = restoredStore.importPresets(archive, {{}, [&](const auto& next) { lists = next; return true; }});
+              ASSERT_TRUE(imported.wasOk()) << imported.getErrorMessage();
+              const auto ref = juce::JSON::parse(lists)[0]["slots"][0]["id"].toString();
+              ASSERT_NE(ref, id);
+              ASSERT_TRUE(offline.loadPreset(ref));
+              ASSERT_TRUE(waitForChainLoaded(offline));
+              ASSERT_TRUE(offline.recallScene(0));
+              EXPECT_NEAR(get(offline, "outputLevel"), 0.45f, 0.0001f);
+              ASSERT_TRUE(offline.recallScene(1));
+              EXPECT_NEAR(get(offline, "outputLevel"), 0.65f, 0.0001f);
+              const auto rigFromZip = offline.getChainState(-1);
+              EXPECT_TRUE(static_cast<bool>(rigFromZip["chain"][0]["loaded"]));
+              EXPECT_TRUE(static_cast<bool>(rigFromZip["chain"][1]["loaded"]));
+          ''' + anchor)
+          file.write_text(src)
+          PY
+      - name: Compile iPad app with embedded AUv3
+        if: matrix.platform == 'ios'
+        run: |
+          cmake --preset ios-simulator
+          cmake --build build-ios --config Release --target TONE3000_Standalone -- \
+            -sdk iphonesimulator \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+          find build-ios -path '*.app/PlugIns/*.appex/Info.plist' -print | grep TONE3000
+      - name: Run the merged scene and backup tests
+        if: matrix.target.name == 'scenes'
+        run: |
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake -DBUILD_AAX=OFF
+          cmake --build build --parallel 2 --target DspTests
+          build/test/DspTests_artefacts/Release/DspTests '--gtest_filter=SceneTest.*:PresetBackupTest.*'
+      - name: Release build
+        id: build
+        if: matrix.platform != 'ios' && runner.os != 'Windows' && matrix.target.name != 'scenes'
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            options=(-DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake -DBUILD_AAX=OFF)
+            jobs=2
+          else
+            options=(-DCMAKE_OSX_ARCHITECTURES="$(uname -m)" -DBUILD_AAX=ON)
+            jobs=$(sysctl -n hw.ncpu)
+          fi
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DT3K_BUILD_UI_TESTBED=ON "${options[@]}"
+          cmake --build build --config Release --parallel "$jobs"
+      - name: Register the Audio Unit on the clean runner
+        if: steps.build.outcome == 'success' && runner.os == 'macOS'
+        run: |
+          components="$HOME/Library/Audio/Plug-Ins/Components"
+          mkdir -p "$components"
+          test ! -e "$components/TONE3000.component"
+          cp -R build/plugin/TONE3000_artefacts/Release/AU/TONE3000.component "$components/"
+          codesign --force --sign - "$components/TONE3000.component"
+          codesign --verify --strict "$components/TONE3000.component"
+          file "$components/TONE3000.component/Contents/MacOS/TONE3000"
+          /usr/libexec/PlistBuddy -c 'Print AudioComponents' "$components/TONE3000.component/Contents/Info.plist"
+          # Ask the registrar to scan before the DSP and editor suites run.
+          auval -a > "$RUNNER_TEMP/registered-au.txt"
+          # A new user component was still absent after both scans on the hosted
+          # Intel image. Refresh only this disposable runner's user registrar.
+          if [[ "$RUNNER_ARCH" == X64 ]] && ! grep -q 'T3K0 TFTF' "$RUNNER_TEMP/registered-au.txt"; then
+            service="gui/$(id -u)/com.apple.audio.AudioComponentRegistrar"
+            if launchctl print "$service" > /dev/null 2>&1; then
+              launchctl kickstart -k "$service"
+            else
+              echo "No GUI audio component registrar in this runner session."
+            fi
+            auval -a | grep -iE 'tone3000|TFTF|T3K0' || echo "Component not yet indexed."
+          fi
+      - name: DSP and gesture tests
+        if: steps.build.outcome == 'success'
+        run: |
+          build/test/EqPinchTests
+          build/test/DspTests_artefacts/Release/DspTests
+      - name: Native UI tests
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        run: |
+          cmd=()
+          if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); fi
+          "${cmd[@]}" ctest --test-dir build/plugin/ui/testbed --no-tests=error --output-on-failure
+      - name: Capture the affected areas
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        run: |
+          ui=build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed
+          cmd=()
+          if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); else ui="$ui.app/Contents/MacOS/UiTestbed"; fi
+          "${cmd[@]}" "$ui" --capture shots/default main-empty main-stereo-branch-merge settings-plugin main-tuner-intune
+          if [ "${{ matrix.target.name }}" = optional-gate ]; then
+            "${cmd[@]}" "$ui" --capture shots/advanced --advanced main-tuner-intune settings-plugin settings-midi-picker chrome-gate-deck
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        with:
+          name: ui-${{ matrix.target.name }}-${{ matrix.platform }}
+          path: shots/**/*.png
+          retention-days: 3
+          if-no-files-found: error
+      - name: Ardour 9 session smoke and reload
+        if: "!cancelled() && steps.build.outcome == 'success' && matrix.platform == 'ubuntu-24.04'"
+        run: |
+          set -euo pipefail
+          docker build --tag t3k-ardour:ci - <<'DOCKERFILE'
+          FROM ubuntu:26.04@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+                ardour ardour-data python3 xvfb xauth libgtk-3-0t64 libasound2t64 libcurl4t64 fonts-dejavu-core \
+              && dpkg-query -W ardour ardour-data \
+              && test -x /usr/lib/ardour9/luasession \
+              && test -x /usr/lib/ardour9/ardour-vst3-scanner \
+              && test -r /usr/lib/ardour9/backends/libdummy_audiobackend.so
+          USER nobody
+          ENV HOME=/tmp LANG=C.UTF-8
+          DOCKERFILE
+          docker run --rm --init --network none --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=512m,mode=1777 \
+            -e T3K_API_DOMAIN -e T3K_UPDATE_NOTICE \
+            --mount "type=bind,src=$PWD/test/e2e,dst=/e2e,readonly" \
+            --mount "type=bind,src=$PWD/build/plugin/TONE3000_artefacts/Release,dst=/plugins,readonly" \
+            t3k-ardour:ci xvfb-run -a python3 -u /e2e/run.py --plugin-dir /plugins \
+            | tee "$RUNNER_TEMP/ardour.log"
+          for scenario in 'smoke LV2' 'smoke VST3' 'state_roundtrip VST3'; do
+            grep -Fq "  PASS  $scenario " "$RUNNER_TEMP/ardour.log"
+          done
+      - name: Fetch and verify portable validators
+        id: tools
+        if: "!cancelled() && steps.build.outcome == 'success' && matrix.platform != 'ubuntu-24.04-arm'"
+        run: |
+          target="$RUNNER_TEMP/validators"
+          mkdir "$target"
+          cd "$target"
+          if [ "$RUNNER_OS" = Linux ]; then
+            pv=Linux
+            cv=ubuntu-22.04
+            pv_hash=c01c49d8063965c4c2dea8324468336768f5c9139e0b1caebde14c2400b55352
+            cv_hash=49edadcfb407ea0dd946ce418300e853fbd2660fa4b0d00e4f19ff8eef24ad90
+          else
+            pv=macOS
+            cv=macos-universal
+            pv_hash=3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f
+            cv_hash=bbec8cd7d18274e549d5d8c12ece3cec54be966129388dd2e742b9957f2ba9f1
+          fi
+          curl -fsSL --retry 3 "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_$pv.zip" -o pv.zip
+          curl -fsSL --retry 3 "https://github.com/free-audio/clap-validator/releases/download/0.4.1/clap-validator-0.4.1-127-g152b982-$cv.zip" -o cv.zip
+          printf '%s  pv.zip\n%s  cv.zip\n' "$pv_hash" "$cv_hash" | shasum -a 256 -c -
+          unzip -q pv.zip
+          unzip -q cv.zip
+          tar -xzf clap-validator-*.tar.gz
+          for bin in pluginval clap-validator; do
+            file=$(find "$PWD" -type f -name "$bin" -print -quit)
+            chmod +x "$file"
+            dirname "$file" >> "$GITHUB_PATH"
+          done
+      - name: CLAP state and audio
+        if: "!cancelled() && steps.tools.outcome == 'success'"
+        run: |
+          cmd=()
+          if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); fi
+          if [ "${{ matrix.target.name }}" = host ] || [ "${{ matrix.target.name }}" = combined ]; then
+            "${cmd[@]}" bash script/validate-plugin.sh CLAP
+          else
+            "${cmd[@]}" clap-validator validate build/plugin/TONE3000_artefacts/Release/CLAP/TONE3000.clap
+          fi
+      - name: VST3 strictness 10
+        if: "!cancelled() && steps.tools.outcome == 'success'"
+        run: |
+          cmd=()
+          if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); fi
+          "${cmd[@]}" bash script/validate-plugin.sh VST3
+      - name: Audio Unit strictness 10
+        if: "!cancelled() && steps.tools.outcome == 'success' && runner.os == 'macOS'"
+        run: |
+          auval -a > "$RUNNER_TEMP/final-au.txt"
+          wc -l "$RUNNER_TEMP/final-au.txt"
+          grep -iE 'tone3000|TFTF|T3K0' "$RUNNER_TEMP/final-au.txt" || head "$RUNNER_TEMP/final-au.txt"
+          auval -v aumf T3K0 TFTF
+          pluginval --strictness-level 10 --timeout-ms 600000 --validate "$HOME/Library/Audio/Plug-Ins/Components/TONE3000.component"
+      - name: LV2 metadata
+        if: "!cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux'"
+        run: |
+          lv2_validate build/plugin/TONE3000_artefacts/Release/LV2/*.lv2/*.ttl
+      - name: LV2 discovery and direct checks without process tracing
+        if: "!cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux'"
+        run: |
+          export LV2_PATH="$PWD/build/plugin/TONE3000_artefacts/Release/LV2"
+          lv2info https://www.tone3000.com/plugin
+          if [ "$RUNNER_ARCH" = X64 ]; then
+            d="$RUNNER_TEMP/lv2lint"
+            git init "$d"
+            git -C "$d" fetch --depth 1 https://github.com/amsynth/lv2lint.git ec29cfed3193a89a8091a4c18e22bb36e6b43b24
+            git -C "$d" checkout --detach FETCH_HEAD
+            # The stock tracer also stalls on the official 0.0.14 release.
+            # Compare direct validation with the baseline workflow on this fork.
+            printf '#undef ENABLE_WRAP_TESTS\n#undef ENABLE_PTRACE_TESTS\n' > "$d/direct.h"
+            CFLAGS="-include $d/direct.h" meson setup "$d/out" "$d" --prefix "$d/tools" -Donline-tests=disabled
+            meson install -C "$d/out"
+            export PATH="$d/tools/bin:$PATH"
+            command -v lv2lint
+            timeout -k 5s 45s xvfb-run -a env GDB='stdbuf -oL -eL' lv2lint -d -S all https://www.tone3000.com/plugin
+          fi
