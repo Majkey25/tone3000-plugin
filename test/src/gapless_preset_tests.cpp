@@ -447,6 +447,43 @@ juce::Result prepareLive(TONE3000Processor& proc, const juce::String& id) {
   return result;
 }
 
+TEST(GaplessPresetTest, LiveStagesAnEffectAndRestoresItsSceneControls) {
+  TempPresetDir tmp;
+  ChainTestProcessor proc;
+  proc.setPresetStoreForTesting(tmp.dir);
+  proc.setPlayConfigDetails(2, 2, kFs, kBlock);
+  proc.prepareToPlay(kFs, kBlock);
+  const auto echo = proc.addEffect(ChainEffect::delay, {});
+  ASSERT_FALSE(echo.empty());
+  ASSERT_TRUE(proc.setBlockParam(echo, "fxTime", 125));
+  ASSERT_TRUE(proc.storeScene(0, "Slap"));
+  ASSERT_TRUE(proc.setBlockParam(echo, "fxTime", 450));
+  ASSERT_TRUE(proc.storeScene(1, "Echo"));
+  const auto id = proc.savePreset("Two delays")["id"].toString();
+  ASSERT_TRUE(id.isNotEmpty());
+  ASSERT_TRUE(proc.resetToDefault());
+
+  const auto result = prepareLive(proc, id);
+  ASSERT_TRUE(result.wasOk()) << result.getErrorMessage().toStdString();
+  ASSERT_TRUE(proc.playLivePreset(id));
+  ASSERT_TRUE(proc.recallScene(0));
+  EXPECT_FLOAT_EQ(static_cast<float>(proc.getChainState(-1)["chain"][0]["params"]["fxTime"]), 125);
+  const auto shortTail = proc.getTailLengthSeconds();
+  juce::MemoryBlock state;
+  proc.getStateInformation(state);
+
+  ChainTestProcessor restored;
+  restored.setPresetStoreForTesting(tmp.dir);
+  restored.setPlayConfigDetails(2, 2, kFs, kBlock);
+  restored.prepareToPlay(kFs, kBlock);
+  restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+  ASSERT_TRUE(restored.recallScene(1));
+  EXPECT_FLOAT_EQ(static_cast<float>(restored.getChainState(-1)["chain"][0]["params"]["fxTime"]), 450);
+  EXPECT_GT(restored.getTailLengthSeconds(), shortTail);
+  ASSERT_TRUE(restored.undoChain());
+  EXPECT_FLOAT_EQ(static_cast<float>(restored.getChainState(-1)["chain"][0]["params"]["fxTime"]), 125);
+}
+
 TEST(GaplessPresetTest, LivePreflightIsSilentCancellableAndConsumedOnce) {
   TempPresetDir tmp;
   ChainTestProcessor proc;

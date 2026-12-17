@@ -293,7 +293,15 @@ std::map<std::string, TONE3000Processor::StagedEngine> TONE3000Processor::planSt
       if (engine.type == ChainBlockType::INSERT)
         continue;
       const ChainBlock* kept = offlineCheck == nullptr ? liveBlock(blockId) : nullptr;
-      if (engine.type == ChainBlockType::VST3) continue;
+      if (engine.type == ChainBlockType::VST3) {
+        // Live promises that a ready cue needs no further disk access.
+        // Loading third-party code here would also bypass local approval.
+        if (offlineCheck != nullptr) {
+          *offlineCheck = juce::Result::fail("VST3 insert. Open this preset outside Live.");
+          return {};
+        }
+        continue;
+      }
       if (isEffect(engine.type)) {
         // Allocate large delay lines on the stage thread. Effects never
         // consume embedded model bytes, even if a preset includes them.
@@ -412,7 +420,7 @@ void TONE3000Processor::buildLivePreset() {
     staged->engines = planStagedEngines(snapshot, staged->scenes.hasMonoPre(), &result);
     if (!prepareStagedEngines(*staged, liveGeneration)) return;
     for (const auto& entry : staged->engines)
-      if (!entry.second.prepared.success) {
+      if (!entry.second.effect && !entry.second.prepared.success) {
         result = juce::Result::fail("Model failed to load. Re-save this preset.");
         break;
       }

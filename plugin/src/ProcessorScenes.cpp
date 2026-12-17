@@ -27,6 +27,7 @@ struct SceneBlock {
   bool enabled = false, normalize = false, irStereo = false;
   float input = 0, output = 0, mix = 0;
   BlockEq eq;
+  EffectParams effectParams;
 
   juce::ValueTree save() const {
     if (id.empty())
@@ -40,6 +41,10 @@ struct SceneBlock {
     tree.setProperty("inputGain", input, nullptr);
     tree.setProperty("outputGain", output, nullptr);
     tree.setProperty("mix", mix, nullptr);
+    // Only the built-in controls are scene-local. A vendor instance
+    // stays live across recalls, including edits in its own window.
+    for (const auto& c : effectControls(chainEffect(type)))
+      tree.setProperty(c.key, effectParams.*c.member, nullptr);
     tree.appendChild(eq.toValueTree(), nullptr);
     return tree;
   }
@@ -49,13 +54,22 @@ struct SceneBlock {
       return true;
     if (!tree.hasType("Block") || !tree["id"].isString() || tree["id"].toString().isEmpty() ||
         tree["id"].toString().getNumBytesAsUTF8() > 128 || !tree["type"].isString() ||
-        (tree["type"] != "nam" && tree["type"] != "ir") ||
         !tree["enabled"].isBool() || !tree["normalize"].isBool() || !tree["irStereo"].isBool() ||
         !inRange(tree["inputGain"], 0, 1) || !inRange(tree["outputGain"], 0, 1) ||
         !inRange(tree["mix"], 0, 1))
       return false;
     id = tree["id"].toString().toStdString();
-    type = chainBlockTypeFromString(tree["type"].toString());
+    const auto tag = tree["type"].toString();
+    type = chainBlockTypeFromString(tag);
+    if (type == ChainBlockType::INSERT || chainBlockTypeToString(type) != tag)
+      return false;
+    const auto kind = chainEffect(type);
+    for (const auto& c : effectControls(kind)) {
+      const auto value = tree[c.key];
+      if (!inRange(value, c.min, c.max) ||
+          !setEffectParam(effectParams, kind, c.key, static_cast<double>(value)))
+        return false;
+    }
     enabled = tree["enabled"];
     normalize = tree["normalize"];
     irStereo = tree["irStereo"];
@@ -320,7 +334,8 @@ bool TONE3000Processor::storeScene(int index, const juce::String& rawName,
           return false;
         slots.push_back({block->id, block->type, block->enabled, block->normalizeEnabled,
                          block->irStereoEnabled, block->inputGainNormalized,
-                         block->outputGainNormalized, block->mixNormalized, block->eq});
+                         block->outputGainNormalized, block->mixNormalized, block->eq,
+                         block->effectParams});
       }
     }
     pushChainHistory();
@@ -553,6 +568,7 @@ bool TONE3000Processor::recallScene(int index) {
         b.inputGainNormalized = slot.input;
         b.outputGainNormalized = slot.output;
         b.mixNormalized = slot.mix;
+        b.effectParams = slot.effectParams;
       }
     }
     stereoEnabled.store(scene->stereo);
@@ -565,6 +581,8 @@ bool TONE3000Processor::recallScene(int index) {
     enforceBranchInputMode();
     chainHistory.recordSceneInputChange(previousInput, inputMode.load());
     pendingAddSide = activeEditSide();
+    midiMapper.discardPendingPedals([](const MidiMapper::PitchPedalMove&) { return true; });
+    refreshEffectTailLength();
     if (rebuild && requeueNamEnginesForVoiceCount())
       fade->releaseWhenChainLoadsSettle();
     sceneTransitionPending |= discontinuity && !fade;

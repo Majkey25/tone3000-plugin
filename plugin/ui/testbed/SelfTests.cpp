@@ -2913,9 +2913,12 @@ struct RecordingButtonTests : juce::UnitTest {
     expect(live.key('R', mods));
     expectEquals(live.backend->recordingWindow, 0);
     live.peer->handleKeyUpOrDown(false);
-    live.window->setWantsKeyboardFocus(true);
-    LiveScenario::focus(*live.window);
+    auto& testWindow = *live.mount->window;
+    const bool wantedFocus = testWindow.getWantsKeyboardFocus();
+    testWindow.setWantsKeyboardFocus(true);
+    LiveScenario::focus(testWindow);
     expect(live.key('R', mods), "window focus uses FocusPolicy");
+    testWindow.setWantsKeyboardFocus(wantedFocus);
     expectEquals(live.backend->recordingWindow, 15);
     live.peer->handleKeyUpOrDown(false);
     expect(live.key('S', mods), "consume Save while armed even before the first sample");
@@ -7565,7 +7568,6 @@ struct MidiMapCommitTests : juce::UnitTest {
     root.services().chain.refresh(true);
     expect(context("block64Pedal").contains("Pitch Pedal") && context("block63Pedal").isEmpty());
     expect(context("block12Power").endsWith("Delay") && context("block13Power").isEmpty());
-    window.setVisible(false);
   }
 };
 
