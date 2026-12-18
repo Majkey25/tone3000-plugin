@@ -118,7 +118,7 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
                         "Choose Effects from the + menu to add built-in effects, even offline. "
                         "Existing effects stay editable when this is off."),
       showPlugins_("Show Plug-ins",
-                        "Use + to add installed VST3 effects, even offline. Existing plug-ins stay editable when this is off."),
+                        "Use + to add installed plug-ins, even offline. Existing plug-ins stay editable when this is off."),
       namSize_("NAM A2 Size",
                "Default size for new NAM blocks. Existing blocks keep their own, so presets load as saved."),
       lite_("A2-Lite", "Sounds great and uses less CPU"),

@@ -38,7 +38,9 @@ juce::String ChainStore::loadingFeedback(const ChainState& before, const ChainSt
           (old->activeModelId != item.activeModelId || old->tone.id != item.tone.id || old->tone.title != item.tone.title);
       if (old != nullptr && old->isTone() && status(*old) == status(item) && !changedModel) continue;
       const auto label = item.tone.title + ", " + where + "position " + juce::String(static_cast<int>(i) + 1);
-      if (status(item) == 2) failures.add("Could not load " + label + ". Use Retry load to try again.");
+      if (item.effect == ChainEffect::vst3 && status(item) == 2)
+        failures.add(label + " is offline. Open the block in the desktop app and choose Reconnect.");
+      else if (status(item) == 2) failures.add("Could not load " + label + ". Use Retry load to try again.");
       else if (status(item) == 0) loading.add(label);
       else {
         loaded.add(label);

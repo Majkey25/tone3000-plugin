@@ -491,7 +491,7 @@ void TONE3000Processor::serializeChainToTree(
 
     if (artwork != nullptr && isEffect(block->type)) {
       // Older versions see a free slot here. See chain_snapshot::blockType.
-      blockState.setProperty("effectType", chainBlockTypeToString(block->type), nullptr);
+      blockState.setProperty("effectType", blockState.hasProperty("pluginFormat") ? juce::String("plugin") : chainBlockTypeToString(block->type), nullptr);
       blockState.setProperty("type", "insert", nullptr);
     }
 

@@ -46,6 +46,7 @@ inline juce::String blockType(const juce::ValueTree& block) {
   const auto type = block.getProperty("type").toString();
   if (type == "insert") {
     const auto effect = block.getProperty("effectType").toString();
+    if (effect == "plugin" && block.hasProperty("pluginFormat")) return "vst3";
     if (effectFromString(effect) != ChainEffect::none)
       return effect;
   }

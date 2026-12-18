@@ -308,7 +308,8 @@ std::map<std::string, TONE3000Processor::StagedEngine> TONE3000Processor::planSt
         // Live promises that a ready cue needs no further disk access.
         // Loading third-party code here would also bypass local approval.
         if (offlineCheck != nullptr) {
-          *offlineCheck = juce::Result::fail("VST3 insert. Open this preset outside Live.");
+          *offlineCheck = juce::Result::fail(blockState.getProperty("pluginFormat", "VST3").toString() +
+                                              " insert. Open this preset outside Live.");
           return {};
         }
         continue;

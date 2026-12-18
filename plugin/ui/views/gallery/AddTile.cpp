@@ -21,8 +21,8 @@ void AddTile::prefChanged(const juce::String& key) {
   const bool effects = services().prefs.getBool(UiPrefs::kShowChainEffects, false);
   const bool plugins = services().backend.supportsHostedPlugins() && services().prefs.getBool(UiPrefs::kShowPlugins, false);
   if (plugins) {
-    setHelpText(effects ? "Add a tone, a built-in effect or an installed VST3 plug-in."
-                        : "Add a tone or an installed VST3 plug-in.");
+    setHelpText(effects ? "Add a tone, a built-in effect or an installed audio plug-in."
+                        : "Add a tone or an installed audio plug-in.");
     setTitle(effects ? "Add Tone, Effect or Plug-in" : "Add Tone or Plug-in");
     return;
   }
