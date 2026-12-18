@@ -468,13 +468,15 @@ void TONE3000Processor::handleAsyncUpdate() {
     serviceHostedPlugins();
     if (std::exchange(repeatPluginService, false)) triggerAsyncUpdate();
   }
+  applyOversamplingSettings();
+  updateLatency();
+
+  // Refresh the library before resolving any deferred host program.
   if (presetImportFinished.exchange(false)) {
     hostProgramInfoCache.clear();
     if (onPresetLibraryChanged) onPresetLibraryChanged();
     updateHostDisplay(ChangeDetails{}.withProgramChanged(true));
   }
-  applyOversamplingSettings();
-  updateLatency();
 
   // A host called setCurrentProgram off the message thread: apply the
   // deferred program change here (last one wins, like MidiMapper's PC path).
@@ -610,9 +612,6 @@ int TONE3000Processor::namEngineVoiceCount(const std::string& blockId) const {
 }
 
 TONE3000Processor::~TONE3000Processor() {
-  // Cancel staging but let any in-progress install or rollback finish.
-  // ThreadPool's default destructor has a timeout and can kill its worker.
-  if (presetTransfers) presetTransfers->removeAllJobs(true, -1);
   for (auto* p : juce::AudioProcessor::getParameters())
     if (auto* control = dynamic_cast<juce::RangedAudioParameter*>(p))
       parameters.removeParameterListener(control->paramID, this);
@@ -621,6 +620,9 @@ TONE3000Processor::~TONE3000Processor() {
   supersedeStagedPreset();
   prepareLivePreset({}, {});
   presetStagePool.removeAllJobs(true, 10000);
+  // Cancel staging but let any in-progress install or rollback finish.
+  // ThreadPool's default destructor has a timeout and can kill its worker.
+  if (presetTransfers) presetTransfers->removeAllJobs(true, -1);
   cancelPendingUpdate();
   {
     juce::ScopedLock lock(stagedPresetLock);
