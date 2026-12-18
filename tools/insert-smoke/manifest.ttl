@@ -1,0 +1,14 @@
+@prefix lv2: <http://lv2plug.in/ns/lv2core#> .
+@prefix doap: <http://usefulinc.com/ns/doap#> .
+@prefix patch: <http://lv2plug.in/ns/ext/patch#> .
+@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+<urn:tone3000:test:intpatch20> a lv2:Plugin ;
+    doap:name "Int Patch" ;
+    lv2:binary <steps.so> ;
+    patch:writable <urn:test:steps> ;
+    lv2:port [ a lv2:InputPort, lv2:AudioPort ; lv2:index 0 ; lv2:symbol "in" ; lv2:name "Input" ],
+             [ a lv2:OutputPort, lv2:AudioPort ; lv2:index 1 ; lv2:symbol "out" ; lv2:name "Output" ],
+             [ a lv2:InputPort, atom:AtomPort ; lv2:index 2 ; lv2:symbol "control" ; lv2:name "Steps" ;
+               lv2:designation lv2:control ; atom:bufferType atom:Sequence ; atom:supports patch:Message ] .
+<urn:test:steps> a lv2:Parameter ; rdfs:range atom:Int ; rdfs:label "Steps" ; lv2:minimum 0 ; lv2:maximum 22 ; lv2:default 0 .
