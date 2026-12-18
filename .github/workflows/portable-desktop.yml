@@ -14,8 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, job: combined, sha: '5b7b670b45ae571dbe9324cf77651f155888bf24' }
-          - { os: macos-15, job: combined, sha: '3a550c68b91f002e5c63208decc961c3b4f79679' }
+          - { os: ubuntu-24.04, job: combined, sha: 'baff7dd1004b5eaff575198b670915bd2fdb3665' }
+          - { os: macos-15, job: combined, sha: '6b2d93da320fa74f27aee3eef3a428569ac27407' }
+          - { os: ubuntu-24.04, job: inserts, sha: 'd64e89e5c8677fb6235a8e477e78218b33276a82' }
+          - { os: macos-15, job: inserts, sha: 'd64e89e5c8677fb6235a8e477e78218b33276a82' }
     timeout-minutes: 90
     env:
       T3K_UPDATE_NOTICE: '0'
@@ -71,12 +73,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 5b7b670b45ae571dbe9324cf77651f155888bf24
+          ref: baff7dd1004b5eaff575198b670915bd2fdb3665
           submodules: recursive
           persist-credentials: false
       - name: Build the simulator app and embedded AUv3
         run: |
-          test "$(git rev-parse HEAD)" = "5b7b670b45ae571dbe9324cf77651f155888bf24"
+          test "$(git rev-parse HEAD)" = "baff7dd1004b5eaff575198b670915bd2fdb3665"
           cmake --preset ios-simulator
           cmake --build build-ios --config Release --target TONE3000_Standalone -- -sdk iphonesimulator ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
           find build-ios -path '*.app/PlugIns/*.appex/Info.plist' -print | grep TONE3000
@@ -84,7 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sha: ['5b7b670b45ae571dbe9324cf77651f155888bf24']
+        sha: ['baff7dd1004b5eaff575198b670915bd2fdb3665']
     name: Tablet release and unit tests / ${{ matrix.sha }}
     runs-on: ubuntu-24.04
     if: github.repository == 'Majkey25/tone3000-plugin'
