@@ -7,8 +7,8 @@
 // #############################
 //
 // Snapshot-based: every chain mutator records the pre-mutation settings
-// (ChainHistory entries are settings-only ValueTrees: tone JSON + params,
-// never model bytes). Undo/redo restore a snapshot by *reconciling* it
+// (tone JSON + params, plus model bytes for a search rig replacement).
+// Undo/redo restore a snapshot by *reconciling* it
 // against the live chains: blocks whose id/tone/model still match keep their
 // loaded engines and in-memory model caches, so undoing a knob tweak costs a
 // few property writes, while undoing a structural edit only reloads the
@@ -197,8 +197,8 @@ void TONE3000Processor::reconcileChainFromTree(const juce::ValueTree& chainState
       // written by builds that persisted the whole cache (issue #127):
       // unreachable through the stored tone, so seeding it would only
       // balloon RAM and ride every later save. Skipping it here is what
-      // slims an already-bloated project on its next save. Undo snapshots
-      // are settings-only (no ModelCache child), so this is a no-op there.
+      // slims an already-bloated project on its next save. Ordinary undo
+      // snapshots have no ModelCache child, so this is a no-op there.
       // (toneJson/activeModelId were applied above, so referencesModel
       // judges against exactly what this restore is installing.)
       const juce::ValueTree cacheState = blockState.getChildWithName("ModelCache");
@@ -279,7 +279,10 @@ TONE3000Processor::Lane TONE3000Processor::restoreChainSnapshot(const juce::Valu
   chainBranch = {branched, homeOf("branchSide"),
                  branched ? split.value_or(BranchSplit::Full) : BranchSplit::Full};
   chainMerge = {static_cast<bool>(snapshot.getProperty("merged", false)), homeOf("mergeSide")};
-  // Before any block loads: the placement sets the voice count they build.
+  // Staged NAMs are checked as each block is reconciled. Use the incoming
+  // stereo mode and Spread placement for that voice count from the start.
+  const bool snapStereo = static_cast<bool>(snapshot.getProperty("stereoEnabled", false));
+  stereoEnabled.store(snapStereo);
   spreadPre.store(static_cast<bool>(snapshot.getProperty("spreadPre", false)));
 
   // Park the live blocks of every lane by id, so the ones the snapshot still
@@ -319,9 +322,6 @@ TONE3000Processor::Lane TONE3000Processor::restoreChainSnapshot(const juce::Valu
   // destroys those after releasing chainMutex (engine teardown is heavy).
   for (auto& [id, b] : live)
     retired.push_back(std::move(b));
-
-  const bool snapStereo = static_cast<bool>(snapshot.getProperty("stereoEnabled", false));
-  stereoEnabled.store(snapStereo);
 
   // Every lane gets its shape for the restored routing, so the rig comes
   // back exactly as it looked when the snapshot was taken.
@@ -376,7 +376,8 @@ bool TONE3000Processor::undoChain() {
     juce::ScopedLock lock(chainMutex);
     if (!chainHistory.canUndo())
       return false;
-    auto state = chainHistory.undo({captureChainSnapshot(), scenes, std::move(params)});
+    auto state = chainHistory.undo({captureChainSnapshot(nullptr, chainHistory.undoNeedsModelData()
+        ? PluginSnapshot::withModels : PluginSnapshot::linked), scenes, std::move(params)});
     params = std::move(state.params);
     // Keep an explicit switch to Right. Otherwise restore the pre-branch
     // feed before the snapshot checks how many NAM voices it needs.
@@ -415,7 +416,8 @@ bool TONE3000Processor::redoChain() {
     juce::ScopedLock lock(chainMutex);
     if (!chainHistory.canRedo())
       return false;
-    auto state = chainHistory.redo({captureChainSnapshot(), scenes, std::move(params)});
+    auto state = chainHistory.redo({captureChainSnapshot(nullptr, chainHistory.redoNeedsModelData()
+        ? PluginSnapshot::withModels : PluginSnapshot::linked), scenes, std::move(params)});
     params = std::move(state.params);
     const int previousInput = inputMode.load();
     retired = restoreChainSnapshot(state.chain, &state.scenes);

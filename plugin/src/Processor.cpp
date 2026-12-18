@@ -496,6 +496,15 @@ void TONE3000Processor::handleAsyncUpdate() {
   dispatchMidiScene();
   // `staged` dies here, outside chainMutex, with the outgoing engines it
   // took over: engine teardown is too heavy to run under the lock.
+
+  // A search rig finished building (or failed to): splice or report it.
+  std::shared_ptr<SearchRigTask> searchRig;
+  {
+    juce::ScopedLock lock(stagedPresetLock);
+    searchRig = std::move(readySearchRig);
+  }
+  if (searchRig != nullptr)
+    applySearchRig(searchRig);
 }
 
 // Message thread. Boundary plus a powered pitch shifter's window; read from
@@ -622,13 +631,22 @@ TONE3000Processor::~TONE3000Processor() {
   // or rollback already in progress finish, even if it exceeds the timeout
   // that ThreadPool's destructor uses before killing a worker.
   if (presetTransfers) presetTransfers->removeAllJobs(true, -1);
-  supersedeStagedPreset();
+  // No editor remains to receive a cancellation during destruction. Drain
+  // downloads before stage jobs: a finishing download can enqueue a build,
+  // and a build can wake this processor's AsyncUpdater.
+  {
+    juce::ScopedLock lock(chainMutex);
+    pendingSearchRigDone = nullptr;
+    supersedeStagedPreset();
+  }
   prepareLivePreset({}, {});
-  presetStagePool.removeAllJobs(true, 10000);
+  loadingThreadPool.removeAllJobs(true, -1);
+  presetStagePool.removeAllJobs(true, -1);
   cancelPendingUpdate();
   {
     juce::ScopedLock lock(stagedPresetLock);
     readyStagedPreset.reset();
+    readySearchRig.reset();
   }
 
   releaseResources();
@@ -1168,6 +1186,13 @@ void TONE3000Processor::releaseResources() {
   gateLearn.invalidate();
   inputLoop.prepare(0);
   juce::Logger::writeToLog("[Processor] releaseResources() called");
+
+  // A host reset: a search rig still loading is dropped, and the rig stays
+  // as it is (see loadSearchRig).
+  {
+    juce::ScopedLock lock(chainMutex);
+    cancelSearchRigLocked("The host reset audio before the search rig was ready.");
+  }
 
   // The worker pool only lives while the host is running audio callbacks
   // (prepareToPlay restarts it). Stopping here also guarantees no worker

@@ -81,21 +81,6 @@ void TONE3000Processor::normalizeLaneInserts(Lane& l, int slotsBefore) {
   }
 }
 
-// Everything loadTone/swapTone need from a raw tone JSON string.
-struct TONE3000Processor::ParsedTone {
-  bool valid = false;
-  int toneId = 0;
-  int firstModelId = 0;
-  juce::String modelUrl;
-  juce::String modelName;
-  ChainBlockType type = ChainBlockType::NAM;
-  // Parsed tone with its models pruned to just the one being loaded; native
-  // only ever stores the active model; the catalog stays on the API and the
-  // UI pages it in for the picker.
-  juce::var toneVar;
-  juce::String toneJson;  // `toneVar` re-serialized (what the block persists)
-};
-
 namespace {
 
 // The engine type a tone requires, from its parsed JSON (`format`, with the
@@ -1078,7 +1063,7 @@ void TONE3000Processor::loadToneInBackground(const std::string& blockId, int fir
   }
 
   PreparedBlockModel prepared =
-      prepareBlockModelOffThread(type, modelData, filename, namSlimSize, reserveSceneVoice);
+      prepareBlockModelOffThread(type, modelData, filename, namSlimSize, reserveSceneVoice ? 2 : 0);
   const bool applied = prepared.success;
 
   // A swapped tone's previous engine may still be audibly processing; let
@@ -1179,7 +1164,7 @@ void TONE3000Processor::switchModelInBackground(const std::string& blockId, int 
       modelName + (blockTypeForPrepare == ChainBlockType::NAM ? ".nam" : ".wav");
 
   PreparedBlockModel prepared =
-      prepareBlockModelOffThread(blockTypeForPrepare, modelData, filename, namSlimSize, reserveSceneVoice);
+      prepareBlockModelOffThread(blockTypeForPrepare, modelData, filename, namSlimSize, reserveSceneVoice ? 2 : 0);
   const bool applied = prepared.success;
 
   // The outgoing model keeps processing until this moment; fade it out on

@@ -486,7 +486,7 @@ void TONE3000Processor::serializeChainToTree(
     const ChainBlock* block = committedBlock(*live);
     if (block == nullptr)
       continue;
-    const bool linkVendorState = artwork == nullptr && plugins == PluginSnapshot::linked;
+    const bool linkVendorState = artwork == nullptr && plugins != PluginSnapshot::frozen;
     juce::ValueTree blockState = serializeBlockSettings(*block, linkVendorState);
 
     if (artwork != nullptr && isEffect(block->type)) {
@@ -495,7 +495,7 @@ void TONE3000Processor::serializeChainToTree(
       blockState.setProperty("type", "insert", nullptr);
     }
 
-    if (artwork != nullptr && isModel(block->type)) {
+    if ((artwork != nullptr || plugins == PluginSnapshot::withModels) && isModel(block->type)) {
       juce::ValueTree cacheState("ModelCache");
       for (const auto& [modelId, modelData] : block->modelCache) {
         // Only models the block's tone still references are persisted: the
@@ -523,7 +523,7 @@ void TONE3000Processor::serializeChainToTree(
       blockState.appendChild(cacheState, nullptr);
 
       const auto url = block->toneVar["local_image"].toString();
-      if (url.isNotEmpty()) artwork->emplace_back(blockState, url);
+      if (artwork != nullptr && url.isNotEmpty()) artwork->emplace_back(blockState, url);
     }
 
     chainState.appendChild(blockState, nullptr);
