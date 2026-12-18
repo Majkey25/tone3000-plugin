@@ -76,7 +76,7 @@ int main() {
   std::cout << "PASS LV2 Int patch, stopped snapshot, recall and all 80 samples at gain 13" << std::endl;
 
 #if JUCE_PLUGINHOST_LADSPA
-  const auto file = base.getChildFile("amp.so");
+  const auto file = base.getParentDirectory().getChildFile("amp.so");
   auto amp = HostedPlugin::open(file, nullptr, error);
   if (!amp || !amp->ready() || amp->formatName() != "LADSPA") {
     std::cerr << error << std::endl;

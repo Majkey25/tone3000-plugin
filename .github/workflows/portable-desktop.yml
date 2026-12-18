@@ -1,4 +1,4 @@
-name: Check the integrated desktop, iPad and tablet builds
+name: Exercise the integrated editors and the recorder timing warning
 on:
   push:
     branches: ['ci/verify-contributions-16-12']
@@ -14,10 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, job: combined, sha: 'baff7dd1004b5eaff575198b670915bd2fdb3665' }
-          - { os: macos-15, job: combined, sha: '6b2d93da320fa74f27aee3eef3a428569ac27407' }
-          - { os: ubuntu-24.04, job: inserts, sha: 'd64e89e5c8677fb6235a8e477e78218b33276a82' }
-          - { os: macos-15, job: inserts, sha: 'd64e89e5c8677fb6235a8e477e78218b33276a82' }
+          - { os: ubuntu-24.04, job: combined, sha: '30c8709e4e06045ecac6d070fb269468564dbebc' }
+          - { os: macos-15, job: combined, sha: '6fd5d2a771b3695231a86b687d5e624dbf2230f3' }
     timeout-minutes: 90
     env:
       T3K_UPDATE_NOTICE: '0'
@@ -40,7 +38,7 @@ jobs:
             libasound2-dev libjack-jackd2-dev libxext-dev libx11-xcb-dev libwebp-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev \
             libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev \
             xvfb xauth lilv-utils liblilv-dev lv2-dev ladspa-sdk
-      - name: Build unsigned desktop apps and tests
+      - name: Build the combined editor
         id: build
         run: |
           test "$(git rev-parse HEAD)" = "${{ matrix.sha }}"
@@ -53,63 +51,14 @@ jobs:
             jobs=$(sysctl -n hw.ncpu)
           fi
           cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DBUILD_AAX=OFF -DT3K_BUILD_UI_TESTBED=ON "${options[@]}"
-          cmake --build build --config Release --target TONE3000_Standalone DspTests UiTestbed --parallel "$jobs"
-      - name: Exercise the processor
-        if: "!cancelled() && steps.build.outcome == 'success'"
-        run: |
-          cmd=()
-          if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); fi
-          "${cmd[@]}" build/test/DspTests_artefacts/Release/DspTests
+          cmake --build build --config Release --target UiTestbed --parallel "$jobs"
       - name: Exercise the editor
         if: "!cancelled() && steps.build.outcome == 'success'"
         run: |
           cmd=()
           if [ "$RUNNER_OS" = Linux ]; then cmd=(xvfb-run -a); fi
+          for attempt in 1 2 3; do
+            echo "Recorder run $attempt"
+            T3K_UI_TEST_FILTER="Retrospective recording" "${cmd[@]}" ctest --test-dir build/plugin/ui/testbed --no-tests=error --verbose
+          done
           "${cmd[@]}" ctest --test-dir build/plugin/ui/testbed --no-tests=error --output-on-failure --verbose
-  ipad:
-    if: github.repository == 'Majkey25/tone3000-plugin'
-    runs-on: macos-15
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: baff7dd1004b5eaff575198b670915bd2fdb3665
-          submodules: recursive
-          persist-credentials: false
-      - name: Build the simulator app and embedded AUv3
-        run: |
-          test "$(git rev-parse HEAD)" = "baff7dd1004b5eaff575198b670915bd2fdb3665"
-          cmake --preset ios-simulator
-          cmake --build build-ios --config Release --target TONE3000_Standalone -- -sdk iphonesimulator ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
-          find build-ios -path '*.app/PlugIns/*.appex/Info.plist' -print | grep TONE3000
-  tablet:
-    strategy:
-      fail-fast: false
-      matrix:
-        sha: ['baff7dd1004b5eaff575198b670915bd2fdb3665']
-    name: Tablet release and unit tests / ${{ matrix.sha }}
-    runs-on: ubuntu-24.04
-    if: github.repository == 'Majkey25/tone3000-plugin'
-    timeout-minutes: 75
-    env:
-      T3K_UPDATE_NOTICE: '0'
-      T3K_API_DOMAIN: http://127.0.0.1:1
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ matrix.sha }}
-          submodules: recursive
-          persist-credentials: false
-      - name: Install Linux headers for JUCE host tools
-        run: |
-          options=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
-          sudo apt-get "${options[@]}" update
-          sudo apt-get "${options[@]}" install -y --no-install-recommends libasound2-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libcurl4-openssl-dev
-      - name: Build the ARM64 tablet app
-        working-directory: android
-        run: |
-          test "$(git rev-parse HEAD)" = "${{ matrix.sha }}"
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          export PATH="$JAVA_HOME/bin:$PATH"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;27.1.12297006" "cmake;4.1.2"
-          bash gradlew --no-daemon --max-workers=2 assembleRelease testDebugUnitTest

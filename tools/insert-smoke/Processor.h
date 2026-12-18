@@ -5,6 +5,6 @@
 // Only the storage location is substituted in this isolated insert test.
 struct TONE3000Processor {
   static juce::File getSettingsFile() {
-    return juce::File::getCurrentWorkingDirectory().getChildFile("profile/settings");
+    return juce::File::getCurrentWorkingDirectory().getParentDirectory().getChildFile("profile/settings");
   }
 };

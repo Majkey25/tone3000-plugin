@@ -16,8 +16,8 @@ jobs:
         include:
           - { os: ubuntu-24.04, subject: inserts, sha: 'b08830e84f0bf80321b36ce2fb1abe6a4cafc9d3' }
           - { os: macos-15, subject: inserts, sha: 'b08830e84f0bf80321b36ce2fb1abe6a4cafc9d3' }
-          - { os: ubuntu-24.04, subject: full, sha: '10b1e6ecfdb9eef3258dbd732aa0831a2ab337d6' }
-          - { os: macos-15, subject: desktop, sha: '07367d3d23be924ca1545c27879db08e3e69bbb1' }
+          - { os: ubuntu-24.04, subject: full, sha: '30c8709e4e06045ecac6d070fb269468564dbebc' }
+          - { os: macos-15, subject: desktop, sha: '6fd5d2a771b3695231a86b687d5e624dbf2230f3' }
     timeout-minutes: 90
     env:
       T3K_UPDATE_NOTICE: '0'
@@ -71,7 +71,7 @@ jobs:
           cd app/samples
           cmd=()
           if [ "$RUNNER_OS" = Linux ]; then
-            cp "$(dpkg -L ladspa-sdk | grep '/amp.so$' | head -1)" .
+            cp "$(dpkg -L ladspa-sdk | grep '/amp.so$' | head -1)" ../amp.so
             cmd=(xvfb-run -a)
           fi
           export LV2_PATH="$(pwd -P)"
