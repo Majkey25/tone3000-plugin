@@ -112,6 +112,8 @@ target_sources(DspTests PRIVATE
     # is iOS-standalone-only and this suite never runs there (the stub is
     # also what the plugin itself compiles to everywhere but iOS).
     ../plugin/src/StandaloneStateAutosave.cpp
+    ../plugin/src/InputLoop.cpp
+    src/input_loop_tests.cpp
     ../plugin/src/PitchShift.cpp
     ../plugin/src/TimeEffects.cpp
     ../plugin/src/StereoOffset.cpp

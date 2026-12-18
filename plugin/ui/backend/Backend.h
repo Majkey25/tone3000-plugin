@@ -18,6 +18,7 @@
 
 #include "../../include/GateLearn.h"
 #include "ChainEffect.h"
+class InputLoop;
 
 namespace t3k::ui {
 
@@ -42,6 +43,7 @@ public:
 class Backend {
 public:
   virtual ~Backend() = default;
+  virtual InputLoop* practiceLoop() { return nullptr; }
 
   // Push notifications from the processor. Chain changes are polled by
   // revision instead (see chainRevision), which is cheaper than an event per

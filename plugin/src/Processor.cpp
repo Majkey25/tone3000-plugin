@@ -508,6 +508,7 @@ void TONE3000Processor::updateLatency() {
         PitchShift::windowFromIndex(static_cast<int>(std::lround(paramRefs.pitchWindow->load())));
     latency += PitchShift::latencySamples(window, hostSampleRate);
   }
+  inputLoop.setLatency(latency);
   setLatencySamples(latency);  // no-op (no host notification) when unchanged
 }
 
@@ -966,6 +967,7 @@ void TONE3000Processor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   // still run in bounded slices, without falling back to one frame per pass.
   if (samplesPerBlock <= 0)
     samplesPerBlock = 512;
+  inputLoop.prepare(sampleRate);
   maxBlockSize = samplesPerBlock;
 
   tuner.prepare(sampleRate);
@@ -1164,6 +1166,7 @@ void TONE3000Processor::releaseResources() {
   inputProbe.cancel();
   recorder.suspend();
   gateLearn.invalidate();
+  inputLoop.prepare(0);
   juce::Logger::writeToLog("[Processor] releaseResources() called");
 
   // The worker pool only lives while the host is running audio callbacks
@@ -2303,6 +2306,15 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     }
   }
 
+  // Loop the selected DI before the controls being auditioned. The output
+  // pass starts on the same callback and sample as the next loop boundary.
+  using Route = InputLoop::Route;
+  // A mono device hides the Left/Right selector. Never let a stale
+  // selection silence one side of an imported stereo file.
+  const auto route = monoSource ? Route::sum
+                   : mode == InputMode::Left ? Route::left : mode == InputMode::Right ? Route::right
+                   : sumToMono ? Route::sum : Route::stereo;
+  const int printOffset = inputLoop.input(buffer, route);
   // Save the selected input before gain and gate, then the actual host
   // output at scope exit, including any fades, tuner mute and DSP latency.
   t3k::RetrospectiveRecorder::Block recording(
@@ -2706,6 +2718,7 @@ void TONE3000Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     else
       loudnessMatch.measure(buffer, cacheMatchGain);
   }
+  if (printOffset >= 0) inputLoop.output(buffer, printOffset);
 }
 
 // ##################
@@ -2888,6 +2901,7 @@ void TONE3000Processor::startAutoOffset() {
   // and the measurement needs two live chains.
   if (isNonRealtime() || !stereoEnabled.load())
     return;
+  inputLoop.stop();
   autoOffset.arm();
 }
 

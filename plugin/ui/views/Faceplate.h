@@ -39,6 +39,8 @@
 
 namespace t3k::ui {
 
+class LoopPanel;
+
 class Faceplate : public juce::Component,
                   private ChainStore::Listener,
                   private AutoMeasure::Listener,
@@ -101,6 +103,7 @@ private:
 
   // Mono-mode spread makes the balance trim audible on a stereo rig.
   ParamBinding spreadEnabled_;
+  std::unique_ptr<LoopPanel> loop_;
 };
 
 }  // namespace t3k::ui
