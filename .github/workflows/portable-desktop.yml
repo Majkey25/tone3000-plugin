@@ -1,4 +1,4 @@
-name: Check desktop plug-in formats and shared features
+name: Check the integrated desktop, iPad and tablet builds
 on:
   push:
     branches: ['ci/verify-contributions-16-12']
@@ -14,12 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, job: inserts, sha: '946e77ea7d5f2900aeb5b92a0a12ec58253a7a3b' }
-          - { os: macos-15, job: inserts, sha: '946e77ea7d5f2900aeb5b92a0a12ec58253a7a3b' }
-          - { os: ubuntu-24.04, job: search, sha: 'e1d432fa529624f9122ddb0b013f2a4ba75bc967' }
-          - { os: macos-15, job: search, sha: 'e1d432fa529624f9122ddb0b013f2a4ba75bc967' }
-          - { os: ubuntu-24.04, job: backup, sha: '04d25092201edba0f8567663894c32fae3b57498' }
-          - { os: macos-15, job: backup, sha: '04d25092201edba0f8567663894c32fae3b57498' }
+          - { os: ubuntu-24.04, job: combined, sha: '5b7b670b45ae571dbe9324cf77651f155888bf24' }
+          - { os: macos-15, job: combined, sha: '3a550c68b91f002e5c63208decc961c3b4f79679' }
     timeout-minutes: 90
     env:
       T3K_UPDATE_NOTICE: '0'
@@ -75,12 +71,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 9335132d0193f6cdceb73e356a6ac10b9aa6756b
+          ref: 5b7b670b45ae571dbe9324cf77651f155888bf24
           submodules: recursive
           persist-credentials: false
       - name: Build the simulator app and embedded AUv3
         run: |
-          test "$(git rev-parse HEAD)" = "9335132d0193f6cdceb73e356a6ac10b9aa6756b"
+          test "$(git rev-parse HEAD)" = "5b7b670b45ae571dbe9324cf77651f155888bf24"
           cmake --preset ios-simulator
           cmake --build build-ios --config Release --target TONE3000_Standalone -- -sdk iphonesimulator ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
           find build-ios -path '*.app/PlugIns/*.appex/Info.plist' -print | grep TONE3000
@@ -88,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sha: ['9335132d0193f6cdceb73e356a6ac10b9aa6756b']
+        sha: ['5b7b670b45ae571dbe9324cf77651f155888bf24']
     name: Tablet release and unit tests / ${{ matrix.sha }}
     runs-on: ubuntu-24.04
     if: github.repository == 'Majkey25/tone3000-plugin'
