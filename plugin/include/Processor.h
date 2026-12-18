@@ -1648,6 +1648,7 @@ private:
       int modelId = 0;
     };
     int generation = 0;
+    SceneBank originalScenes;
     juce::ValueTree baseline;  // settings snapshot the user approved against
     juce::ValueTree snapshot;  // the download job attaches model caches
     std::vector<Model> models;

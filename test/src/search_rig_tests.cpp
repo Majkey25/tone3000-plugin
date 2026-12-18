@@ -532,6 +532,24 @@ TEST_F(SearchRigTest, MixEditBeforeDeferredRevisionBumpWins) {
   EXPECT_FALSE(proc.undoChain());
 }
 
+TEST_F(SearchRigTest, SavingASceneDuringDownloadKeepsThePlayersRig) {
+  seedMonoRig(proc);
+  auto catalog = fullCatalog();
+  catalog->hold.store(true);
+  proc.setSearchRigFetcherForTesting(fetcherFor(catalog));
+  const auto original = rigFingerprint();
+  Answer answer;
+  proc.loadSearchRig(threeToneRig(), revisionOf(proc), answer.callback());
+  const bool started = catalog->waitForFetch();
+  const bool stored = started && proc.storeScene(0, "Solo");
+  catalog->hold.store(false);
+  ASSERT_TRUE(stored);
+  ASSERT_TRUE(answer.wait());
+  EXPECT_TRUE(answer.text().contains("changed")) << answer.text();
+  EXPECT_EQ(rigFingerprint(), original);
+  EXPECT_TRUE(proc.clearScene(0));
+}
+
 TEST_F(SearchRigTest, PresetLoadOrUndoWhileLoadingCancels) {
   seedMonoRig(proc);
   ASSERT_TRUE(proc.setBlockParam("old-cab", "enabled", 0.0));  // something to undo

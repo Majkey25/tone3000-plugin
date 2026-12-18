@@ -677,7 +677,9 @@ void TONE3000Processor::finishSearchRig(int generation, const juce::String& erro
 bool TONE3000Processor::searchRigBaselineHolds(const SearchRigTask& task) const {
   // A knob or EQ gesture updates the block immediately and its revision
   // later. Faceplate edits can conversely move the revision alone.
-  if (!captureChainSnapshot().isEquivalentTo(task.baseline))
+  // Scenes are immutable and shared separately from the settings snapshot.
+  if (scenes.active != task.originalScenes.active || scenes.slots != task.originalScenes.slots ||
+      !captureChainSnapshot().isEquivalentTo(task.baseline))
     return false;
 
   // A staged NAM with stale requirements would be discarded and requeued
@@ -797,6 +799,7 @@ void TONE3000Processor::loadSearchRig(const juce::StringArray& toneJsons,
     cancelSearchRigLocked("A newer search rig replaced this one.");
     task->generation = searchRigGeneration.load();
     task->baseline = approval.baseline;
+    task->originalScenes = scenes;
     if (isSpreadPre())
       task->snapshot.setProperty("spreadPre", true, nullptr);
     task->namVoices = wantedNamVoices(false);
