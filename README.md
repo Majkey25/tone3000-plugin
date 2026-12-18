@@ -207,6 +207,10 @@ builds this repo's own `CMakeLists.txt`; with Android Studio installed:
 See [`docs/android.md`](docs/android.md) for the SDK versions, wireless
 debugging with an interface plugged in, and the USB Direct audio driver.
 
+## Practice with a loop
+
+In the desktop standalone app, turn on **Plugin Settings → Show Loop Player**. Record a dry riff beside Input or open an audio or MIDI file. Press **Loop** or **Play** and adjust your sound. At Output, **Record pass** captures one processed loop. Save both WAV files before closing the app. See the [Loop Player guide](plugin/docs/loop-player.md).
+
 ## Audio processing
 
 The plugin is a JUCE processor running a chain of NAM and IR blocks, anchored
@@ -231,10 +235,11 @@ menu keeps your existing blocks audible and editable.
 ### Use an installed VST3 effect on Windows
 
 In the standalone app, turn on **Plugin Settings → Display → Show Plug-ins**.
-Choose an empty **+**, then **Plug-ins**. Pick a trusted audio effect to open
-its own editor. Close the window to keep playing, or select its tile and
-choose **Open editor** to get it back. Drag the tile before or after an amp
-to change what the effect hears.
+Choose an empty **+**, then **Plug-ins**. Pick a trusted audio effect. Its
+card opens with the effect's own editor inside, next to the level, mix and EQ
+controls. The window button in the card header moves the editor to its own
+window. **Show in card** or closing that window brings it back. Drag the tile
+before or after an amp to change what the effect hears.
 
 The [plug-in guide](plugin/docs/hosted-plugins.md) explains offline recall,
 latency, missing plug-ins and what happens when you move a preset.

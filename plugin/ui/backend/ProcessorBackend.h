@@ -37,6 +37,7 @@ public:
   // forwarding needs.
   ProcessorBackend(TONE3000Processor& processor, juce::Component& peerHost);
   ~ProcessorBackend() override;
+  InputLoop* practiceLoop() override { return processor_.practiceLoop(); }
 
   juce::RangedAudioParameter* parameter(const juce::String& id) override;
 
@@ -56,6 +57,7 @@ public:
   std::string addPlugin(const juce::File&, const std::string&, juce::String&) override;
   bool reconnectPlugin(const std::string&, const juce::File&, juce::String&) override;
   bool showPlugin(const std::string&) override;
+  std::unique_ptr<PluginView> createPluginView(const std::string&) override;
   juce::var loadLocalTonePath(const juce::File& source, const std::string& targetInsertId) override;
   LocalToneLoader localToneLoader(const std::string& targetInsertId) override;
   bool swapTone(const std::string& blockId, const juce::String& toneJson) override;

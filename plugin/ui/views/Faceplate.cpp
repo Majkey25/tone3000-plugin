@@ -1,4 +1,5 @@
 #include "Faceplate.h"
+#include "LoopPanel.h"
 
 #include <array>
 
@@ -296,6 +297,14 @@ Faceplate::Faceplate(Services& services)
   balance_.setExplicitFocusOrder(2);
   output_.setExplicitFocusOrder(3);
 
+  if (auto* deck = services_.backend.practiceLoop()) {
+    loop_ = std::make_unique<LoopPanel>(*deck);
+    inputSection_.addChildComponent(loop_->input);
+    outputSection_.addChildComponent(loop_->output);
+    loop_->input.setExplicitFocusOrder(3);
+    loop_->output.setExplicitFocusOrder(4);
+  }
+
   for (auto* p : {&spreadEnabled_, &gateEnabled_, &pitchEnabled_, &matchEnabled_})
     p->onChange = [this] { syncFlags(); };
   services_.prefs.addListener(this);
@@ -313,7 +322,7 @@ Faceplate::~Faceplate() {
 void Faceplate::autoMeasureChanged() { autoBalance_.setOn(services_.autoBalance.listening()); }
 
 void Faceplate::prefChanged(const juce::String& key) {
-  if (key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl ||
+  if (key == UiPrefs::kShowLoop || key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl ||
       key == UiPrefs::kShowMatchControl)
     syncFlags();
 }
@@ -332,6 +341,13 @@ void Faceplate::focusOfChildComponentChanged(FocusChangeType) {
 }
 
 void Faceplate::syncFlags() {
+  if (loop_) {
+    const bool show = services_.prefs.getBool(UiPrefs::kShowLoop, false);
+    if (loop_->input.isVisible() != show) {
+      loop_->showButtons(show);
+      resized();
+    }
+  }
   const auto& chain = services_.chain.state();
 
   // Effects: the view setting decides (gate on, pitch off by default),
@@ -407,7 +423,8 @@ void Faceplate::resized() {
   // fixed; the input group grows when the input-mode button shows, and the
   // effects cluster holds whichever of gate / pitch is showing (none: the
   // cluster leaves the row and four peers spread).
-  const int inputW = primary + (inputMode_->isVisible() ? kGroupGap + inputMode_->getWidth() : 0);
+  const int inputW = primary + (inputMode_->isVisible() ? kGroupGap + inputMode_->getWidth()
+                                 : loop_ && loop_->input.isVisible() ? kGroupGap + box : 0);
   const bool gate = gate_.isVisible(), pitch = pitch_.isVisible();
   const int effectsW =
       (gate ? GateGroup::kWidth : 0) + (gate && pitch ? kEffectsGap : 0) + (pitch ? PitchGroup::kWidth : 0);
@@ -428,6 +445,7 @@ void Faceplate::resized() {
   // Input [+ mode]
   input_.setTopLeftPosition(at(x), knobY(primary));
   inputMode_->setTopLeftPosition(at(x) + primary + kGroupGap, chromeY);
+  if (loop_) loop_->input.setTopLeftPosition(at(x) + primary + kGroupGap, chromeY + box + 4);
   x += inputW + gap;
 
   // Effects: Gate + power (+ deck), Pitch + power (+ deck)
@@ -464,6 +482,7 @@ void Faceplate::resized() {
   // [=][Bal][Output]: the (=) sits on the outer edge, keeping Bal next to the
   // main knob.
   autoBalance_.setTopLeftPosition(at(x), chromeY);
+  if (loop_) loop_->output.setTopLeftPosition(at(x), chromeY + box + 4);
   balance_.setTopLeftPosition(at(x) + box + kGroupGap, knobY(secondary));
   output_.setTopLeftPosition(at(x) + box + kGroupGap + secondary + kGroupGap, knobY(primary));
 

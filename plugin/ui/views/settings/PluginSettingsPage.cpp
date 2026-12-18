@@ -92,6 +92,8 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
       services_(services),
       infoBar_("Show Info Bar",
                "Shows help text on hover explaining what elements do, plus keyboard shortcuts and a CPU meter."),
+      showLoop_("Show Loop Player",
+                "Record a riff or play audio and MIDI files at Input. Record one processed pass at Output."),
       showGate_("Show Gate", "Reduces unwanted noise like hum and hiss while you're playing."),
       showPitch_("Show Pitch Shift",
                  "Transpose your instrument up or down without retuning or use a MIDI expression pedal for "
@@ -199,6 +201,10 @@ PluginSettingsPage::PluginSettingsPage(Services& services)
   showScenes_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowScenes, on); };
   showLiveMode_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowLiveMode, on); };
   showRecorder_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowRecorderControl, on); };
+  if (services_.backend.practiceLoop()) {
+    showLoop_.onChange = [this](bool on) { services_.prefs.setBool(UiPrefs::kShowLoop, on); };
+    add(display_, showLoop_);
+  }
   add(display_, showGate_);
   add(display_, showPitch_);
   add(display_, showMatch_);
@@ -358,6 +364,7 @@ PluginSettingsPage::~PluginSettingsPage() {
 
 void PluginSettingsPage::prefChanged(const juce::String& key) {
   if (key == UiPrefs::kShowRecorderControl) syncRecorderPref();
+  if (key == UiPrefs::kShowLoop) showLoop_.setValue(services_.prefs.getBool(key, false));
   if (key == UiPrefs::kShowHints || key == UiPrefs::kShowGateControl || key == UiPrefs::kShowPitchControl ||
       key == UiPrefs::kShowChainEffects || key == UiPrefs::kShowPlugins ||
       key == UiPrefs::kBranchTools ||
@@ -373,6 +380,7 @@ void PluginSettingsPage::syncRecorderPref() {
 
 void PluginSettingsPage::syncPrefs() {
   infoBar_.setValue(services_.hints.enabled());
+  showLoop_.setValue(services_.prefs.getBool(UiPrefs::kShowLoop, false));
   showGate_.setValue(services_.prefs.getBool(UiPrefs::kShowGateControl, true));
   showPitch_.setValue(services_.prefs.getBool(UiPrefs::kShowPitchControl, false));
   showMatch_.setValue(services_.prefs.getBool(UiPrefs::kShowMatchControl, false));

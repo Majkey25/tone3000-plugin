@@ -60,6 +60,7 @@ private:
   FormGroup display_{"Display"}, models_{"NAM models"}, processing_{"Audio processing"};
 
   ToggleRow infoBar_;
+  ToggleRow showLoop_;
   // Powered effects and populated scene banks remain visible regardless.
   ToggleRow showGate_, showPitch_, showMatch_, showScenes_, showLiveMode_, showRecorder_;
   ToggleRow branchTools_;

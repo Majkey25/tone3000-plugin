@@ -313,6 +313,9 @@ void BlockCard::buildHeader() {
 
   info_.onClick = [this] { setShowInfo(!showInfo_); };
   addChildComponent(info_);
+  popOut_.setComponentID("togglePluginWindow");
+  popOut_.onClick = [this] { togglePluginWindow(); };
+  addChildComponent(popOut_);
   share_.onClick = [this] { share(); };
   addChildComponent(share_);
   swap_.onClick = [this] {
@@ -383,33 +386,7 @@ void BlockCard::buildBody() {
 }
 
 void BlockCard::buildEffectControls() {
-  if (effect() == ChainEffect::vst3) {
-    editor_ = std::make_unique<PillButton>("Open editor", PillButton::Style::outline);
-    editor_->setComponentID("openPluginEditor");
-    editor_->setHelpText("Open the plug-in's own window. Closing the window keeps the effect running.");
-    editor_->onClick = [this] {
-      const juce::Component::SafePointer<BlockCard> self(this);
-      if (!services_.backend.showPlugin(blockId()) && self) services_.toast.show("Could not open the editor.");
-    };
-    body_.addChildComponent(*editor_);
-    if (services_.backend.supportsHostedPlugins()) {
-      reconnect_ = std::make_unique<PluginPicker>(services_.backend, "Reconnect");
-      reconnect_->onPick = [this](const juce::File& file) {
-        // Vendor setup can pump the message loop and dismiss this card.
-        const juce::Component::SafePointer<BlockCard> self(this);
-        const auto id = blockId();
-        juce::String error;
-        const bool connected = services_.backend.reconnectPlugin(id, file, error);
-        if (!self || blockId() != id) return;
-        if (!connected)
-          services_.toast.show(error.isEmpty() ? "Could not reconnect the plug-in." : error);
-        else
-          services_.backend.showPlugin(id);
-      };
-      body_.addChildComponent(*reconnect_);
-    }
-    return;
-  }
+  if (effect() == ChainEffect::vst3) return buildPluginControls();
   for (const auto& c : effectControls(effect())) {
     auto& slot = effectSlots_.emplace_back(std::make_unique<EffectSlot>(*this, c));
     body_.addChildComponent(*slot);
@@ -428,12 +405,93 @@ void BlockCard::buildEffectControls() {
 }
 
 void BlockCard::syncEffectControls() {
-  if (editor_) {
-    editor_->setLabel(block_.loaded ? "Open editor" : block_.modelLoading ? "Loading..." : "Windows standalone only");
-    editor_->setEnabled(block_.loaded);
-  }
+  if (effect() == ChainEffect::vst3) return syncPluginControls();
   for (auto& slot : effectSlots_) slot->sync(block_.params.effectParams);
   image_.setEffect(block_);
+}
+
+void BlockCard::buildPluginControls() {
+  editor_ = std::make_unique<PillButton>("Open editor", PillButton::Style::outline);
+  editor_->setComponentID("openPluginEditor");
+  editor_->setHelpText("Open the plug-in's own window. Closing the window keeps the effect running.");
+  editor_->onClick = [this] {
+    if (pluginPlace() == PluginView::Place::window) {
+      togglePluginWindow();
+      return;
+    }
+    const juce::Component::SafePointer<BlockCard> self(this);
+    if (!services_.backend.showPlugin(blockId()) && self) services_.toast.show("Could not open the editor.");
+  };
+  body_.addChildComponent(*editor_);
+  if (services_.backend.supportsHostedPlugins()) {
+    reconnect_ = std::make_unique<PluginPicker>(services_.backend, "Reconnect");
+    reconnect_->onPick = [this](const juce::File& file) {
+      // Vendor setup can pump the message loop and dismiss this card.
+      const juce::Component::SafePointer<BlockCard> self(this);
+      const auto id = blockId();
+      juce::String error;
+      const bool connected = services_.backend.reconnectPlugin(id, file, error);
+      if (!self || blockId() != id) return;
+      if (!connected)
+        services_.toast.show(error.isEmpty() ? "Could not reconnect the plug-in." : error);
+      else if (!pluginView_)
+        services_.backend.showPlugin(id);  // a card with a view docks the editor itself
+    };
+    body_.addChildComponent(*reconnect_);
+  }
+  // Last in the body: nothing in the card draws over the vendor's window.
+  pluginView_ = services_.backend.createPluginView(block_.blockId);
+  if (pluginView_) {
+    pluginView_->onChanged = [this] {
+      syncPluginControls();
+      setBodyView();
+    };
+    body_.addChildComponent(*pluginView_);
+  }
+}
+
+void BlockCard::syncPluginControls() {
+  const auto place = pluginPlace();
+  const bool windowed = place == PluginView::Place::window;
+  if (editor_) {
+    editor_->setLabel(!block_.loaded ? (block_.modelLoading ? "Loading..." : "Windows standalone only")
+                      : windowed     ? "Show in card"
+                                     : "Open editor");
+    editor_->setHelpText(windowed ? help::text(help::Key::pluginDockInline)
+                                  : "Open the plug-in's own window. Closing the window keeps the effect running.");
+    editor_->setEnabled(block_.loaded);
+  }
+  popOut_.setVisible(pluginView_ != nullptr && block_.loaded && place != PluginView::Place::none);
+  popOut_.setOpen(windowed);
+  popOut_.setHelpText(help::text(windowed ? help::Key::pluginDockInline : help::Key::pluginPopOut));
+  image_.setEffect(block_);
+}
+
+PluginView::Place BlockCard::pluginPlace() const {
+  return pluginView_ ? pluginView_->place() : PluginView::Place::none;
+}
+
+bool BlockCard::showsPluginView() const {
+  return body() == Body::tone && block_.loaded && pluginPlace() == PluginView::Place::inside;
+}
+
+int BlockCard::pluginViewWidth() {
+  return kWidth - 2 - 2 * kBodyPadding - 3 * theme::kKnobSizeSecondary - 3 * kBodyGap;
+}
+
+void BlockCard::togglePluginWindow() {
+  if (!pluginView_) return;
+  // Vendor code can pump messages and close this card.
+  const juce::Component::SafePointer<BlockCard> self(this);
+  const bool open = pluginPlace() != PluginView::Place::window;
+  if (open)
+    pluginView_->popOut();
+  else
+    pluginView_->bringBack();
+  if (self == nullptr) return;
+  if (open && pluginPlace() != PluginView::Place::window) services_.toast.show("Could not open the editor.");
+  syncPluginControls();
+  setBodyView();
 }
 
 // Sync from native
@@ -742,7 +800,10 @@ void BlockCard::setBodyView() {
   if (block_.isEffect()) {
     if (advanced_) advanced_->setVisible(view == Body::tone);
     const bool missing = reconnect_ && block_.loadFailed;
-    if (editor_) editor_->setVisible(view == Body::tone && !missing);
+    const bool inside = showsPluginView();
+    if (pluginView_) pluginView_->setVisible(inside);
+    imageFrame_.setVisible(view != Body::eq && !inside);
+    if (editor_) editor_->setVisible(view == Body::tone && !missing && !inside);
     if (reconnect_) reconnect_->setVisible(view == Body::tone && missing);
     for (auto& slot : effectSlots_)
       slot->setVisible(view == Body::tone && slot->advanced() == advanced_->isOpen());
@@ -760,6 +821,8 @@ void BlockCard::setBodyView() {
 }
 
 int BlockCard::preferredHeight() {
+  if (showsPluginView())
+    return std::max(kHeight, 2 + kHeaderHeight + 2 * kBodyPadding + pluginView_->heightFor(pluginViewWidth()));
   if (body() != Body::info) return kHeight;
   const int metaW = kWidth - 2 - 2 * kBodyPadding - kImageSizeInfo - kBodyGap;
   const int bodyH = kBodyPadding + std::max(kImageSizeInfo, meta_.heightFor(metaW)) + kInfoBottomPad;
@@ -772,7 +835,8 @@ void BlockCard::resized() {
   layoutHeader(inner.removeFromTop(kHeaderHeight));
 
   // The 275px body's last 2px hide under the card's bottom border.
-  const auto bodyArea = body() == Body::info ? inner : inner.withHeight(kBodyHeight);
+  // A docked editor can make the card taller than the design body.
+  const auto bodyArea = body() == Body::info ? inner : inner.withHeight(std::max(kBodyHeight, inner.getHeight()));
   body_.setBounds(bodyArea);
   const auto local = body_.getLocalBounds();
   if (eqEditor_) eqEditor_->setBounds(local);
@@ -801,7 +865,7 @@ void BlockCard::layoutHeader(juce::Rectangle<int> header) {
   // Right cluster, laid right to left; EQ stays rightmost in its pill so
   // opening grows left only.
   int right = row.getRight();
-  for (auto* b : std::initializer_list<juce::Component*>{&remove_, &swap_, &share_, &info_}) {
+  for (auto* b : std::initializer_list<juce::Component*>{&remove_, &swap_, &share_, &info_, &popOut_}) {
     if (!b->isVisible()) continue;
     centreAt(*b, right - b->getWidth());
     right -= b->getWidth() + kHeaderGap;
@@ -868,6 +932,7 @@ void BlockCard::layoutToneBody(juce::Rectangle<int> body) {
   const int centreW = mixX - kBodyGap - centreX;
   if (block_.isEffect()) {
     if (showEq_) return;
+    if (pluginView_) pluginView_->setBounds(centreX, content.getY(), centreW, content.getHeight());
     const int cy = content.getCentreY();
     imageFrame_.setBounds(centreX, cy - kImageSize / 2, kImageSize, kImageSize);
     image_.setBounds(imageFrame_.getLocalBounds());
