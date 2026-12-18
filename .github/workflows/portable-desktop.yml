@@ -2,6 +2,7 @@ name: Check desktop plug-in formats and shared features
 on:
   push:
     branches: ['ci/verify-contributions-16-12']
+    paths: ['.github/workflows/portable-desktop.yml']
 permissions:
   contents: read
 jobs:
@@ -13,10 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, job: inserts, sha: 'b5d841dced84234ce21e3773515cbc03b2246a00' }
-          - { os: macos-15, job: inserts, sha: 'b5d841dced84234ce21e3773515cbc03b2246a00' }
-          - { os: ubuntu-24.04, job: search, sha: '11ff0b18d0c3a211ed16563265a998035d200913' }
-          - { os: macos-15, job: search, sha: '11ff0b18d0c3a211ed16563265a998035d200913' }
+          - { os: ubuntu-24.04, job: inserts, sha: '946e77ea7d5f2900aeb5b92a0a12ec58253a7a3b' }
+          - { os: macos-15, job: inserts, sha: '946e77ea7d5f2900aeb5b92a0a12ec58253a7a3b' }
+          - { os: ubuntu-24.04, job: search, sha: 'e1d432fa529624f9122ddb0b013f2a4ba75bc967' }
+          - { os: macos-15, job: search, sha: 'e1d432fa529624f9122ddb0b013f2a4ba75bc967' }
           - { os: ubuntu-24.04, job: backup, sha: '04d25092201edba0f8567663894c32fae3b57498' }
           - { os: macos-15, job: backup, sha: '04d25092201edba0f8567663894c32fae3b57498' }
     timeout-minutes: 90
