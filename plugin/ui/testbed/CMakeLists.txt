@@ -48,6 +48,9 @@ target_sources(UiTestbed PRIVATE
     SelfTests.h
     SelfTests.cpp
     GateLearnTests.cpp
+    InstrumentFocusTests.cpp
+    SearchRigTests.cpp
+    AudioRigModalTests.cpp
 )
 
 target_compile_definitions(UiTestbed PRIVATE
@@ -65,6 +68,7 @@ target_link_libraries(UiTestbed PRIVATE
     juce::juce_gui_extra
     juce::juce_audio_processors
     juce::juce_audio_utils
+    juce::juce_dsp
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags
 )

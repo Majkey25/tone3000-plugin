@@ -20,9 +20,10 @@ struct SceneBank {
  * Bounded undo/redo history of chain snapshots.
  *
  * Ownership/threading: owned by the processor and only touched while
- * `chainMutex` is held, so it needs no locking of its own. Entries are
- * settings-only ValueTrees (tone JSON + params, never model bytes). A hosted
- * effect shares one settings record across edits to the same instance.
+ * `chainMutex` is held, so it needs no locking of its own. Entries usually
+ * hold only settings. A search rig replaces every block and its cache, so
+ * both directions of that step also carry the models for offline restore.
+ * Hosted effects share a settings record across edits to one instance.
  *
  * Undo model: mutators push the *pre-mutation* snapshot. Undo hands back the
  * top entry and stores the caller's current snapshot on the redo stack; redo
@@ -47,7 +48,8 @@ private:
   struct Entry {
     State state;
     juce::String key;          // coalesce key ("" = never coalesce)
-    juce::int64 lastTouchMs;   // last time this gesture touched the entry
+    juce::int64 lastTouchMs;
+    bool includeModelData = false;   // last time this gesture touched the entry
   };
 
 public:
@@ -66,6 +68,9 @@ public:
   bool canUndo() const noexcept { return !undoStack.empty(); }
   bool canRedo() const noexcept { return !redoStack.empty(); }
 
+  bool undoNeedsModelData() const { return canUndo() && undoStack.back().includeModelData; }
+  bool redoNeedsModelData() const { return canRedo() && redoStack.back().includeModelData; }
+
   /** True when this mutation continues the gesture already captured on top of
       the undo stack; the caller should skip snapshotting entirely. */
   bool shouldCoalesce(const juce::String& key) {
@@ -81,12 +86,12 @@ public:
 
   /** Push the pre-mutation snapshot. Clears the redo stack and trims the
       oldest entries beyond kMaxDepth. */
-  void push(State preMutationState, const juce::String& key, Retired* retired = nullptr) {
+  void push(State preMutationState, const juce::String& key, Retired* retired = nullptr, bool includeModelData = false) {
     if (retired != nullptr)
       redoStack.swap(retired->redo);
     else
       redoStack.clear();
-    undoStack.push_back({std::move(preMutationState), key, juce::Time::currentTimeMillis()});
+    undoStack.push_back({std::move(preMutationState), key, juce::Time::currentTimeMillis(), includeModelData});
     if (undoStack.size() > kMaxDepth) {
       if (retired != nullptr)
         retired->oldest = std::move(undoStack.front().state);
@@ -99,7 +104,7 @@ public:
   State undo(State currentState) {
     if (!undoStack.back().state.params.isValid())
       currentState.params = {};
-    redoStack.push_back({std::move(currentState), {}, 0});
+    redoStack.push_back({std::move(currentState), {}, 0, undoNeedsModelData()});
     auto out = std::move(undoStack.back().state);
     undoStack.pop_back();
     return out;
@@ -110,7 +115,7 @@ public:
   State redo(State currentState) {
     if (!redoStack.back().state.params.isValid())
       currentState.params = {};
-    undoStack.push_back({std::move(currentState), {}, 0});
+    undoStack.push_back({std::move(currentState), {}, 0, redoNeedsModelData()});
     auto out = std::move(redoStack.back().state);
     redoStack.pop_back();
     return out;

@@ -58,6 +58,7 @@ target_sources(DspTests PRIVATE
     src/scene_tests.cpp
     src/preset_backup_tests.cpp
     ../plugin/ui/services/UiPrefs.cpp
+    src/search_rig_tests.cpp
     src/processor_tests.cpp
     src/split_crossover_tests.cpp
     src/split_tests.cpp
