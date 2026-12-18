@@ -217,13 +217,14 @@ The [12 built-in effects](plugin/docs/chain-effects.md) cover time,
 modulation, pitch and envelope tracking. All work offline. Hiding the
 menu keeps your existing blocks audible and editable.
 
-### Use an installed VST3 effect on Windows
+### Use an installed effect in the desktop app
 
 In the standalone app, turn on **Plugin Settings → Display → Show Plug-ins**.
-Choose an empty **+**, then **Plug-ins**. Pick a trusted audio effect. Its
-card opens with the effect's own editor inside, next to the level, mix and EQ
-controls. The window button in the card header moves the editor to its own
-window. **Show in card** or closing that window brings it back. Drag the tile
+Choose an empty **+**, then **Plug-ins**. Pick a trusted VST3 or LV2.
+On macOS you can also use Audio Unit v2 components. Linux builds with the
+LADSPA SDK also support LADSPA. The block shows the plug-in controls next
+to level, mix and EQ. Use the window button to open the full editor in its
+own window. **Show in card** or closing that window brings it back. Drag the tile
 before or after an amp to change what the effect hears.
 
 The [plug-in guide](plugin/docs/hosted-plugins.md) explains offline recall,

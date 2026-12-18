@@ -107,7 +107,7 @@ void ToneImage::setTone(const juce::String& imageUrl, const juce::String& gear, 
 
 juce::String ToneImage::effectReadout(const ChainItem& block) {
   if (block.effect == ChainEffect::vst3)
-    return block.loaded ? "VST3" : block.modelLoading ? "Loading" : "Offline";
+    return block.loaded ? block.tone.format.toUpperCase() : block.modelLoading ? "Loading" : "Offline";
   const auto controls = effectControls(block.effect);
   if (controls.empty()) return {};
   const auto& params = block.params.effectParams;
