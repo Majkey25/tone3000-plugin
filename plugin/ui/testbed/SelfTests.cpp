@@ -2675,12 +2675,21 @@ struct RecordingButtonTests : juce::UnitTest {
     showTestWindow(window);
     auto& root = host.pluginRoot();
     root.services().prefs.setBool(UiPrefs::kShowRecorderControl, true);
+    // JUCE posts both clicks. Wait for the controls before recording, but
+    // never pump messages between the interruption and the Keep action.
     drive::clickByHelp(root, "Retrospective recording:");
-    auto* bars = drive::buttonNamed(root, "Bars");
-    expect(bars != nullptr);
-    if (!bars) return;
+    juce::Button* bars = nullptr;
+    const auto opened = LiveScenario::until([&] {
+      bars = drive::buttonNamed(root, "Bars");
+      return bars != nullptr && bars->isEnabled();
+    });
+    expect(opened, "Opening Recorder should reveal the Bars control");
+    if (!opened) return;
     drive::click(root, *bars);
-    expect(bars->getToggleState());
+    expect(LiveScenario::until([&] {
+      auto* selected = drive::buttonNamed(root, "Bars");
+      return selected != nullptr && selected->getToggleState();
+    }), "Select Bars before starting the interrupted take");
     backend.onRecorderStart();
     backend.recordedMs = 100;
     backend.position.interrupted = true;
