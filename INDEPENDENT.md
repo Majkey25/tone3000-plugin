@@ -18,29 +18,52 @@ Choose a single row below. Each desktop PR starts from [main at 39e0060](https:/
 | [#402 Effects](https://github.com/tone-3000/tone3000-plugin/pull/402) | Insert any of twelve built-in effects. Edit basic or advanced controls and move the block across the amp. | `main` | [`ba3da25`](https://github.com/Majkey25/tone3000-plugin/commit/ba3da25b3a3f78b373639f0f0692b8a41faf0367) | 18 |
 | [#405 Updates](https://github.com/tone-3000/tone3000-plugin/pull/405) | Control update notices. Windows standalone players can opt into verified downloads and installation on quit. | `main` | [`513bbd9`](https://github.com/Majkey25/tone3000-plugin/commit/513bbd902cf22d2d288b78f9a0159d420bbb707f) | 3 |
 | [#406 Android Files](https://github.com/tone-3000/tone3000-plugin/pull/406) | Read local models and IRs and transfer preset archives using Android document providers. | `feat-android` | [`1f8b580`](https://github.com/Majkey25/tone3000-plugin/commit/1f8b5808b8f4fa7ac8c7e5cae7a73d1b296ed35a) | 2 |
-| [#407 Offline preset backups](https://github.com/tone-3000/tone3000-plugin/pull/407) | Verify and restore preset ZIPs through the existing controls. Preserve scenes and show order when present. | `main` | [`74e01de`](https://github.com/Majkey25/tone3000-plugin/commit/74e01de0cebd71d2d9b2695e42e10f4347f8a34c) | 11 |
-| [#409 Plug-ins](https://github.com/tone-3000/tone3000-plugin/pull/409) | Insert trusted VST3 audio effects installed on Windows and open their own editors from the standalone app. | `main` | [`1291259`](https://github.com/Majkey25/tone3000-plugin/commit/1291259ca475d3078e8c944311b05206b492c844) | 3 |
+| [#407 Offline preset backups](https://github.com/tone-3000/tone3000-plugin/pull/407) | Verify and restore preset ZIPs through the existing controls. Preserve saved scenes, setlists and third-party settings when present. | `main` | [`04d2509`](https://github.com/Majkey25/tone3000-plugin/commit/04d25092201edba0f8567663894c32fae3b57498) | 17 |
+| [#409 Plug-ins](https://github.com/tone-3000/tone3000-plugin/pull/409) | Add installed effects to the desktop standalone app and detach or dock the editor. Each OS supports different formats. | `main` | [`b08830e`](https://github.com/Majkey25/tone3000-plugin/commit/b08830e84f0bf80321b36ce2fb1abe6a4cafc9d3) | 18 |
+| [#411 Loop Player](https://github.com/tone-3000/tone3000-plugin/pull/411) | Loop a take or a WAV, AIFF or MIDI file through the rig. Save the dry input and one processed pass separately. | `main` | [`51e5cfe`](https://github.com/Majkey25/tone3000-plugin/commit/51e5cfea01d57c01af1903679942b0142e45fbf9) | 5 |
+| [#412 Search by Audio](https://github.com/tone-3000/tone3000-plugin/pull/412) | Focus on guitar or bass, then review a pedal and an amp with cabinet before applying the pair. Regular tone search stays available. | `main` | [`e1d432f`](https://github.com/Majkey25/tone3000-plugin/commit/e1d432fa529624f9122ddb0b013f2a4ba75bc967) | 3 |
 
 **Trying the complete set?** [Fetch the resolved review branches](REVIEW-BUILDS.md). These also preserve the original commits listed above.
 
 ## Effects or Plug-ins
 
 - **[Effects, #402](https://github.com/tone-3000/tone3000-plugin/pull/402)** runs entirely with built-in processors. Enable **Show Effects**, choose **+ → Effects → Delay** and move it before or after a NAM amp. You can try it offline on a machine without third-party plug-ins. [Player guide](https://github.com/Majkey25/tone3000-plugin/blob/ba3da25b3a3f78b373639f0f0692b8a41faf0367/plugin/docs/chain-effects.md) · [Audio comparisons](time-effects/README.md)
-- **[Plug-ins, #409](https://github.com/tone-3000/tone3000-plugin/pull/409)** opens installed VST3 audio effects in Windows standalone. Enable **Show Plug-ins**, choose **+ → Plug-ins**, select a trusted effect and reopen its window with **Open editor**. It runs in the app process. The twelve built-in effects are absent. [Player guide](https://github.com/Majkey25/tone3000-plugin/blob/1291259ca475d3078e8c944311b05206b492c844/plugin/docs/hosted-plugins.md) · [Editor demonstration](https://github.com/tone-3000/tone3000-plugin/pull/409)
+- **[Plug-ins, #409](https://github.com/tone-3000/tone3000-plugin/pull/409)** hosts installed effects in the standalone app on Windows, macOS and Linux. Enable **Show Plug-ins**, choose **+ → Plug-ins**, pick a trusted effect, then use the window icon to detach it. Choose **Show in card** to return. It runs in the app process. The twelve built-in effects are absent. [Player guide](https://github.com/Majkey25/tone3000-plugin/blob/b08830e84f0bf80321b36ce2fb1abe6a4cafc9d3/plugin/docs/hosted-plugins.md) · [Editor demonstration](https://github.com/tone-3000/tone3000-plugin/pull/409)
 
-Git reports 34 conflicting files if you merge the two PR heads directly. The [combined branches](REVIEW-BUILDS.md) resolve those conflicts and include the other desktop contributions. For a smaller combination, keep the separate visibility settings, block types, state readers and tests. Check dry signal alignment after an edit and the input to a mono amp with each source independently.
+Git reports 35 conflicting files if you merge the two PR heads directly. The [combined branches](REVIEW-BUILDS.md) resolve those conflicts and include the other desktop contributions. For a smaller combination, keep the separate visibility settings, block types, state readers and tests. Check dry signal alignment after an edit and the input to a mono amp with each source independently.
 
 ## Reading the demonstrations
 
 - **Live, Scenes and Recorder** each work in the regular application on their own. The [combined editor walkthrough](integration/README.md) shows optional combinations. Live by itself switches ordinary presets. Only Scenes adds the four scene buttons. Only Recorder adds the recording controls.
-- **Offline backups** extends the existing Import Presets and Export Presets actions. Ordinary preset ZIPs work on their own. A backup can carry a setlist or saved scenes without providing their editors. [Transfer behaviour and limitations](PORTABLE-BACKUPS.md)
+- **Offline backups** extend the existing Import Presets and Export Presets actions. Ordinary preset ZIPs work on their own. A backup can carry a setlist or saved scenes without providing their editors. [Transfer behaviour and limitations](PORTABLE-BACKUPS.md)
 - **Android Files** contains two commits over [feat-android at 5d1f22a](https://github.com/tone-3000/tone3000-plugin/commit/5d1f22a40370a1cdd76a3975af1fe0fd937abb99). The tablet application belongs to [the upstream Android port](https://github.com/tone-3000/tone3000-plugin/pull/403). Targeting that branch keeps the port out of this diff. The document picker uses the preset export already in that port.
 
 ## What was checked
 
-On 17 December 2026, each binary diff was applied to a fresh Git index populated from its own base. All 16 resulting tree IDs matched their published heads. The 123 commits above have distinct IDs and stable patch IDs. No PR contains another listed head or a merge commit. No two patches add the same file path. The code in #402 has no VST3 insert picker or hosting implementation. The code in #409 has no built-in Effects library.
+On 18 December 2026, I applied each binary diff to a fresh Git index at its stated base. All 18 tree IDs matched the published heads. The 152 commits have distinct IDs and stable patch IDs. No PR contains another listed head or a merge commit. No two patches add the same file path.
 
-These checks cover source isolation. For runtime coverage, see the checks and gaps on each PR. Integration tests and older [pairwise merge results](COMBINING.md) concern optional combinations at their listed revisions.
+## Combining two changes
+
+Git merged 82 of 153 pairs without a textual conflict. The table counts files that need a decision in each of the other 71 pairs. A clean merge can still need changes to compile and work together. Use the [resolved review branches](REVIEW-BUILDS.md) to try the full set.
+
+To reproduce a count, fetch both heads from the table and run `git merge-tree --write-tree --name-only --no-messages FIRST SECOND`. Ignore the tree ID on the first line. The remaining lines name the conflicting files.
+
+| First PR | Other PRs with conflicts and number of files |
+| --- | --- |
+| #389 | #390 (3), #391 (2), #392 (1), #393 (1), #394 (1), #400 (1), #405 (2), #407 (2), #411 (1) |
+| #390 | #391 (15), #392 (7), #393 (6), #394 (5), #396 (1), #400 (4), #402 (7), #405 (1), #406 (1), #407 (1), #409 (8), #411 (2), #412 (1) |
+| #391 | #392 (12), #393 (7), #394 (9), #396 (1), #400 (3), #402 (9), #409 (7), #411 (2), #412 (5) |
+| #392 | #393 (2), #394 (3), #400 (3), #402 (3), #405 (2), #407 (2), #409 (3), #412 (1) |
+| #393 | #394 (10), #400 (2), #401 (1), #402 (6), #409 (4), #412 (1) |
+| #394 | #400 (4), #402 (4), #405 (1), #409 (4), #411 (3), #412 (3) |
+| #396 | #402 (2), #411 (1) |
+| #400 | #402 (4), #407 (1), #409 (2), #411 (3), #412 (1) |
+| #401 | #402 (2), #405 (1), #409 (1) |
+| #402 | #409 (35), #411 (1) |
+| #405 | #406 (1), #407 (3) |
+| #406 | #407 (3), #409 (2), #411 (1), #412 (1) |
+| #407 | #412 (2) |
+| #409 | #412 (2) |
 
 ### Reproduce a single comparison
 

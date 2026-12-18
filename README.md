@@ -2,7 +2,7 @@
 
 **[Choose one PR](INDEPENDENT.md)** for a list of independent changes, their exact revisions and what each provides on its own. The desktop PRs all target `main`.
 
-**[Try all the changes together](REVIEW-BUILDS.md)** with a desktop branch or the full branch including Android. [Watch Bass Foundry inside TONE3000](https://github.com/tone-3000/tone3000-plugin/pull/409) to see the independent Windows VST3 host.
+**[Try all the changes together](REVIEW-BUILDS.md)** with a desktop branch or the full branch including Android. [Watch Bass Foundry inside TONE3000](https://github.com/tone-3000/tone3000-plugin/pull/409) to see a Windows VST3 editor inside its block.
 
 For individual combinations, see the [earlier merge table](COMBINING.md), [routing and update checks](ROUTING-AND-UPDATES.md) and [offline backup combinations](PORTABLE-BACKUPS.md#combining-revisions).
 
@@ -10,7 +10,7 @@ For individual combinations, see the [earlier merge table](COMBINING.md), [routi
 
 **With sound** · [Delay before and after an amp, 30 s](time-effects/compare.mp4) · [All twelve effects, 72 s](time-effects/library.mp4) · [Count in and record four bars, 16 s](integration/bars.mp4)
 
-The other videos are silent walkthroughs. Use the WAV links alongside them for direct audio comparisons. [Compare the two editor runs](editor-refresh/README.md) to see how window reuse affects the test suite.
+Each of the [18 PRs](INDEPENDENT.md) has a video and a still image in its description. Some walkthroughs are silent. Use the linked WAV files for direct audio comparisons. [Compare the two editor runs](editor-refresh/README.md) to see how window reuse affects the test suite.
 
 ## Focused fixes
 
@@ -33,7 +33,9 @@ Each row links to one feature. The older editor demos for Input profiles, Loudne
 | [#400 Gate](https://github.com/tone-3000/tone3000-plugin/pull/400) | [Learn the idle noise](optional-tools/README.md#smart-noise-gate). Only **Apply** changes the threshold. | [Video](optional-tools/gate.mp4) · [Before](optional-tools/before.wav) · [After](optional-tools/after.wav) |
 | [#393 Frequency Split](https://github.com/tone-3000/tone3000-plugin/pull/393) | [Use the white dot](branch-tools/README.md) to split the bass or play just the upper chain. | [Video and screenshots](https://github.com/tone-3000/tone3000-plugin/pull/393#issue-7035000969) · [Low](split/low.wav) · [High](split/high.wav) · [Sum](split/joined.wav) |
 | [#402 Effects](https://github.com/tone-3000/tone3000-plugin/pull/402) | [Place twelve optional effects](time-effects/README.md) before or after an amp, on a branch or after the merge. | [Listen and switch](time-effects/listen.html) · [Video](time-effects/library.mp4) · [CPU and memory](time-effects/README.md#oversampling-cost) · [Bass rig and CC11](time-effects/README.md#bass-rig-with-four-effects) · [Before](time-effects/before.wav) · [After](time-effects/after.wav) |
-| [#409 Plug-ins](https://github.com/tone-3000/tone3000-plugin/pull/409) | [Open an installed VST3 effect](https://github.com/Majkey25/tone3000-plugin/blob/1291259ca475d3078e8c944311b05206b492c844/plugin/docs/hosted-plugins.md) in Windows standalone. | [Vendor editor, video and tests](https://github.com/tone-3000/tone3000-plugin/pull/409) |
+| [#409 Plug-ins](https://github.com/tone-3000/tone3000-plugin/pull/409) | [Open an installed effect](https://github.com/Majkey25/tone3000-plugin/blob/b08830e84f0bf80321b36ce2fb1abe6a4cafc9d3/plugin/docs/hosted-plugins.md) in the standalone app on Windows, macOS or Linux. | [Bass Foundry with sound, docked and detached](https://github.com/tone-3000/tone3000-plugin/pull/409) |
+| [#411 Loop Player](https://github.com/tone-3000/tone3000-plugin/pull/411) | Loop the same phrase while you change the rig. Save one processed pass as a WAV. | [Input and output controls](https://github.com/tone-3000/tone3000-plugin/pull/411) |
+| [#412 Search by Audio](https://github.com/tone-3000/tone3000-plugin/pull/412) | [Focus on guitar or bass](https://github.com/Majkey25/tone3000-plugin/blob/e1d432fa529624f9122ddb0b013f2a4ba75bc967/plugin/docs/search-rig.md) and compare up to three suggested rigs. | [Advanced search with a test catalog](https://github.com/tone-3000/tone3000-plugin/pull/412) |
 | [#394 Loudness Match](https://github.com/tone-3000/tone3000-plugin/pull/394) | [Compare two cabinets](integration/match.md) at similar loudness using a fixed trim. | [Video](integration/match.mp4) · [Before](match/before.wav) · [After](match/after.wav) |
 | [#390 Recorder](https://github.com/tone-3000/tone3000-plugin/pull/390) | [Save the last riff](integration/record.md) or use four clicks to get ready for a timed take. | [History](integration/record.mp4) · [Bars](integration/bars.mp4) · [DI](integration/DI.wav) · [Processed](integration/Processed.wav) |
 | [#391 Scenes](https://github.com/tone-3000/tone3000-plugin/pull/391) | [Recall four sounds](integration/scenes.md) within one preset by keyboard or MIDI. | [Video](integration/scenes.mp4) · [Verse](scenes/before.wav) · [Chorus](scenes/after.wav) |
@@ -45,4 +47,4 @@ Each row links to one feature. The older editor demos for Input profiles, Loudne
 
 ## Reading the results
 
-The [editor gallery](integration/README.md) identifies the combined build behind each demo. The [Gate walkthrough](optional-tools/README.md#verification-notes) uses its own branch. Audio examples use synthetic inputs. Each PR lists its checks and remaining gaps. The [conflict table](COMBINING.md) lists the original 66 pairs and the exact revision of each PR. [Three tested patches](COMBINING.md#reproduce-the-three-host-integrations) show how to combine the host fixes with Recorder, Scenes or Effects. [One six-PR combination](COMBINING.md#six-changes-without-manual-resolution) built without conflict resolution. See the [merge guide](INTEGRATION.md) for the original seven PRs, including conflicts and preset compatibility.
+The [editor gallery](integration/README.md) identifies the combined build behind each demo. The [Gate walkthrough](optional-tools/README.md#verification-notes) uses its own branch. Audio examples use synthetic inputs. Each PR lists its checks and remaining gaps. The [updated merge table](INDEPENDENT.md#combining-two-changes) covers all 153 pairs. The [earlier table](COMBINING.md) lists the original 66 pairs and the exact revision of each PR. [Three tested patches](COMBINING.md#reproduce-the-three-host-integrations) show how to combine the host fixes with Recorder, Scenes or Effects. [One six-PR combination](COMBINING.md#six-changes-without-manual-resolution) built without conflict resolution. See the [merge guide](INTEGRATION.md) for the original seven PRs, including conflicts and preset compatibility.

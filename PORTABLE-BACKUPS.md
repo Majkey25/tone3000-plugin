@@ -1,6 +1,6 @@
 # Carry a show to another computer
 
-[All contributions](README.md) · [Backup PR #407](https://github.com/tone-3000/tone3000-plugin/pull/407) · [Format, limits and recovery](https://github.com/Majkey25/tone3000-plugin/blob/74e01de0cebd71d2d9b2695e42e10f4347f8a34c/plugin/docs/preset-backups.md)
+[All contributions](README.md) · [Backup PR #407](https://github.com/tone-3000/tone3000-plugin/pull/407) · [Format, limits and recovery](https://github.com/Majkey25/tone3000-plugin/blob/04d25092201edba0f8567663894c32fae3b57498/plugin/docs/preset-backups.md)
 
 A player can move saved rigs to an offline computer with one ZIP. The destination keeps its existing presets. A second import adds another copy.
 
@@ -25,6 +25,12 @@ flowchart LR
 ```
 
 In this example the destination already has a preset named Verse. The importer assigns fresh IDs and points both verse positions at Verse (2). The original Verse stays unchanged. A missing song keeps its name and position until you replace it.
+
+## Moving an installed effect
+
+Save the named preset first. A ZIP carries the settings the effect provided, including opaque binary data. It cannot install or license the effect. Install a compatible version separately and reconnect a missing slot to an approved local copy. When space permits, `backup.json` lists VST3 names in `requiredVst3` and other formats in `otherPlugins`. An absent checklist does not mean the rig has no dependencies.
+
+[Watch the Bass Foundry transfer](https://github.com/tone-3000/tone3000-plugin/pull/407). In a Windows integration test the plug-in was unavailable during a second export. Its 4,691-byte state survived both transfers byte for byte. After reconnecting, Clean Input read 0.219048, just as it did after a direct recall. This checks preset data. A loop or take still needs its own audio export.
 
 ## What ran
 
