@@ -170,15 +170,16 @@ void MidiMapper::applyEvent(Mapping& mapping, const juce::MidiMessage& msg) {
     return;
   }
 
+  if (mapping.kind == Kind::dynamicAmp) {
+    dynamicControls[mapping.blockIndex] = 1 + 127 * mapping.start +
+        msg.getControllerValue() * (mapping.end - mapping.start);
+    return;
+  }
   const float travel = static_cast<float>(msg.getControllerValue()) / 127.0f;
   const float value = mapping.start == 0 && mapping.end == 100
                           ? travel
                           : (static_cast<float>(mapping.start) +
                              travel * static_cast<float>(mapping.end - mapping.start)) / 100.0f;
-  if (mapping.kind == Kind::dynamicAmp) {
-    dynamicControls[mapping.blockIndex] = juce::roundToInt(value * 127.0f) + 1;
-    return;
-  }
   mapping.param->setValueNotifyingHost(value);
 }
 

@@ -554,7 +554,7 @@ public:
   // Community recipes. Only the catalog resolver supplies tone metadata.
   // Preparing a recipe never changes the live rig. The returned action is
   // consumed on the message thread after a separate user confirmation.
-  juce::ValueTree sharedRigSnapshot() const;
+  juce::ValueTree sharedRigSnapshot();
   // False means engine requirements changed since preparation. The live
   // chain and controls are untouched and the UI can offer preparation again.
   using RigAction = std::function<bool(TONE3000Processor&)>;

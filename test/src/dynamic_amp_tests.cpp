@@ -279,6 +279,22 @@ TEST_F(DynamicAmpTest, MidiCcSelectsMeasuredControlAndCoalescesBursts) {
   midi.addEvent(juce::MidiMessage::controllerEvent(1, 14, 38), 0);
   proc.processBlock(buffer, midi);
   EXPECT_NEAR(static_cast<float>(bank(proc)["axes"][0]["value"]), 89.0f / 127.0f, 1.0e-6f);
+  ASSERT_TRUE(proc.midiMapper.setExpression("dynamicGain", 14, 40, 41));
+  for (int cc : {0, 1, 64, 126, 127}) {
+    const auto before = proc.getCurrentChainRevision();
+    auto send = [&] {
+      midi.clear();
+      midi.addEvent(juce::MidiMessage::controllerEvent(1, 14, cc), 0);
+      buffer.clear();
+      proc.processBlock(buffer, midi);
+    };
+    send();
+    EXPECT_NEAR(static_cast<float>(bank(proc)["axes"][0]["value"]), 0.4f + cc / 12700.0f, 1e-6f);
+    const auto changed = proc.getCurrentChainRevision();
+    EXPECT_NE(changed, before);
+    send();
+    EXPECT_EQ(proc.getCurrentChainRevision(), changed);
+  }
 }
 
 TEST_F(DynamicAmpTest, StaleFailureCannotStartBypassFadeOrDisturbBankSwap) {

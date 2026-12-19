@@ -13,7 +13,11 @@ void TONE3000Processor::applyDynamicMidi(int axis, int value) {
           !settings.layout || !settings.layout->grid.active[axis])
         continue;
       auto& knob = settings.position[axis];
-      knob = value < 0 ? (knob < 0.5f ? 1.0f : 0.0f) : static_cast<float>(value - 1) / 127.0f;
+      const auto next = value < 0 ? (knob < 0.5f ? 1.0f : 0.0f)
+                                  : static_cast<float>(value - 1) / MidiMapper::dynamicTravel;
+      if (knob == next)
+        return;
+      knob = next;
       block->dynamicAmp->setPosition(settings);
       bumpChainRevision();
       return;

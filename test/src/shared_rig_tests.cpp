@@ -23,6 +23,10 @@ TEST(SharedRigTest, StereoRecipePreservesAudioWithoutTransferringModelData) {
   ASSERT_TRUE(source.setBlockEqBand("left-cab", 2, eqBandVar("bell", 750, 6, 1.2)));
   ASSERT_TRUE(source.setBlockEqPre("left-cab", true));
   ASSERT_TRUE(source.setBlockParam("right-cab", "mix", 0.35));
+  source.midiMapper.setAdvanced(true);
+  auto* mix = source.midiMapper.blockParameter("block1Mix");
+  ASSERT_NE(mix, nullptr);
+  mix->setValueNotifyingHost(0.25f);  // Share before another render callback.
   auto snapshot = source.sharedRigSnapshot();
   auto left = snapshot.getChildWithName("ChainBlocks").getChild(0);
   ASSERT_FALSE(left.getChildWithName("ModelCache").isValid());
@@ -51,6 +55,7 @@ TEST(SharedRigTest, StereoRecipePreservesAudioWithoutTransferringModelData) {
   EXPECT_TRUE(imported.stereo());
   EXPECT_NE(imported.blocks[0]["id"].toString(), exported.blocks[0]["id"].toString());
   EXPECT_TRUE(bool(imported.blocks[0].getChildWithName("Eq")["pre"]));
+  EXPECT_NEAR(double(imported.blocks[0]["mix"]), 0.25, 1e-6);
   EXPECT_NEAR(double(imported.blocks[1]["mix"]), 0.35, 1e-6);
 
   // Substitute the exact test IRs locally in place of a catalog download.

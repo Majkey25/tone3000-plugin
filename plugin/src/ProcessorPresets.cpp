@@ -43,8 +43,9 @@ const std::vector<juce::String>& TONE3000Processor::presetParameterIds() {
   return t3k::rigs::parameterIds();
 }
 
-juce::ValueTree TONE3000Processor::sharedRigSnapshot() const {
+juce::ValueTree TONE3000Processor::sharedRigSnapshot() {
   juce::ScopedLock lock(chainMutex);
+  exchangeBlockExpression();
   return captureChainSnapshot(false);
 }
 

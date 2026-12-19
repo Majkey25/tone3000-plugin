@@ -85,7 +85,9 @@ public:
   // Audio thread.
   void processMidi(const juce::MidiBuffer& midi);
   // Audio-thread only. Consume under the processor's existing lane lock.
-  // Zero means no event, -1 a note toggle, 1..128 an absolute CC plus one.
+  // Zero means no event, -1 a note toggle, positive values encode a
+  // scaled CC plus one. Retain all 128 steps even over a 1% region.
+  static constexpr int dynamicTravel = 127 * 100;
   int takeDynamicControl(int axis) noexcept {
     const int value = dynamicControls[axis];
     dynamicControls[axis] = 0;
