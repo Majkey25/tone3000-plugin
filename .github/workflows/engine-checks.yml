@@ -1,0 +1,58 @@
+name: Check NAM loading and A2 kernels
+on:
+  push:
+    branches: ['ci/desktop-checks-19']
+    paths: ['.github/workflows/engine-checks.yml']
+permissions:
+  contents: read
+jobs:
+  engine:
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: core
+          repository: Majkey25/NeuralAmpModelerCore
+          ref: e54e0ae378a6b35e7b9e96d6658b1f21d88df04d
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: steady
+          repository: Majkey25/nam-a2-engine
+          ref: a9efc78fe127db9ab6ab0971c7a74265d8f37106
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: kernels
+          repository: Majkey25/nam-a2-engine
+          ref: eb86337e4d272614d654d7caf5ff85919ef4f243
+          persist-credentials: false
+      - name: Verify the adapter in both host widths
+        run: |
+          uname -sm
+          for p in core steady kernels; do git -C "$p" log -1 --oneline; done
+          make -C steady/adapters/nam-core/test check-constant CORE="$PWD/core"
+          make -C steady/adapters/nam-core/test check-constant CORE="$PWD/core" CXXFLAGS=-DNAM_SAMPLE_FLOAT
+      - name: Validate the SIMD and fallback reference renders
+        if: "!cancelled()"
+        run: |
+          make -C kernels/test/accuracy check TARGET=simd
+          make -C kernels/test/accuracy check TARGET=simd DEFS=-DNAM_A2_SIMD_SCALAR
+      - name: Exercise Core tests with assertions and smoke-test its loader benchmark
+        if: "!cancelled()"
+        working-directory: core
+        env:
+          CXX: clang++
+        run: |
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build --parallel 3 --target run_tests bench_load
+          ./build/tools/run_tests
+          ./build/tools/bench_load 4 2 example_models/A2.nam
+
