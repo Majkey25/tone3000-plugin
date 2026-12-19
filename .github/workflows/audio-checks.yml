@@ -14,10 +14,10 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
         change:
-          - { name: gain, sha: '3d523cfbcb8b56842ea44cbf716c7499165422c9' }
-          - { name: match, sha: '01328ca6531dde4e037bedb318744b745cbc861a' }
-          - { name: practice, sha: '8bf47322521e4602385f98c317e53e1f54fe8298' }
-          - { name: runtime, sha: 'f22919560d008af5c5891ed541362c10002fdae0' }
+          - { name: dynamic, sha: 'd38915bd0c95dc5a468194ebd13d99cb21d93daf' }
+          - { name: midi, sha: '613c0c43acc51d7bf0c3830546dd977b73fd8e86' }
+          - { name: cab, sha: 'aa88ea1737e95d0da92abc1f894fc79ae2c57b6e' }
+          - { name: share, sha: '9c8738fbdc5059ec61cc3cc870b18d91b038deb3' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
     env:
