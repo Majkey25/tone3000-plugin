@@ -14,11 +14,9 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
         change:
-          - { name: midi, sha: '7e49c2aa732b35e88421d4d730176fa4ab64c97e' }
-          - { name: dynamic, sha: '5a461f4fdfceabcac695f33eca54f0ad636804dd' }
-          - { name: cab, sha: '1c82bc565b04c60c89d6a460f265e5c262a40e85' }
-          - { name: share, sha: 'd6e6d6d8893f1ab4ef50be1e0a4e5e4ba2e37711' }
-          - { name: match, sha: '77846c3dbaed1289b71bf63c7e77db19fb0edf7a' }
+          - { name: dynamic, sha: '3f477b5b1ef2bf26d05a12e102c748872ef9bfeb' }
+          - { name: midi, sha: 'ae6684f73674f40b4bcdfacb6c1a4cc5e61c01f6' }
+          - { name: cab, sha: '86d686a88c39e09e5a9764c11235736e26fb7ab5' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
     env:
