@@ -10,6 +10,8 @@ function(add_processor_bench)
     get_target_property(defines DspTests COMPILE_DEFINITIONS)
     get_target_property(includes DspTests INCLUDE_DIRECTORIES)
     get_target_property(libs DspTests LINK_LIBRARIES)
+    # JUCE already gives the benchmark its own Windows VERSIONINFO resource.
+    list(REMOVE_ITEM libs DspTests_rc_lib)
     juce_add_console_app(ProcessorBench PRODUCT_NAME "ProcessorBench")
     target_sources(ProcessorBench PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/processor_bench.cpp")
     foreach(source IN LISTS files)

@@ -7,7 +7,6 @@ import pathlib
 import statistics
 import subprocess
 import sys
-import time
 from run import digest, read_metrics, compare
 
 root = pathlib.Path.cwd()
@@ -26,6 +25,7 @@ binaries = {name: root / "built" / (name + exe) for name in labels}
 for name, path in binaries.items():
     print("BINARY", target, name, digest(path), flush=True)
 assert digest(binaries["main"]) == digest(binaries["pr12"])
+assert len({digest(path) for path in binaries.values()}) == 3
 out = []
 for factor in ([1] if emulated else [1, 4]):
     for tier in ("lite", "full"):
@@ -44,6 +44,8 @@ for factor in ([1] if emulated else [1, 4]):
                 kernel = next(line for line in result.stdout.splitlines() if line.startswith("kernel="))
                 row = dict(target=target, tier=tier, os_factor=factor, variant=name, repeat=repeat,
                            kernel=kernel[7:])
+                if emulated:
+                    assert row["kernel"] == "sse2", kernel
                 if factor == 1:
                     with (folder / "model.csv").open() as f:
                         samples = list(csv.DictReader(f))
@@ -58,6 +60,8 @@ for factor in ([1] if emulated else [1, 4]):
                     data = (folder / (key + ".f32")).read_bytes()
                     if key == "model":
                         assert len(data) == 2 * trials * 64 * 4
+                        for pos in range(0, len(data), 512):
+                            assert data[pos:pos+256] == data[pos+256:pos+512], "reset changed the model output"
                     if key not in baseline:
                         assert name == "main"
                         baseline[key] = data
@@ -85,15 +89,22 @@ with (table / "summary.csv").open("w", newline="") as f:
     writer.writerows(out)
 for line in (table / "summary.csv").read_text().splitlines():
     print("DATA " + line)
-with open(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull), "a") as summary:
+with open(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull), "a", encoding="utf-8") as summary:
     print("### " + target + " at 48 kHz, 64 frames, mono", file=summary)
-    print("Times in microseconds. The fallback disables fast prewarm for comparison. "
-          "PR 12 uses the exact same desktop binary as main. "
-          "Ready includes in-memory parse through the first model block at 1×. "
-          "Playback includes the cabinet. Emulation is a functional check only.\n", file=summary)
-    print("|Tier|OS|Build|Run|Reset|Ready|Active|Silent|Changed model / rig samples|", file=summary)
-    print("|---|---:|---|---:|---:|---:|---:|---:|---:|", file=summary)
+    print("Main and PR 12 run the same binary. The fallback removes an existing desktop "
+          "optimization. PR 9 tests a separate constant-input optimization.\n", file=summary)
+    if emulated:
+        print("QEMU checks desktop behavior on the SSE2 path. All fresh and reset blocks match. "
+              "Do not interpret the raw emulator timings as hardware performance.\n", file=summary)
+        fields = ["tier", "variant", "kernel", "model_diff", "output_diff"]
+    else:
+        print("Microseconds per stage or callback. Warm mono model starts include an in-memory "
+              "parse through the first 64 frames at 1×. Initial Lite preparation also warms Full. "
+              "Reset includes buffer setup on the selected tier. Playback includes the cabinet.\n",
+              file=summary)
+        fields = ["tier","os_factor","variant","repeat","prepare","reset","ready","active","silence",
+                  "model_diff","output_diff"]
+    print("|" + "|".join(fields) + "|", file=summary)
+    print("|" + "---|" * len(fields), file=summary)
     for r in out:
-        print("|" + "|".join(str(r.get(k, "–")) for k in
-            ("tier","os_factor","variant","repeat","reset","ready","active","silence"))
-            + "|" + str(r.get("model_diff","–")) + " / " + str(r["output_diff"]) + "|", file=summary)
+        print("|" + "|".join(str(r.get(k, "-")) for k in fields) + "|", file=summary)
