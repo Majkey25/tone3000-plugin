@@ -14,7 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
         change:
-          - { name: cab, sha: '1ad74adc1c3b549c01994a46aaeb1101b00a41c2' }
+          - { name: practice, sha: '47f4adfcb749866a0771e4f41c30d4d87be1b2fc' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
     env:
