@@ -170,15 +170,15 @@ void MidiMapper::applyEvent(Mapping& mapping, const juce::MidiMessage& msg) {
     return;
   }
 
-  if (mapping.kind == Kind::dynamicAmp) {
-    dynamicControls[mapping.blockIndex] = msg.getControllerValue() + 1;
-    return;
-  }
   const float travel = static_cast<float>(msg.getControllerValue()) / 127.0f;
   const float value = mapping.start == 0 && mapping.end == 100
                           ? travel
                           : (static_cast<float>(mapping.start) +
                              travel * static_cast<float>(mapping.end - mapping.start)) / 100.0f;
+  if (mapping.kind == Kind::dynamicAmp) {
+    dynamicControls[mapping.blockIndex] = juce::roundToInt(value * 127.0f) + 1;
+    return;
+  }
   mapping.param->setValueNotifyingHost(value);
 }
 
@@ -258,7 +258,9 @@ bool MidiMapper::setExpression(const juce::String& targetId, int ccNumber, int s
       start < 0 || start > 100 || end < 0 || end > 100)
     return false;
   auto mapping = makeMapping(targetId, Source::cc, ccNumber);
-  if (mapping.toggle || !mapping.param->isAutomatable()) return false;
+  if (mapping.toggle || (mapping.kind != Kind::dynamicAmp &&
+                         (mapping.param == nullptr || !mapping.param->isAutomatable())))
+    return false;
   mapping.start = start;
   mapping.end = end;
   replaceMapping(std::move(mapping), false);

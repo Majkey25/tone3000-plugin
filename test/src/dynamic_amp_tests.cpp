@@ -273,6 +273,12 @@ TEST_F(DynamicAmpTest, MidiCcSelectsMeasuredControlAndCoalescesBursts) {
   proc.processBlock(buffer, midi);
   ASSERT_TRUE(loaded(proc));
   EXPECT_NEAR(static_cast<float>(bank(proc)["axes"][0]["value"]), 38.0f / 127.0f, 1.0e-6f);
+  proc.midiMapper.setAdvanced(true);
+  ASSERT_TRUE(proc.midiMapper.setExpression("dynamicGain", 14, 100, 0));
+  midi.clear();
+  midi.addEvent(juce::MidiMessage::controllerEvent(1, 14, 38), 0);
+  proc.processBlock(buffer, midi);
+  EXPECT_NEAR(static_cast<float>(bank(proc)["axes"][0]["value"]), 89.0f / 127.0f, 1.0e-6f);
 }
 
 TEST_F(DynamicAmpTest, StaleFailureCannotStartBypassFadeOrDisturbBankSwap) {
