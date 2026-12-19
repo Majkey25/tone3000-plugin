@@ -1,7 +1,7 @@
-name: Check native Practice Mode via CTest on macOS and Linux
+name: Check Dynamic Amp on Windows, Linux and macOS
 on:
   push:
-    branches: ['ci/desktop-checks-19']
+    branches: ['ci/dynamic-20']
     paths: ['.github/workflows/audio-checks.yml']
 permissions:
   contents: read
@@ -12,9 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ubuntu-24.04, macos-15, windows-2025]
         change:
-          - { name: practice, sha: 'cd765a6725b8ad2e98afe5009552cf57578a2a2e' }
+          - { name: dynamic, sha: '11e5a6693b8a8276738c09b8337166e040c640a9' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
     env:
@@ -53,19 +53,36 @@ jobs:
           set CL=/utf-8 /bigobj /Zc:__cplusplus
           cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_AAX=OFF -DT3K_BUILD_UI_TESTBED=ON
           if errorlevel 1 exit /b 1
-          cmake --build build --parallel 4 --target UiTestbed
+          cmake --build build --parallel 4 --target DspTests UiTestbed TONE3000_Standalone TONE3000_VST3 TONE3000_CLAP
       - name: Build processor tests and UI
         if: runner.os != 'Windows'
         id: build
         run: |
           if [ "$(uname -s)" = Linux ]; then opts=(-DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake); else opts=(-DCMAKE_OSX_ARCHITECTURES=arm64); fi
           cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DT3K_BUILD_UI_TESTBED=ON -DBUILD_AAX=OFF "${opts[@]}"
-          cmake --build build --config Release --target UiTestbed
-      - name: Verify the native UI and repeat Practice Mode
+          cmake --build build --config Release --target DspTests UiTestbed
+      - name: Run DSP tests
+        run: |
+          exe=build/test/DspTests_artefacts/Release/DspTests
+          if [ "$(uname -s)" = Linux ]; then xvfb-run -a "$exe"; else "$exe"; fi
+      - name: Run UI tests
+        if: "!cancelled() && (steps.build.outcome == 'success' || steps.windows.outcome == 'success')"
         run: |
           if [ "$(uname -s)" = Linux ]; then wrap=(xvfb-run -a); else wrap=(); fi
           "${wrap[@]}" ctest --test-dir build/plugin/ui/testbed --no-tests=error --output-on-failure --verbose --timeout 400
-          export T3K_UI_TEST_FILTER='Practice Mode'
-          "${wrap[@]}" ctest --test-dir build/plugin/ui/testbed --no-tests=error --verbose --timeout 120 --repeat until-fail:3 | tee result.txt
-          test "$(grep -c 'Pitch and volume controls.*passed, 0 failed' result.txt)" = 3
+      - name: Capture the native editor on Windows
+        if: "!cancelled() && steps.windows.outcome == 'success'"
+        run: |
+          filters="main-detail-dynamic"
+          build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed.exe --capture captures $filters
+          echo "$SOURCE" >captures/revision.txt
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled() && steps.windows.outcome == 'success'"
+        with:
+          name: captures-${{ matrix.change.name }}-${{ matrix.change.sha }}
+          path: captures/
+          retention-days: 7
+      - name: Build the native app and VST3
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        run: cmake --build build --config Release --target TONE3000_Standalone TONE3000_VST3
 
