@@ -1,5 +1,7 @@
 // Standalone headless host for the TONE3000 processor. Run via run.py in a fresh directory.
 #include "AppData.h"
+#include "NAM/get_dsp.h"
+#include "NamEngine.h"
 #include "NAM/standard/a2/model.h"
 #include "chain_test_helpers.h"
 
@@ -119,6 +121,53 @@ void prepare(ChainTestProcessor& proc, int rate, int block, int factor, double s
   checkRig(proc, factor, size);
 }
 
+// Time the model path separately from asynchronous rig recall. Keep file I/O
+// out of the samples. A single mono phase is exactly one NamEngine instance.
+void timeModel(const std::vector<float>& di, double size, int trials) {
+  constexpr int frames = 64;
+  const auto file = testFile("a2-amp-test.nam").loadFileAsString().toStdString();
+  juce::AudioBuffer<float> block(1, frames);
+  std::ofstream timing("model.csv");
+  timing << "parse,construct,prepare,first,ready,reset\n";
+  auto us = [](auto a, auto b) { return std::chrono::duration<double, std::micro>(b-a).count(); };
+  std::ofstream audio("model.f32", std::ios::binary);
+  for (int i = -2; i < trials; ++i) {
+    block.copyFrom(0, 0, di.data(), frames);
+    block.setSample(0, 0, 0.25f);
+    const auto start = Clock::now();
+    const auto config = nlohmann::json::parse(file.begin(), file.end());
+    const auto parsed = Clock::now();
+    std::vector<std::unique_ptr<nam::DSP>> instances;
+    instances.push_back(nam::get_dsp(config));
+    NamEngine engine(std::move(instances), 1);
+    engine.setSlimmableSize(size);
+    const auto created = Clock::now();
+    engine.prepare(frames);
+    const auto prepared = Clock::now();
+    engine.process(block);
+    const auto end = Clock::now();
+    require(block.getMagnitude(0, frames) > 1e-6f, "empty first model block");
+    if (i >= 0)
+      audio.write(reinterpret_cast<const char*>(block.getReadPointer(0)), frames * sizeof(float));
+    // The requested tier is now active. Keep previous nonzero history.
+    const auto resetStart = Clock::now();
+    engine.prepare(frames);
+    const auto resetEnd = Clock::now();
+    block.copyFrom(0, 0, di.data(), frames);
+    block.setSample(0, 0, 0.25f);
+    engine.process(block);
+    if (i >= 0) {
+      audio.write(reinterpret_cast<const char*>(block.getReadPointer(0)), frames * sizeof(float));
+      timing << std::setprecision(12) << us(start,parsed) << ',' << us(parsed,created) << ','
+             << us(created,prepared) << ',' << us(prepared,end) << ',' << us(start,end) << ','
+             << us(resetStart,resetEnd) << '\n';
+    }
+  }
+  audio.close();
+  timing.close();
+  require(audio.good() && timing.good(), "model capture failed");
+}
+
 enum class Input { di, zeros, dc };
 struct Phase {
   const char* name;
@@ -193,7 +242,7 @@ void render(ChainTestProcessor& proc, const std::vector<float>& di, int rate, in
 }  // namespace
 
 int main(int argc, char** argv) try {
-  require(argc == 8, "usage: ProcessorBench INPUT RATE BLOCK FACTOR lite|full BLOCKS CORE");
+  require((argc == 8 || argc == 9), "usage: ProcessorBench INPUT RATE BLOCK FACTOR lite|full BLOCKS CORE [MODEL_TRIALS]");
   const auto di = readFixture(argv[1]);
   const int rate = std::stoi(argv[2]), block = std::stoi(argv[3]), factor = std::stoi(argv[4]);
   const std::string tier = argv[5];
@@ -217,6 +266,8 @@ int main(int argc, char** argv) try {
   std::cout << "kernel=" << (size == 0 ? nam_a2lite_instruction_set() : nam_a2full_instruction_set())
             << '\n';
   render(*proc, di, rate, block, count);
+  if (argc == 9)
+    timeModel(di, size, std::stoi(argv[8]));
   checkRig(*proc, factor, size);
   return 0;
 } catch (const std::exception& e) {

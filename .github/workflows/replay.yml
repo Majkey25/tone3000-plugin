@@ -1,0 +1,116 @@
+name: Replay TONE3000 A2 on desktop processors
+on:
+  push:
+    branches: [ci/a2-linux-21]
+    paths: ['.github/workflows/replay.yml', 'audio-evidence/processor-bench/**']
+permissions:
+  contents: read
+jobs:
+  replay:
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    timeout-minutes: 55
+    env:
+      T3K_UPDATE_NOTICE: '0'
+      T3K_API_DOMAIN: http://127.0.0.1:1
+      BASE: 69e58b70d9c1bbc76befe88be1ecf23bf3603db3
+      M7: 7335f49979141ce13909dd859b389d2ad04be1e8
+      IDLE: a9efc78fe127db9ab6ab0971c7a74265d8f37106
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          sparse-checkout: audio-evidence/processor-bench
+          persist-credentials: false
+          path: evidence
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 39e00606870ef0532c8020a029fde9e1d922106f
+          submodules: recursive
+          persist-credentials: false
+          path: app
+      - name: Verify the exact desktop sources
+        working-directory: app/plugin/nam-a2-engine
+        run: |
+          test "$(git rev-parse HEAD)" = "$BASE"
+          git fetch --no-tags --depth=1 https://github.com/Majkey25/nam-a2-engine.git "$M7" "$IDLE"
+          git diff --stat "$BASE" "$M7"
+          git diff --exit-code "$BASE" "$M7" -- engines/simd adapters/nam-core test/golden_input.raw
+          git diff --stat "$BASE" "$IDLE"
+      - name: Install Linux test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          ubuntu=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${ubuntu[@]}" update
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev xvfb xauth qemu-user ninja-build
+          qemu-x86_64 --version
+          uname -sm
+      - name: Set up MSVC
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          set INCLUDE>>"%GITHUB_ENV%"
+          set LIB>>"%GITHUB_ENV%"
+          echo PATH=%PATH%>>"%GITHUB_ENV%"
+          echo CL=/utf-8 /bigobj /Zc:__cplusplus>>"%GITHUB_ENV%"
+      - name: Build TONE3000 with its original and comparison engines
+        working-directory: app
+        run: |
+          set -eu
+          ext=''; opts=()
+          if [ "$(uname -s)" = Linux ]; then
+            opts=(-DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake)
+          else
+            ext=.exe
+          fi
+          bench="$(cd ../evidence/audio-evidence/processor-bench && pwd)"
+          if [ -n "$ext" ]; then bench="$(cygpath -m "$bench")"; fi
+          cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_AAX=OFF -DCMAKE_PROJECT_TONE3000_INCLUDE="$bench/benchmark.cmake" "${opts[@]}"
+          mkdir built
+          a2=plugin/nam-a2-engine
+          build_variant() {
+            cmake --build build --parallel 3 --target ProcessorBench
+            cp "build/ProcessorBench_artefacts/Release/ProcessorBench$ext" "built/$1$ext"
+            sha256sum "built/$1$ext"
+          }
+          build_variant main
+          git -C "$a2" checkout --detach "$M7"
+          build_variant pr12
+          cmp "built/main$ext" "built/pr12$ext"
+          git -C "$a2" checkout --detach "$BASE"
+          src="$a2/adapters/nam-core/a2_engine_dsp.cpp"
+          sed -i '/#define A2_ENGINE_PREWARM_CONSTANT/d' "$src"
+          git -C "$a2" diff --stat
+          test "$(git -C "$a2" diff -U0 | grep -c '^- .*#define A2_ENGINE_PREWARM_CONSTANT')" = 1
+          build_variant fallback
+          git -C "$a2" restore adapters/nam-core/a2_engine_dsp.cpp
+          git -C "$a2" checkout --detach "$IDLE"
+          build_variant pr9
+          git -C "$a2" checkout --detach "$BASE"
+      - name: Measure native model and processor
+        working-directory: app
+        run: |
+          wrap=()
+          if [ "$(uname -s)" = Linux ]; then wrap=(xvfb-run -a); fi
+          "${wrap[@]}" python ../evidence/audio-evidence/processor-bench/linux_replay.py native
+      - name: Replay on an emulated Linux x86-64 CPU
+        if: "!cancelled() && runner.os == 'Linux'"
+        working-directory: app
+        run: xvfb-run -a python ../evidence/audio-evidence/processor-bench/linux_replay.py qemu
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled()"
+        with:
+          name: desktop-replay-${{ matrix.os }}
+          path: |
+            app/reports/**/*.csv
+            app/reports/**/*.log
+          retention-days: 7
