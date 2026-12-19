@@ -1,0 +1,272 @@
+[
+  {
+    "refs": {
+      "runtime": "f22919560d008af5c5891ed541362c10002fdae0",
+      "irload": "18f06c0eb0b0bd2f9cc9bcb240f2001206eaedb8",
+      "gain": "3d523cfbcb8b56842ea44cbf716c7499165422c9",
+      "match": "77846c3dbaed1289b71bf63c7e77db19fb0edf7a",
+      "cab": "1ad74adc1c3b549c01994a46aaeb1101b00a41c2",
+      "midi": "ae6684f73674f40b4bcdfacb6c1a4cc5e61c01f6",
+      "practice": "cd765a6725b8ad2e98afe5009552cf57578a2a2e",
+      "dynamic": "3f477b5b1ef2bf26d05a12e102c748872ef9bfeb",
+      "share": "d6e6d6d8893f1ab4ef50be1e0a4e5e4ba2e37711"
+    },
+    "pairs": [
+      {
+        "a": "runtime",
+        "b": "irload",
+        "conflicts": []
+      },
+      {
+        "a": "runtime",
+        "b": "gain",
+        "conflicts": []
+      },
+      {
+        "a": "runtime",
+        "b": "match",
+        "conflicts": []
+      },
+      {
+        "a": "runtime",
+        "b": "cab",
+        "conflicts": []
+      },
+      {
+        "a": "runtime",
+        "b": "midi",
+        "conflicts": []
+      },
+      {
+        "a": "runtime",
+        "b": "practice",
+        "conflicts": []
+      },
+      {
+        "a": "runtime",
+        "b": "dynamic",
+        "conflicts": []
+      },
+      {
+        "a": "runtime",
+        "b": "share",
+        "conflicts": []
+      },
+      {
+        "a": "irload",
+        "b": "gain",
+        "conflicts": []
+      },
+      {
+        "a": "irload",
+        "b": "match",
+        "conflicts": []
+      },
+      {
+        "a": "irload",
+        "b": "cab",
+        "conflicts": []
+      },
+      {
+        "a": "irload",
+        "b": "midi",
+        "conflicts": []
+      },
+      {
+        "a": "irload",
+        "b": "practice",
+        "conflicts": []
+      },
+      {
+        "a": "irload",
+        "b": "dynamic",
+        "conflicts": []
+      },
+      {
+        "a": "irload",
+        "b": "share",
+        "conflicts": []
+      },
+      {
+        "a": "gain",
+        "b": "match",
+        "conflicts": [
+          "plugin/ui/views/block/BlockCard.cpp"
+        ]
+      },
+      {
+        "a": "gain",
+        "b": "cab",
+        "conflicts": [
+          "plugin/CMakeLists.txt",
+          "plugin/src/ProcessorState.cpp",
+          "plugin/ui/testbed/MockBackend.h",
+          "plugin/ui/views/block/BlockCard.cpp"
+        ]
+      },
+      {
+        "a": "gain",
+        "b": "midi",
+        "conflicts": [
+          "plugin/ui/testbed/MockBackend.cpp",
+          "plugin/ui/views/block/BlockCard.cpp",
+          "plugin/ui/views/block/BlockCard.h",
+          "plugin/ui/widgets/Knob.h"
+        ]
+      },
+      {
+        "a": "gain",
+        "b": "practice",
+        "conflicts": [
+          "plugin/ui/testbed/MockBackend.cpp"
+        ]
+      },
+      {
+        "a": "gain",
+        "b": "dynamic",
+        "conflicts": [
+          "plugin/CMakeLists.txt",
+          "plugin/ui/testbed/MockBackend.cpp",
+          "plugin/ui/testbed/Scenarios.cpp",
+          "plugin/ui/testbed/fixtures/scenarios.json"
+        ]
+      },
+      {
+        "a": "gain",
+        "b": "share",
+        "conflicts": []
+      },
+      {
+        "a": "match",
+        "b": "cab",
+        "conflicts": [
+          "plugin/ui/views/block/BlockCard.cpp",
+          "plugin/ui/views/block/BlockCard.h"
+        ]
+      },
+      {
+        "a": "match",
+        "b": "midi",
+        "conflicts": []
+      },
+      {
+        "a": "match",
+        "b": "practice",
+        "conflicts": [
+          "plugin/ui/testbed/Scenarios.cpp"
+        ]
+      },
+      {
+        "a": "match",
+        "b": "dynamic",
+        "conflicts": [
+          "plugin/ui/views/block/BlockCard.cpp",
+          "plugin/ui/views/block/BlockCard.h"
+        ]
+      },
+      {
+        "a": "match",
+        "b": "share",
+        "conflicts": [
+          "plugin/ui/backend/Backend.h",
+          "plugin/ui/testbed/Scenarios.cpp"
+        ]
+      },
+      {
+        "a": "cab",
+        "b": "midi",
+        "conflicts": [
+          "plugin/ui/testbed/Scenarios.cpp"
+        ]
+      },
+      {
+        "a": "cab",
+        "b": "practice",
+        "conflicts": [
+          "plugin/ui/testbed/Scenarios.cpp"
+        ]
+      },
+      {
+        "a": "cab",
+        "b": "dynamic",
+        "conflicts": [
+          "plugin/CMakeLists.txt",
+          "plugin/include/ChainBlock.h",
+          "plugin/include/Processor.h",
+          "plugin/src/ProcessorModelLoader.cpp",
+          "plugin/src/ProcessorPresets.cpp",
+          "plugin/ui/core/Help.h",
+          "plugin/ui/views/block/BlockCard.cpp",
+          "plugin/ui/views/block/BlockCard.h"
+        ]
+      },
+      {
+        "a": "cab",
+        "b": "share",
+        "conflicts": [
+          "README.md",
+          "plugin/ui/testbed/Scenarios.cpp"
+        ]
+      },
+      {
+        "a": "midi",
+        "b": "practice",
+        "conflicts": [
+          "plugin/ui/testbed/MockBackend.cpp",
+          "plugin/ui/testbed/Scenarios.cpp"
+        ]
+      },
+      {
+        "a": "midi",
+        "b": "dynamic",
+        "conflicts": [
+          "plugin/include/MidiMapper.h",
+          "plugin/src/MidiMapper.cpp",
+          "plugin/ui/testbed/MockBackend.cpp"
+        ]
+      },
+      {
+        "a": "midi",
+        "b": "share",
+        "conflicts": [
+          "plugin/ui/testbed/Scenarios.cpp"
+        ]
+      },
+      {
+        "a": "practice",
+        "b": "dynamic",
+        "conflicts": [
+          "plugin/ui/testbed/MockBackend.cpp"
+        ]
+      },
+      {
+        "a": "practice",
+        "b": "share",
+        "conflicts": [
+          "plugin/ui/testbed/Scenarios.cpp"
+        ]
+      },
+      {
+        "a": "dynamic",
+        "b": "share",
+        "conflicts": [
+          "plugin/include/Processor.h",
+          "plugin/src/ProcessorModelLoader.cpp"
+        ]
+      }
+    ]
+  },
+  {
+    "refs": {
+      "a2": "eb86337e4d272614d654d7caf5ff85919ef4f243",
+      "steady": "a9efc78fe127db9ab6ab0971c7a74265d8f37106"
+    },
+    "pairs": [
+      {
+        "a": "a2",
+        "b": "steady",
+        "conflicts": []
+      }
+    ]
+  }
+]

@@ -1,0 +1,771 @@
+TONE3000 93c501a396926d8de1e48a52c24cf31e00c9c167, Windows x64, MSVC Release
+Filtered output from DspTests and UiTestbed --selftest. Per-test times are not performance benchmarks.
+438 DSP tests passed. The manual timing benchmark is disabled by default.
+327 UI sections passed with 3200 assertions. See compatibility.md for earlier failed runs.
+
+[       OK ] ChainSnapshotMigration.CurrentSnapshotsPassThroughUntouched (0 ms)
+[       OK ] ChainSnapshotMigration.TrunkBlocksUpToTheTapBecomeTheHead (0 ms)
+[       OK ] ChainSnapshotMigration.ARightTrunkGivesItsBlocksToTheHead (0 ms)
+[       OK ] ChainSnapshotMigration.EmptySlotsAheadOfTheTapTravelWithIt (0 ms)
+[       OK ] ChainSnapshotMigration.UnbranchedAndStaleTapsRestoreUnbranched (0 ms)
+[       OK ] ChainSnapshotMigration.AMonoSnapshotKeepsPlayingWhatItPlayed (0 ms)
+[       OK ] ChainSnapshotMigration.MigratingTwiceChangesNothing (0 ms)
+[       OK ] ChainSnapshotMigration.ALegacyStateRestoresBranchedAndSavesInTheCurrentShape (145 ms)
+[       OK ] CaptureGridTest.ExplicitSettingsPreservePanelValuesAndIdentity (0 ms)
+[       OK ] CaptureGridTest.RejectsInconsistentOrAmbiguousMeasurements (0 ms)
+[       OK ] CaptureGridTest.AutomaticSelectionSpansPackAndIncludesCurrentCapture (0 ms)
+[       OK ] CaptureGridTest.NonUniformSweepUsesAdjacentTakesAndClampsToMeasuredEndpoints (0 ms)
+[       OK ] CaptureGridTest.FullGridReproducesBilinearMixAndCrossesCellBoundaryContinuously (0 ms)
+[       OK ] CaptureGridTest.LinkedDialsUseEveryMeasuredAxisAndReturnExactlyToEachCapture (0 ms)
+[       OK ] CaptureGridTest.ExplicitMapSupportsUnlabelledFilesAndRejectsBadState (0 ms)
+[       OK ] DynamicAmpTest.ChecksEveryCorrectedPairEvenWhenBothCapturesMatchTheAnchor (47 ms)
+[       OK ] DynamicAmpTest.WeightRampRunsBothEnginesAcrossShortAndPartialSlices (67 ms)
+[       OK ] DynamicAmpTest.RealA2EndpointsAndMidpointCorrectPolarityAndKeepAnchorWarm (468 ms)
+[       OK ] DynamicAmpTest.SilentCaptureFailsWithoutDroppingThePlayingEngine (196 ms)
+[       OK ] DynamicAmpTest.UndoRedoAndOfflineProjectRetainCapturedRangeAndPosition (338 ms)
+[       OK ] DynamicAmpTest.MidiCcSelectsMeasuredControlAndCoalescesBursts (503 ms)
+[       OK ] DynamicAmpTest.StaleFailureCannotStartBypassFadeOrDisturbBankSwap (303 ms)
+[       OK ] DynamicAmpTest.StagedLocalBankHealsEveryFileBeforeRemoveAndUndo (482 ms)
+[       OK ] DynamicAmpTest.CancelAuditionReturnsToTheAnchorWhenAnotherCaptureIsMissing (640 ms)
+[       OK ] DynamicAmpTest.FailedRestoreKeepsTheBankAndPositionThroughSaveAndRetry (177 ms)
+[       OK ] DynamicAmpTest.PresetBackupCarriesCustomMapAndOnlyReferencedFiles (809 ms)
+[       OK ] AuditionTest.PlaysOnAnInsertSlotWithoutJoiningTheChain (200 ms)
+[       OK ] AuditionTest.CommitKeepsTheToneAsOneUndoStep (371 ms)
+[       OK ] AuditionTest.PlaysInPlaceOfABlocksToneAndGivesItBack (472 ms)
+[       OK ] AuditionTest.CommitInPlaceUndoesToTheBlocksOwnTone (439 ms)
+[       OK ] AuditionTest.TheNextToneTakesOverTheSameBlock (342 ms)
+[       OK ] AuditionTest.AWholeChainRestoreEndsIt (203 ms)
+[       OK ] AutoOffsetTest.MeasuresIntegerDelaysBothDirections (30 ms)
+[       OK ] AutoOffsetTest.RecoversFractionalDelayAndRepeatsExactly (27 ms)
+[       OK ] AutoOffsetTest.GainAndVoicingMismatchDoNotMoveTheEstimate (38 ms)
+[       OK ] AutoOffsetTest.MeasuresInvertedChains (24 ms)
+[       OK ] AutoOffsetTest.RejectsWhenTheLagIsBeyondTheKnobRange (38 ms)
+[       OK ] AutoOffsetTest.OutputMutesOnScheduleAndRampsBackAfterResume (8 ms)
+[       OK ] AutoOffsetTest.EndToEndMeasureThenAlignThroughStereoOffset (34 ms)
+[       OK ] AutoOffsetTest.ProbeAlignsRealNamAndIrChains (214 ms)
+[       OK ] ChainBranchTest.RequiresStereoAndASlotOfAChain (34 ms)
+[       OK ] ChainBranchTest.BranchHereMovesTheStartOfThatChainIntoTheHead (78 ms)
+[       OK ] ChainBranchTest.FeedsBothChainsFromTheHead (779 ms)
+[       OK ] ChainBranchTest.BranchedIdenticalCabsStayDualMono (1837 ms)
+[       OK ] ChainBranchTest.BranchedDualCabMatchesMonoChainMode (544 ms)
+[       OK ] ChainBranchTest.StereoIrDiffersBetweenMonoAndBranchedByDesign (879 ms)
+[       OK ] ChainBranchTest.ASecondBranchIsRejectedUntilTheFirstIsRemoved (42 ms)
+[       OK ] ChainBranchTest.BlocksMoveAcrossTheBranchAndNoEditRemovesIt (46 ms)
+[       OK ] ChainBranchTest.AnEmptiedHeadReturnsNothing (44 ms)
+[       OK ] ChainBranchTest.UndoAndRedoKeepBlocksLoadedAcrossLanes (137 ms)
+[       OK ] ChainBranchTest.StaysThroughSwapChainsAndMonoMode (42 ms)
+[       OK ] ChainBranchTest.ChainsKeepTheBaselineBehindTheHead (41 ms)
+[       OK ] ChainBranchTest.SurvivesStateSaveRestore (83 ms)
+[       OK ] BlockClipboardTest.PasteFillsInsertSlotAndCarriesEverySetting (181 ms)
+[       OK ] BlockClipboardTest.PasteSurvivesSourceDeletionAndChainReplacement (456 ms)
+[       OK ] BlockClipboardTest.ClipboardIsASnapshotNotAReference (125 ms)
+[       OK ] BlockClipboardTest.RejectsEmptyClipboardBadSourcesAndMonoRightLane (131 ms)
+[       OK ] ContentHashTest.NamMatchesTheReferenceVectors (0 ms)
+[       OK ] ContentHashTest.NamRejectsWhatIsNotAModel (3 ms)
+[       OK ] ContentHashTest.IrHashesTheDataChunkAsStored (0 ms)
+[       OK ] ContentHashTest.IrIgnoresEverythingAroundTheAudio (0 ms)
+[       OK ] ContentHashTest.IrChangesWithTheAudio (0 ms)
+[       OK ] ContentHashTest.IrReadsAStreamedLengthAsTheRestOfTheFile (0 ms)
+[       OK ] ContentHashTest.IrRejectsWhatIsNotAWholeWav (0 ms)
+[       OK ] ContentHashTest.HashesTheTestAssets (21 ms)
+[       OK ] ContentHashTest.LocalLoadCarriesEachFilesHash (131 ms)
+[       OK ] ChainOversamplerTest.Factor1IsBitExactPassthrough (0 ms)
+[       OK ] ChainOversamplerTest.ChainStageFrameCountContract (1 ms)
+[       OK ] ChainOversamplerTest.InPlaceStereoMatchesIndependentChannelsAcrossUnevenSlices (0 ms)
+[       OK ] ChainOversamplerTest.PassbandTransparentWithTinyGroupDelay (8 ms)
+[       OK ] ChainOversamplerTest.HardClipperAliasingDropsWithFactor (20 ms)
+[       OK ] ChainOversamplerTest.PhaseInterleavedDilatedConvIsExact (0 ms)
+[       OK ] ChainOversamplerTest.IslandFactor1IsBitExact (0 ms)
+[       OK ] ChainOversamplerTest.IslandFrameCountsAndSignalPath (17 ms)
+[       OK ] ChainOversamplerTest.IslandHandlesMonoBuffers (0 ms)
+[       OK ] ChainOversamplerTest.IslandPreservesIndependentChannelHistories (0 ms)
+[       OK ] NamEngineLayoutTest.RejectsMalformedVoiceLayouts (137 ms)
+[       OK ] NamEngineAliasingTest.OversamplingReducesRealAmpAliasing (208 ms)
+[       OK ] IrConvolutionTest.CabClassifiesShortReverbsClassifyLong (65 ms)
+[       OK ] IrConvolutionTest.TrueStereoDecorrelatesMonoFanoutDoesNot (94 ms)
+[       OK ] IrConvolutionTest.IslandedConvolutionInOversampledChainMatchesBaseRate (234 ms)
+[       OK ] IrConvolutionTest.ChunkedCappedConvolverMatchesHostSizedConvolver (906 ms)
+[       OK ] DualMonoTest.EachChannelMatchesItsOwnMonoRun (750 ms)
+[       OK ] DualMonoTest.MatchesDuplicatedStereoChains (602 ms)
+[       OK ] DualMonoTest.StereoIrConvolvesLeftKernelPerChannel (1155 ms)
+[       OK ] DualMonoTest.InertWithStereoChains (946 ms)
+[       OK ] DualMonoTest.InertOnMonoRigFoldsLikeStereo (443 ms)
+[       OK ] DualMonoTest.InertOnMonoBus (407 ms)
+[       OK ] DualMonoTest.SpreadStaysIdle (703 ms)
+[       OK ] DualMonoTest.BalanceTiltsTheTwoVoices (916 ms)
+[       OK ] DualMonoTest.AutoBalanceMeasuresTheTakes (64 ms)
+[       OK ] DualMonoTest.MetersShowTheLouderTakeAndSeparateChannels (421 ms)
+[       OK ] DualMonoTest.EngineVoicesFollowTheMode (547 ms)
+[       OK ] DualMonoTest.ModeChangeDuringLoadSettlesOnTheRightVoiceCount (127 ms)
+[       OK ] DualMonoTest.RestoreBuildsEnginesForTheRestoredMode (122 ms)
+[       OK ] DualMonoTest.UndoAcrossStereoToggleRevoices (472 ms)
+[       OK ] DualMonoTest.ModeStringsRoundTrip (0 ms)
+[       OK ] DualMonoTest.SurvivesStateSaveRestoreButNotPresets (450 ms)
+[       OK ] DualMonoTest.BranchForcesLeftAndRefusesStereoFeeds (372 ms)
+[       OK ] StereoFoldTest.IdenticalChannelsPassBitExact (388 ms)
+[       OK ] StereoFoldTest.OneSidedSourceSumsToHalf (797 ms)
+[       OK ] StereoFoldTest.NoFoldWithStereoChains (696 ms)
+[       OK ] ChainDuplicateTest.PasteFillsInsertSlotAndCarriesEverySetting (161 ms)
+[       OK ] ChainDuplicateTest.SplicesBeforeToneBlockAndUndoesAsOneStep (463 ms)
+[       OK ] ChainDuplicateTest.CrossLaneWorksInStereoOnlyAndRejectsBadSources (134 ms)
+[       OK ] ChainDuplicateTest.CloneSoundsIdenticalToSource (373 ms)
+[       OK ] EqChainRateTest.BellLandsOnItsFrequencyHoweverTheBlockArrived (4085 ms)
+[       OK ] EqChainRateTest.AnalyzerPeaksAtTheToneFrequencyForMidSessionBlock (580 ms)
+[       OK ] EqMatchTest.CaptureStopsAtTheRequestedFrameAndKeepsBothSides (0 ms)
+[       OK ] EqMatchTest.ListenAndCompareAreTransientThenApplyAndUndoAllGainsTogether (382 ms)
+[       OK ] EqMatchTest.CancelRejectsOldOwnersAndInvalidGainsWithoutAnEdit (177 ms)
+[       OK ] EqPostRoutingTest.DoesNotAffectDryPath (661 ms)
+[       OK ] EqPostRoutingTest.AffectsWetPath (670 ms)
+[       OK ] FactoryPresetTest.ShippedPresetsAreSlimAndLoadOffline (1970 ms)
+[       OK ] MidiExpressionTest.SavePresetCapturesHostWriteWhileStopped (169 ms)
+[       OK ] MidiExpressionTest.ExplicitMixSurvivesDelayedFirstIrLoad (190 ms)
+[       OK ] MidiExpressionTest.OneCcDrivesIndependentRangesAndRelearnKeepsTheRange (76 ms)
+[       OK ] MidiExpressionTest.GainLinkCompensatesUnlessTheHostAlsoWritesOut (140 ms)
+[       OK ] MidiExpressionTest.RealAudioFollowsBlockMixAndOutputWithoutMessagePump (173 ms)
+[       OK ] MidiExpressionTest.SharedHeadHasOneAddressAndRestoresDoNotReplayOldWrites (192 ms)
+[       OK ] GaplessPresetTest.LiveSwitchMutesOnlyForTheSplice (1418 ms)
+[       OK ] GaplessPresetTest.NewerSwitchSupersedesOneStillBuilding (1042 ms)
+[       OK ] NoiseGateTest.DefaultParamsAreTheRetunedValues (0 ms)
+[       OK ] NoiseGateTest.ReleaseSetsTheTailTimeConstant (6 ms)
+[       OK ] NoiseGateTest.HoldDelaysTheCloseByItsDuration (2 ms)
+[       OK ] NoiseGateTest.RangeSetsTheClosedFloor (0 ms)
+[       OK ] NoiseGateTest.ParamsApplyMidStream (1 ms)
+[       OK ] ProcessorTest.GateDeckDefaultsMatchTheDsp (29 ms)
+[       OK ] ProcessorTest.GateDeckSurvivesStateRoundTrip (80 ms)
+[       OK ] ProcessorTest.StateFromBeforeTheGateDeckLandsOnItsDefaults (75 ms)
+[       OK ] ProcessorTest.PresetsCarryTheGateDeck (63 ms)
+[       OK ] ProcessorTest.PitchDefaultsAreOffAndMatchTheDsp (39 ms)
+[       OK ] ProcessorTest.PitchOffIsBitExactAndZeroLatencyEvenWithAShiftDialled (105 ms)
+[       OK ] ProcessorTest.PitchPowerReportsWindowLatencyFromTheMessageThread (248 ms)
+[       OK ] ProcessorTest.PitchShiftsThePluginOutput (174 ms)
+[       OK ] ProcessorTest.PitchSurvivesStateRoundTrip (71 ms)
+[       OK ] ProcessorTest.StateFromBeforePitchShiftLandsOnItsDefaults (90 ms)
+[       OK ] ProcessorTest.PitchStepRoundsTheShiftForTheEngine (303 ms)
+[       OK ] ProcessorTest.PresetsCarryPitchShift (83 ms)
+[       OK ] ProcessorTest.StateFromABetaBuildRestoresThePitchShiftAndItsMidiMap (72 ms)
+[       OK ] ProcessorTest.PresetFromABetaBuildLoadsThePitchShift (97 ms)
+[       OK ] ProcessorTest.EmptyChainAt48kIsTransparentWithZeroLatency (52 ms)
+[       OK ] ProcessorTest.SpreadStaysIdleWithoutAStereoOutput (99 ms)
+[       OK ] ProcessorTest.StereoChainsFoldToMonoWithoutAStereoOutput (80 ms)
+[       OK ] ProcessorTest.BoundaryReportedLatencyMatchesMeasuredDelay (198 ms)
+[       OK ] ProcessorTest.OversamplingTogglesWithoutPdcChange (112 ms)
+[       OK ] ProcessorTest.ParameterStateSurvivesSaveRestore (73 ms)
+[       OK ] ProcessorTest.MachineDefaultParametersRoundTrip (105 ms)
+[       OK ] ProcessorTest.RestoredNamsBeforePrepareMatchNamsLoadedAtFourTimes (492 ms)
+[       OK ] ProcessorTest.IgnoresGarbageLegacyAndNewerSchemaState (45 ms)
+[       OK ] ProcessorTest.TailReportCoversDcBlockerWithEmptyChain (29 ms)
+[       OK ] HostProgramTest.ProgramCountIsConstantAndAboveOne (37 ms)
+[       OK ] HostProgramTest.SetCurrentProgramLoadsPresetsInListOrder (70 ms)
+[       OK ] HostProgramTest.ReselectingActiveProgramDoesNotReload (69 ms)
+[       OK ] HostProgramTest.EmptySlotsAndOutOfRangeProgramsAreIgnored (50 ms)
+[       OK ] HostProgramTest.SetCurrentProgramDefersOffTheMessageThread (61 ms)
+[       OK ] HostProgramTest.CurrentProgramTracksListOrderAndReset (64 ms)
+[       OK ] HostProgramTest.ProgramNamesFollowTheListAndItsRenames (73 ms)
+[       OK ] HostProgramTest.RawMidiProgramChangeMatchesHostProgramIndexing (71 ms)
+[       OK ] HostProgramTest.PresetChangesRaiseProgramChangedForHosts (65 ms)
+[       OK ] HostProgramTest.StateRestoreTellsEveryHostButAnAudioUnitOne (91 ms)
+[       OK ] IrBlockSizeTest.ConvolverBlockSizeIsHostBlockCappedAtMax (0 ms)
+[       OK ] IrBlockSizeTest.IrCpuDoesNotScaleWithPromisedMaxBlockSize (2299 ms)
+[       OK ] IrBlockSizeTest.IrSoundIsIndependentOfPromisedAndDeliveredBlockSize (2167 ms)
+[       OK ] IrBlockSizeTest.ReverbIrTailDoesNotSpikeOneCallback (5533 ms)
+[       OK ] IrBlockSizeTest.ReverbRenderEqualsOneJuceConvolution (752 ms)
+[       OK ] IrBlockSizeTest.ReverbTailSurvivesASplitDeviceBuffer (2379 ms)
+[       OK ] IrClassificationTest.GearDecidesWhereUnambiguousLengthOtherwise (383 ms)
+[       OK ] IrClassificationTest.GearTagChangesOnlyThePadOnRestore (164 ms)
+[       OK ] IrStereoTest.StereoFileOnMonoChainRunsStereo (293 ms)
+[       OK ] IrStereoTest.NamBeforeKeepsStereo (341 ms)
+[       OK ] IrStereoTest.NamAfterMakesItMono (334 ms)
+[       OK ] IrStereoTest.BypassedNamAfterKeepsStereo (296 ms)
+[       OK ] IrStereoTest.MonoFileIsMono (167 ms)
+[       OK ] IrStereoTest.DualMonoMakesItMono (318 ms)
+[       OK ] IrStereoTest.StereoChainsMakeItMono (317 ms)
+[       OK ] IrStereoTest.MonoOutputMakesItMono (238 ms)
+[       OK ] IrStereoTest.BypassedStereoIrIsNotActive (246 ms)
+[       OK ] IrStereoTest.BlockMeterKeepsTheTwoSidesApart (582 ms)
+[       OK ] IrStereoTest.ToggleSwitchesTheAudioAndTheReport (919 ms)
+[       OK ] IrStereoTest.MonoReasonOutranksTheChoice (217 ms)
+[       OK ] IrStereoTest.RejectsOtherBlocksAndSkipsNoOps (228 ms)
+[       OK ] IrStereoTest.ChoiceIsOneUndoStep (212 ms)
+[       OK ] IrStereoTest.ChoiceSurvivesSaveAndRestore (500 ms)
+[       OK ] IrStereoTest.DuplicateCarriesTheChoice (308 ms)
+[       OK ] CabMixerTest.ParallelBlendMatchesTwoIndependentIRsAndMonoKeepsHardPannedCabs (850 ms)
+[       OK ] CabMixerTest.StereoBOnMonoARespectsTheOutputRouteAndHostBlockSize (796 ms)
+[       OK ] CabMixerTest.CopyAAndInvertCancelThenClearReturnsToTheSingleIR (625 ms)
+[       OK ] CabMixerTest.DelayGainPolarityAndCutsAreIndependentAcrossBlocks (0 ms)
+[       OK ] CabMixerTest.HistoryClipboardAndPresetCarryBothIRsAndEveryControl (648 ms)
+[       OK ] CabMixerTest.PostSpreadCentresHardPansAndReportsTheEffectiveRoute (401 ms)
+[       OK ] CabMixerTest.MissingRestoredBPlaysUnmodifiedAEvenAtFullB (410 ms)
+[       OK ] CabMixerTest.CopyAPinsItsWavBeforeAnImmediateToneSwap (164 ms)
+[       OK ] CabMixerTest.InPlaceAuditionKeepsOnlyCommittedCabBOnCancelAndConfirm (1768 ms)
+[       OK ] CabMixerTest.LateRestoreMutesAudibleAWithoutReleasingAConcurrentSwap (158 ms)
+[       OK ] CabMixerTest.BadReplacementKeepsTheOldPairAndSwapAOnlyChangesA (186 ms)
+[       OK ] IrTempFileTest.SuccessfulIrLoadsLeaveNoTempFiles (182 ms)
+[       OK ] IrTempFileTest.FailedIrLoadLeavesNoTempFile (112 ms)
+[       OK ] IrTempFileTest.SweepRemovesOnlyStaleIrTempFiles (9 ms)
+[       OK ] IrLoadTest.ShortStereoKeepsBothKernelsAfterHostBlockSizeChange (431 ms)
+[       OK ] IrLoadTest.CapsAtTenFileSecondsBeforeTrimAndResampling (238 ms)
+[       OK ] IrLoadTest.SilentKernelStaysSilent (132 ms)
+[       OK ] LocalLoadTest.A2NamFileLoadsAsLocalBlock (64 ms)
+[       OK ] LocalLoadTest.FolderLoadsAsOneTonePerFileModelsSurviveSwitch (82 ms)
+[       OK ] LocalLoadTest.DropOnExistingToneBlockSwapsInPlace (81 ms)
+[       OK ] LocalLoadTest.IrMixDefaultsFollowKernelLength (157 ms)
+[       OK ] LocalLoadTest.GearIsInferredFromNamMetadataAndIrLength (529 ms)
+[       OK ] LocalLoadTest.RejectsBadFilesAndSkipsThemInFolders (70 ms)
+[       OK ] LocalLoadTest.PathLoadsSingleFileAndSwapsInPlace (73 ms)
+[       OK ] LocalLoadTest.FolderArtworkIsStashedAsSmallJpegAndReopensFromPreset (2658 ms)
+[       OK ] LocalLoadTest.OnlyArtworkAnImportWritesIsAccepted (760 ms)
+[       OK ] LocalLoadTest.MissingNestedOrBrokenFolderArtworkLeavesTheModelAvailableForMatching (322 ms)
+[       OK ] LocalLoadTest.PathLoadsFolderMajorityExtensionInNaturalOrder (100 ms)
+[       OK ] LocalLoadTest.PathRejectsBadInputs (30 ms)
+[       OK ] LocalLoadTest.StashUrlResolvesUnderTheCurrentRoot (2 ms)
+[       OK ] LocalLoadTest.UrlFileNameIsPercentDecoded (0 ms)
+[       OK ] LocalLoadTest.UrlsLoadMultiSelectInNaturalOrderSkippingBadFiles (99 ms)
+[       OK ] LocalLoadTest.UrlsSingleFileTitlesFromNameAndRejectBadInputs (74 ms)
+[       OK ] LocalLoadTest.EnsureWritableDirCreatesHealsAndPreservesEvidence (7 ms)
+[       OK ] ModelUrlAuthTest.ApiDownloadUrlGetsTheToken (0 ms)
+[       OK ] ModelUrlAuthTest.BareDomainOfAWwwOriginGetsTheToken (0 ms)
+[       OK ] ModelUrlAuthTest.OtherHostsGetNothing (0 ms)
+[       OK ] ModelUrlAuthTest.UserinfoAndPortTricksGetNothing (0 ms)
+[       OK ] ModelUrlAuthTest.PlainHttpGetsNothing (0 ms)
+[       OK ] ModelUrlAuthTest.NoTokenOrNoOriginSendsNothing (0 ms)
+[       OK ] ModelUrlAuthTest.LocalDevOriginMatchesItself (0 ms)
+[       OK ] MergeMixerTest.IdenticalLanesMergeBitExactly (0 ms)
+[       OK ] MergeMixerTest.SumsAtHalfGainPerLane (0 ms)
+[       OK ] MergeMixerTest.BalanceTrimsTheLanesInOpposition (0 ms)
+[       OK ] MergeMixerTest.SoloMutesTheOtherLane (0 ms)
+[       OK ] MergeMixerTest.PolarityFlipNullsIdenticalLanes (0 ms)
+[       OK ] MergeMixerTest.GainMovesGlideInsteadOfStepping (0 ms)
+[       OK ] MergeMixerTest.SnapToLandsWithoutARamp (0 ms)
+[       OK ] MergeMixerTest.AlignDelaysTheChosenLaneBeforeTheSum (71 ms)
+[       OK ] MergeMixerTest.AlignOffLeavesTheKnobInert (0 ms)
+[       OK ] MergeMixerTest.StereoBusKeepsTheChainsOnTheirSidesAtTheDefaultPans (0 ms)
+[       OK ] MergeMixerTest.StereoBusPansWithTheImageStageLaw (0 ms)
+[       OK ] MergeMixerTest.StereoBusSoloAndPolarityActPerChain (0 ms)
+[       OK ] MergeMixerTest.BusWidthChangeGlides (0 ms)
+[       OK ] ChainMergeTest.RequiresStereoAndASlotOfAChain (26 ms)
+[       OK ] ChainMergeTest.MergeHereMovesTheRestOfThatChainIntoTheTail (80 ms)
+[       OK ] ChainMergeTest.ASecondMergeIsRejectedUntilTheFirstIsRemoved (40 ms)
+[       OK ] ChainMergeTest.BlocksAndEmptySlotsMoveAcrossTheMerge (65 ms)
+[       OK ] ChainMergeTest.BranchAndMergeAreIndependent (46 ms)
+[       OK ] ChainMergeTest.StaysThroughSwapChainsAndMonoMode (41 ms)
+[       OK ] ChainMergeTest.SurvivesStateRoundTrip (89 ms)
+[       OK ] ChainMergeTest.BlocksMoveBetweenTheLiveLanesInMonoMode (45 ms)
+[       OK ] ChainMergeTest.StompPositionsCountTheSharedLanes (50 ms)
+[       OK ] ChainMergeTest.ATailWithoutAMergeReturnsToAChain (48 ms)
+[       OK ] ChainMergeTest.BranchMergedStraightBackIsTheMonoChain (1532 ms)
+[       OK ] ChainMergeTest.BranchedDualCabMergedMatchesMonoAmpCab (2101 ms)
+[       OK ] ChainMergeTest.SharedTailProcessesEachChainOnItsSide (732 ms)
+[       OK ] ChainMergeTest.PansPlaceTheChainsOnTheBus (348 ms)
+[       OK ] ChainMergeTest.NamInTheTailHearsHalfTheSumOfBothLanes (346 ms)
+[       OK ] ChainMergeTest.StereoIrInTheTailImagesLikeMonoMode (562 ms)
+[       OK ] ChainMergeTest.BalanceSoloAndPolarityActAtTheMerge (641 ms)
+[       OK ] ChainMergeTest.AlignDelaysOneLaneBeforeTheMixAndIgnoresTheDeck (512 ms)
+[       OK ] ChainMergeTest.BothChainsNamsHandOffWhenTheTailHoldsANam (184 ms)
+[       OK ] ChainMergeTest.MultiCoreSchedulingIsBitExact (1059 ms)
+[       OK ] ChainMergeTest.SetAndClearUnderSignalNeverClick (1395 ms)
+[       OK ] ChainMergeTest.AutoAlignMeasuresTheLanesAndKeepsTheProbeOutOfTheTail (1221 ms)
+[       OK ] ChainMergeTest.AutoBalanceListensAtTheMergePoint (493 ms)
+[       OK ] ChainMergeTest.ShippedMergedPresetRestoresBranchedAndMerged (239 ms)
+[       OK ] MidiMapperTest.LearnCapturesCcAndRoundTripsThroughState (102 ms)
+[       OK ] MidiMapperTest.SetCcMappingAssignsWithoutLearn (40 ms)
+[       OK ] MidiMapperTest.SetCcMappingValidatesAndSupersedesLearn (72 ms)
+[       OK ] MidiMapperTest.LowValueOnlyCcFiresEveryPress (76 ms)
+[       OK ] MidiMapperTest.MomentaryCcFiresOncePerStomp (76 ms)
+[       OK ] MidiMapperTest.NoteOnAlwaysToggles (81 ms)
+[       OK ] MidiMapperTest.CcOnContinuousParameterIsAbsolute (75 ms)
+[       OK ] MidiMapperTest.BlockPowerTargetsRouteToTheirLane (136 ms)
+[       OK ] MidiMapperTest.PresetStepTargetsDeliverCoalescedDeltas (172 ms)
+[       OK ] MidiMapperTest.TunerTargetTogglesOncePerStomp (130 ms)
+[       OK ] MidiMapperTest.ProgramChangeDeliversProgramNumber (49 ms)
+[       OK ] MultiCoreTest.IndependentLanesParallelMatchesSerialBitExact (1623 ms)
+[       OK ] MultiCoreTest.BranchedParallelMatchesSerialBitExact (1889 ms)
+[       OK ] MultiCoreTest.MonoPhaseParallelMatchesSerialBitExact (1364 ms)
+[       OK ] MultiCoreTest.DualMonoParallelMatchesSerialBitExact (1955 ms)
+[       OK ] MultiCoreTest.MidStreamTogglesStayBitExact (648 ms)
+[       OK ] MultiCoreTest.ReportsParallelSpeedup (259 ms)
+[       OK ] MultiCoreTest.ReportsOversampledSpeedup (367 ms)
+[       OK ] MultiCoreTest.WorkerSurvivesHostLifecycle (394 ms)
+[       OK ] NamBlockSizeTest.NamCpuDoesNotScaleWithPromisedMaxBlockSize (811 ms)
+[       OK ] NamBlockSizeTest.NamSoundIsIndependentOfPromisedAndDeliveredBlockSize (712 ms)
+[       OK ] NamNormalizeTest.GainFollowsTarget (207 ms)
+[       OK ] NamNormalizeTest.GainIsNotLimited (560 ms)
+[       OK ] NamNormalizeTest.JunkLoudnessLeavesTheLevelAlone (558 ms)
+[       OK ] NamA2EngineTest.TheEngineIsRegisteredWithCore (0 ms)
+[       OK ] NamA2EngineTest.A2ModelsMatchTheGenericWaveNet (6565 ms)
+[       OK ] OutGainTest.OutGainAffectsFullSignal (718 ms)
+[       OK ] OutGainTest.OutGainMatchesPostMixFormulaNotWetOnlyFormula (1036 ms)
+[       OK ] OutGainTest.CabPadStaysOffTheDryPath (671 ms)
+[       OK ] OutGainTest.BypassFadeWithReducedGainNeverSteps (342 ms)
+[       OK ] OutGainTest.UnlinkKeepsCurrentRampThenRestoresLinearResponse (0 ms)
+[       OK ] GainLinkTest.OneUndoPerGestureAndSeparateToggle (140 ms)
+[       OK ] GainLinkTest.ManualTrimClampingAndUnlink (145 ms)
+[       OK ] GainLinkTest.PresetRestoresTheLinkAndBothTrims (172 ms)
+[       OK ] GainLinkTest.FullScaleLinkedStepStaysLevelThroughoutTheRamp (233 ms)
+[       OK ] GainLinkTest.FullyWetLinearIrOffsetsSixDbAfterSmoothing (138 ms)
+[       OK ] PadlessWavTest.PadlessIrMatchesWellFormedTwinThroughChain (156 ms)
+[       OK ] PadlessWavTest.PadlessWavSurvivesDropValidationAndLoads (53 ms)
+[       OK ] PitchShiftTest.LatencyFigureMatchesTheEngineAtAnyRate (0 ms)
+[       OK ] PitchShiftTest.UnityRatioIsAPureDelayAtTheFloor (28 ms)
+[       OK ] PitchShiftTest.OctavesUpAndDownLandOnTheFrequency (766 ms)
+[       OK ] PitchShiftTest.FractionalShiftsAreContinuous (22 ms)
+[       OK ] PitchShiftTest.ShiftedToneKeepsUnityGainAtEveryWindow (105 ms)
+[       OK ] PitchShiftTest.SpliceBetweenUncorrelatedTapsHoldsTheLevel (33 ms)
+[       OK ] PitchShiftTest.TonalityLimitPassesTheHighsUnshifted (113 ms)
+[       OK ] PitchShiftTest.MixBlendsTheDryBackIn (67 ms)
+[       OK ] PitchShiftTest.MixStaysInPhaseWithTheTonalityBand (112 ms)
+[       OK ] PitchShiftTest.PickAttackReSyncsTheTapToTheFloor (47 ms)
+[       OK ] PitchShiftTest.StereoChannelsShareOneTap (15 ms)
+[       OK ] PitchShiftTest.MonoBufferAgainstTheStereoEngineIsSafe (4 ms)
+[       OK ] PitchShiftTest.SurvivesRateBlockAndWindowChanges (21 ms)
+[       OK ] PitchShiftTest.ExtremeShiftsStayBounded (28 ms)
+[       OK ] PitchShiftTest.SmoothSweepNeverBreaksTheTone (45 ms)
+[       OK ] PitchShiftTest.WindowChangeKeepsTheShift (49 ms)
+[       OK ] PitchShiftTest.WindowChangeIsSeamless (21 ms)
+[       OK ] PitchShiftTest.PowerBlendsInsteadOfStepping (18 ms)
+[       OK ] PitchShiftTest.TonalityBlendsInsteadOfStepping (20 ms)
+[       OK ] PitchShiftTest.UpshiftOnTheSmallestBufferStaysOnPitch (164 ms)
+[       OK ] LegacyParamIdsTest.RenamesTheBetaIdsAndKeepsEverythingElse (0 ms)
+[       OK ] LegacyParamIdsTest.ALegacyEntryReplacesAStaleCurrentOne (0 ms)
+[       OK ] PracticeRenderer.TempoChangesDurationAndPitchStaysIndependentAcrossRates (76 ms)
+[       OK ] PracticeRenderer.LoopContainsNoOutsideAudioAndTrainerStopsAtFullSpeed (6 ms)
+[       OK ] PracticeRenderer.ReductionCutsBassOrCentredMidrangeButPreservesStereoSides (4 ms)
+[       OK ] PracticePlayer.RejectsBadAudioThenLoadsAiffAndSeeksPastQueuedAudio (19 ms)
+[       OK ] PracticePlayer.LateFilenameConflictPreservesTheOtherFileAndTheRecoverableTake (79 ms)
+[       OK ] PracticePlayer.DoesNotOverwriteAndDeviceStopFinalisesTheRecordedSamples (20 ms)
+[       OK ] PracticeProcessor.DesktopStandaloneOnlyAndTakeMatchesPostRigMix (423 ms)
+[       OK ] PresetManagerTest.SaveLoadRoundTripAndSameNameOverwrites (315 ms)
+[       OK ] PresetManagerTest.RenameAndRemoveApplyToUserPresetsOnly (107 ms)
+[       OK ] PresetManagerTest.SystemFactoryPresetsListedAndLocalOverrideWins (12 ms)
+[       OK ] PresetManagerTest.UserSectionListsBeforeFactory (105 ms)
+[       OK ] PresetManagerTest.ListSkipsCorruptAndForeignFiles (56 ms)
+[       OK ] PresetManagerTest.MovePersistsOrderWithinTheUserSection (199 ms)
+[       OK ] PresetManagerTest.MoveShiftsByDeltaWithinTheSection (296 ms)
+[       OK ] PresetManagerTest.SanitizeFileStemIsValidEverywhere (0 ms)
+[       OK ] PresetManagerTest.SaveUsesTheDisplayNameAsFilenameAndAUuidAsId (110 ms)
+[       OK ] PresetManagerTest.FilenameCollisionsGetANumericSuffix (193 ms)
+[       OK ] PresetManagerTest.RenameRenamesTheFileAndKeepsTheId (232 ms)
+[       OK ] PresetManagerTest.LegacyUuidFilesKeepTheirIdAndMigrateOnWrite (112 ms)
+[       OK ] PresetManagerTest.OrderSurvivesRenameBecauseIdsDo (182 ms)
+[       OK ] PresetManagerTest.HandRenamedAndCopiedFilesStillWork (92 ms)
+[       OK ] PresetManagerTest.FactoryOverrideMatchesByInternalId (12 ms)
+[       OK ] PresetManagerTest.ListCacheTracksExternalChanges (58 ms)
+[       OK ] PresetManagerTest.ListReadsOnlyTheHeaderOfV2Files (2 ms)
+[       OK ] PresetManagerTest.SaveWritesV2AndLegacyFilesUpgradeOnWrite (111 ms)
+[       OK ] PresetFileTest.WritesV2FramingAndReadsBothVersions (157 ms)
+[       OK ] PresetFileTest.WriteReplacesRatherThanAppends (618 ms)
+[       OK ] SharedRigTest.StereoRecipePreservesAudioWithoutTransferringModelData (383 ms)
+[       OK ] SharedRigTest.OfflineControlsArePreparedWithoutChangingTheLiveRig (151 ms)
+[       OK ] SharedRigTest.SpreadPreAndStereoUseDestinationVoicesWithoutReloadingUnderMute (209 ms)
+[       OK ] SharedRigTest.VoiceOrOversamplingDriftKeepsCurrentChainAndControls (322 ms)
+[       OK ] SharedRigTest.CancelInterruptsStalledReadsAndLeavesNormalLoadsAvailable (278 ms)
+[       OK ] SharedRigTest.RefusesNonCatalogInputsAndWrongModelBeforeAnyDownload (332 ms)
+[       OK ] PresetBackupTest.RoundTripPreservesDataAndOrderExcludesFactory (650 ms)
+[       OK ] PresetBackupTest.ImportKeepsExistingAndRepeatedImportsAreCopies (552 ms)
+[       OK ] PresetBackupTest.InvalidLaterPresetDoesNotImportEarlierOne (491 ms)
+[       OK ] PresetBackupTest.RejectsTraversalDuplicateEntriesAndUnsupportedVersion (83 ms)
+[       OK ] PresetBackupTest.EmptyStoreAndCorruptUserFileDoNotProduceBackup (102 ms)
+[       OK ] PresetBackupTest.LegacyFileKeepsNameAndDataInBackup (164 ms)
+[       OK ] PresetBackupTest.SinglePresetFileIsAddedAsACopy (151 ms)
+[       OK ] PresetBackupTest.SeveralFilesAreAddedInOrderOrNotAtAll (185 ms)
+[       OK ] PresetBackupTest.RejectsAFileThatIsNeitherAPresetNorABackup (5 ms)
+[       OK ] SpreadPreTest.MatchesDualMonoFedTheSameDouble (449 ms)
+[       OK ] SpreadPreTest.SpreadOffIsExactlyTheMonoRig (347 ms)
+[       OK ] SpreadPreTest.CenterDetentStaysMono (177 ms)
+[       OK ] SpreadPreTest.NoPrecedenceTrim (207 ms)
+[       OK ] SpreadPreTest.PowerSwitchWarmsUpWithoutAMute (397 ms)
+[       OK ] SpreadPreTest.EngineVoicesFollowThePlacement (465 ms)
+[       OK ] SpreadPreTest.InertInDualMono (700 ms)
+[       OK ] SpreadPreTest.InertWithStereoChains (549 ms)
+[       OK ] SpreadPreTest.InertOnMonoRig (610 ms)
+[       OK ] SpreadPreTest.StereoIrKeepsItsImage (507 ms)
+[       OK ] SpreadPreTest.MeterReadsTheChainOutput (392 ms)
+[       OK ] SpreadPreTest.SnapshotWithoutThePropertyRestoresPost (282 ms)
+[       OK ] SpreadPreTest.SurvivesStateSaveRestore (463 ms)
+[       OK ] SpreadPreTest.UndoAndRedoCarryThePlacement (527 ms)
+[       OK ] SpreadPreTest.PresetsCarryThePlacement (744 ms)
+[       OK ] SpreadTest.CenterDetentIsExactlyDualMono (1 ms)
+[       OK ] SpreadTest.OppositeSignsMirrorExactly (3 ms)
+[       OK ] SpreadTest.LowBandStaysDualMono (1 ms)
+[       OK ] SpreadTest.CrossoverOffDoublesTheLows (1 ms)
+[       OK ] SpreadTest.CrossoverCutoffFollowsTheKnob (3 ms)
+[       OK ] SpreadTest.DiffuseOffMakesTheLagAPureDelay (1 ms)
+[       OK ] SpreadTest.WobbleAtZeroIsTimeInvariant (7 ms)
+[       OK ] SpreadTest.WobblePowerOffIsTimeInvariant (10 ms)
+[       OK ] SpreadTest.CrossoverKnobDecodesTheLogMap (0 ms)
+[       OK ] SpreadTest.WobbleAddsNoBroadbandFizz (31 ms)
+[       OK ] SpreadTest.HardSignFlipsNeverClick (5 ms)
+[       OK ] StereoOffsetTest.DelaysTheChosenSideByTheDialedMs (4 ms)
+[       OK ] StereoOffsetTest.WobblePowerOffIsTimeInvariant (10 ms)
+[       OK ] StereoOffsetTest.CrossoverKeepsLowsOutOfTheDeck (4 ms)
+[       OK ] StereoOffsetTest.DiffusePreservesMagnitudeWithNoTrim (3 ms)
+[       OK ] StereoOffsetTest.SideSwapWithDeckOnNeverClicks (9 ms)
+[       OK ] StateCacheTest.SaveEmbedsOnlyModelsTheToneStillReferences (213 ms)
+[       OK ] StateCacheTest.LocalTonePersistsItsFullModelListAndSwitchesOffline (138 ms)
+[       OK ] StateCacheTest.RestoreDoesNotSeedUnreferencedCacheEntries (143 ms)
+[       OK ] StateCacheTest.ActiveModelMissingFromToneJsonLoadsFromEmbeddedCache (241 ms)
+[       OK ] StateCacheTest.CachedBytesThatFailToLoadAreDroppedSoRetryRefetches (149 ms)
+[       OK ] SwapFadeTest.LiveIrModelSwitchNeverExposesDryInput (202 ms)
+[       OK ] SwapFadeTest.UndoRestoreHoldsChainMuteUntilModelsReload (1127 ms)
+[       OK ] ToneRefreshTest.UpdatesMetadataAcrossLanesAndPreservesStoredModels (130 ms)
+[       OK ] ToneRefreshTest.IdenticalPayloadIsANoOp (129 ms)
+[       OK ] ToneRefreshTest.MismatchedInvalidAndLocalPayloadsNoOp (149 ms)
+[       OK ] TunerMuteTest.MutedWhileTunerOpenSilencesOutput (58 ms)
+[       OK ] TunerMuteTest.MuteHasNoEffectWhileTunerClosed (44 ms)
+[       OK ] TunerMuteTest.ClosingTunerClearsMute (46 ms)
+[       OK ] TunerMuteTest.RePrepareWhileMutedStaysSilent (57 ms)
+[       OK ] TunerDetectorTest.DetectsGuitarStringPitches (96 ms)
+[       OK ] TunerDetectorTest.DetectsBassStringPitches (127 ms)
+[       OK ] TunerDetectorTest.BassWithWeakFundamentalAvoidsOctaveError (33 ms)
+[       OK ] TunerDetectorTest.DetectsBassLowEAtHighSampleRates (33 ms)
+[       OK ] TunerDetectorTest.SilenceAndNoiseReportNoPitch (61 ms)
+[       OK ] RtWorkerPoolTest.RunsEveryJobExactlyOnce (14 ms)
+[       OK ] RtWorkerPoolTest.RunsInlineWithoutWorkers (0 ms)
+[       OK ] RtWorkerPoolTest.JobsRunOnWorkerThreads (14 ms)
+[       OK ] RtWorkerPoolTest.NestedForkJoinRunsEveryLeaf (12 ms)
+[       OK ] RtWorkerPoolTest.RegistryOverflowFallsBackInline (14 ms)
+[       OK ] RtWorkerPoolTest.ConcurrentForksFromTwoThreads (8 ms)
+[       OK ] RtWorkerPoolTest.SurvivesStartStopChurn (61 ms)
+[       OK ] Models/NamEngineTest.LoadsAndProducesAmpedAudio/AmpCab (9 ms)
+[       OK ] Models/NamEngineTest.LoadsAndProducesAmpedAudio/AmpHead (9 ms)
+[       OK ] Models/NamEngineTest.SlicedProcessingMatchesOneShot/AmpCab (21 ms)
+[       OK ] Models/NamEngineTest.SlicedProcessingMatchesOneShot/AmpHead (21 ms)
+[       OK ] Models/NamEngineTest.PhaseInterleaveMatchesManualPhaseReference/AmpCab (36 ms)
+[       OK ] Models/NamEngineTest.PhaseInterleaveMatchesManualPhaseReference/AmpHead (39 ms)
+[       OK ] Models/NamEngineTest.PhaseForkMatchesSerialBitExact/AmpCab (128 ms)
+[       OK ] Models/NamEngineTest.PhaseForkMatchesSerialBitExact/AmpHead (125 ms)
+[       OK ] Models/NamEngineTest.DualMonoVoicesProcessChannelsIndependently/AmpCab (36 ms)
+[       OK ] Models/NamEngineTest.DualMonoVoicesProcessChannelsIndependently/AmpHead (36 ms)
+[       OK ] Models/NamEngineTest.DualMonoEngineFallsBackToFanOut/AmpCab (44 ms)
+[       OK ] Models/NamEngineTest.DualMonoEngineFallsBackToFanOut/AmpHead (43 ms)
+[       OK ] Models/NamEngineTest.WarmingVoiceCatchesUpUnheard/AmpCab (37 ms)
+[       OK ] Models/NamEngineTest.WarmingVoiceCatchesUpUnheard/AmpHead (37 ms)
+[       OK ] Models/NamEngineTest.DualMonoForkMatchesSerialBitExact/AmpCab (244 ms)
+[       OK ] Models/NamEngineTest.DualMonoForkMatchesSerialBitExact/AmpHead (237 ms)
+
+Match EQ / silence, non-finite samples and non-local URLs fail closed: 3 passed, 0 failed
+Match EQ / matching identical material ignores level and preserves opposite polarity stereo: 8 passed, 0 failed
+Match EQ / the fit corrects both peaks and honours cuts, bass protection and the combined limit: 266 passed, 0 failed
+Match EQ / zero amount is neutral and unsupported frequencies do not create boosts: 2 passed, 0 failed
+Match EQ / Listen leaves A selected until the user previews B, then Cancel or Apply closes the editor: 18 passed, 0 failed
+Match EQ / Swap dismisses B without a chain edit and a hidden card cannot accept a late recording: 10 passed, 0 failed
+Practice Mode / Only standalone has a switch, off by default. Enabling grows the window once.: 13 passed, 0 failed
+Practice Mode / The demo renders an excerpt. Pitch and volume controls leave tempo and loop points intact.: 14 passed, 0 failed
+ToneIdentity / signed out, a local file is only itself and nothing is asked: 4 passed, 0 failed
+ToneIdentity / signing in finds the playing file's tone, and only that file's: 4 passed, 0 failed
+ToneIdentity / the block wears the tone over its own files: 13 passed, 0 failed
+ToneIdentity / a folder's own artwork is drawn only when the block has no TONE3000 artwork: 2 passed, 0 failed
+ToneIdentity / a catalog block is never asked about and is shown as itself: 2 passed, 0 failed
+ToneIdentity / an answer is kept: later chain changes ask nothing: 1 passed, 0 failed
+ToneIdentity / the found tone brings its pack: its other files are known without asking: 7 passed, 0 failed
+ToneIdentity / a file with no match is asked about once and stays a file: 6 passed, 0 failed
+ToneIdentity / a file with no hash is never asked about: 2 passed, 0 failed
+ToneIdentity / signing out drops every identity; signing back in finds it again: 6 passed, 0 failed
+ToneIdentity / a failed lookup is retried, but not before it is old enough: 4 passed, 0 failed
+ToneIdentity / a pack that cannot be listed leaves its files to be asked about one by one: 3 passed, 0 failed
+ToneIdentity / a fresher copy of the tone replaces the one its files are shown with: 6 passed, 0 failed
+ToneImage / the picture stays up while the same file loads from another host: 3 passed, 0 failed
+ToneImage / a different picture clears it at once: 2 passed, 0 failed
+ToneImage / a folder's cover image loads from the file URL of its stash copy: 2 passed, 0 failed
+Menu and tuner accessibility / sliders in menus navigate vertically and adjust horizontally: 8 passed, 0 failed
+Menu and tuner accessibility / tuner exposes live readings, focus and close shortcut: 12 passed, 0 failed
+Chain routing / Branch here moves the start of that chain into the shared lane; the branch point removes it: 43 passed, 0 failed
+Chain routing / Merge here on either chain moves the rest of that chain into the shared lane; the merge point removes it: 45 passed, 0 failed
+Chain routing / the routing menu's rows are pictures; their names stay for the hint bar and screen readers: 9 passed, 0 failed
+Chain routing / an amp after the merge sums the chains: the rail shows MONO until the merge is removed: 6 passed, 0 failed
+Chain routing / a block is carried across the merge with the keyboard, into the shared lane and back: 13 passed, 0 failed
+Chain routing / branch and merge together: head, the two chains, tail, with a dot on each point: 25 passed, 0 failed
+Chain routing / the mock backend refuses what native refuses and shapes the lanes as native does: 26 passed, 0 failed
+Group navigation / screen readers see controls nested in named groups: 6 passed, 0 failed
+Group navigation / the faceplate's Tab order reads left to right: 2 passed, 0 failed
+Group navigation / . and , walk the groups and wrap: 27 passed, 0 failed
+Group navigation / Shift and Ctrl leave the keys to the host: 5 passed, 0 failed
+Pointer leaves focus alone / a knob's type-in opened with a double click leaves nothing focused when it closes: 6 passed, 0 failed
+Pointer leaves focus alone / the same type-in opened from the keyboard hands focus back to the knob: 2 passed, 0 failed
+Pointer leaves focus alone / a preset renamed with the mouse leaves nothing focused: 3 passed, 0 failed
+Pointer leaves focus alone / a dialog that appears takes no button: Space and Enter stay the host's: 4 passed, 0 failed
+Spread PRE button / the Spread advanced panel opens with PRE off: 5 passed, 0 failed
+Spread PRE button / a click places the Spread before the chain and arms the button: 2 passed, 0 failed
+Spread PRE button / a second click places it after the chain again: 2 passed, 0 failed
+Swap browser view / an audition pins the Auditioning toast until it stops: 3 passed, 0 failed
+Swap browser view / a failed audition says so in readable text and takes the toast down: 2 passed, 0 failed
+Swap browser view / an add opens the browser where it was left: 2 passed, 0 failed
+Swap browser view / a swap with nothing recorded opens on the block's gear alone: 2 passed, 0 failed
+Swap browser view / a pick records the view it was made from against the block: 3 passed, 0 failed
+Swap browser view / a swap of that block reopens on the recorded view: 2 passed, 0 failed
+Swap browser view / swapping it again straight away keeps the page already shown: 2 passed, 0 failed
+Swap browser view / another block still falls back to its own gear: 1 passed, 0 failed
+Tone Info keyboard / Favorites toggles with Enter and keeps focus: 7 passed, 0 failed
+Tone Info keyboard / Enter opens EQ and focuses a fader that responds to arrows: 10 passed, 0 failed
+Tone Info keyboard / Enter opens Info and focuses its content: main-detail: 3 passed, 0 failed
+Tone Info keyboard / Enter opens Info and focuses its content: main-detail-info-signed-out: 3 passed, 0 failed
+Dynamic Amp controls and accessibility / The current model stays single until the player accepts the proposal: 14 passed, 0 failed
+Dynamic Amp controls and accessibility / All measured controls have named sliders, keyboard input and MIDI targets: 42 passed, 0 failed
+Dynamic Amp controls and accessibility / A failed edit leaves the live bank usable. A missing bank retries at the saved values.: 18 passed, 0 failed
+Dynamic Amp controls and accessibility / Bad manual dial values block Apply. An edit survives an unrelated chain refresh.: 16 passed, 0 failed
+Dynamic Amp controls and accessibility / An unlabelled catalog pack supports a manual, gain-only sweep: 10 passed, 0 failed
+Dynamic Amp controls and accessibility / A single local file has no Dynamic Amp action: 2 passed, 0 failed
+Browse tone information / browsing results initialize and accept keyboard focus: 3 passed, 0 failed
+Browse tone information / Applications key opens Open on web without selecting a tone; no More info: 4 passed, 0 failed
+Browse tone information / Escape closes the card menu and returns focus to the card: 4 passed, 0 failed
+Browse tone information / Shift F10 is routed through the window to the browsing card: 5 passed, 0 failed
+Browse tone information / a right-click on a card opens no menu (upstream): 2 passed, 0 failed
+Browse tone information / unloadable cards are disabled and say why to a screen reader: 4 passed, 0 failed
+Community Rigs / capture strips metadata and all original file locations: 8 passed, 0 failed
+Community Rigs / local copies deduplicate and removal never deletes the original: 9 passed, 0 failed
+Community Rigs / reject incompatible, malformed, oversized and path-bearing files: 9 passed, 0 failed
+Community Rigs / catalog models are resolved by exact ID and applied only on confirmation: 4 passed, 0 failed
+Community Rigs / missing dependencies and cancellation preserve the playing rig: 6 passed, 0 failed
+Community Rigs / the preset menu opens the local library and Load Rig alone commits: 8 passed, 0 failed
+Html::toRichText / formatting subset: 3 passed, 0 failed
+Html::toRichText / links keep http(s) only: 3 passed, 0 failed
+Html::toRichText / unknown tags drop, entities decode: 1 passed, 0 failed
+Fonts / sans resolves to a typeface with finite metrics: 10 passed, 0 failed
+Fonts / a text flow lays its glyphs out at finite positions: 11 passed, 0 failed
+RichFlow / wraps across runs and keeps style per word: 3 passed, 0 failed
+RichFlow / paragraph breaks force lines: 1 passed, 0 failed
+RichFlow / link hit-testing: 3 passed, 0 failed
+Window fit / the design box at any scale fits exactly: 4 passed, 0 failed
+Window fit / a taller box keeps the width's scale and stretches by the surplus: 5 passed, 0 failed
+Window fit / the stretch is capped: 1 passed, 0 failed
+Window fit / a box too short for its width scales by height and letterboxes, with no stretch: 3 passed, 0 failed
+Window fit / the constrainer's height range follows the width: 12 passed, 0 failed
+Window fit / the root takes the stretch into its column; header, faceplate and hint bar hold: 12 passed, 0 failed
+Window fit / the gallery keeps its title in place and centres the lanes in the room: 4 passed, 0 failed
+Window fit / without stretch nothing moves: 5 passed, 0 failed
+Window fit / the block detail keeps its back link in place and centres the card below it: 5 passed, 0 failed
+Window fit / a stretched window gives the strip its chrome from the stretch, not the scale: 6 passed, 0 failed
+Accessibility / help::lead names a control from its hint: 4 passed, 0 failed
+Accessibility / buttons take focus from Tab, not from clicks (upstream): 2 passed, 0 failed
+Accessibility / a button's name: title, else text, else the hint lead: 7 passed, 0 failed
+Accessibility / a chip's name follows its label; Backspace is its x: 5 passed, 0 failed
+Accessibility / a knob is a Tab stop and a slider; arrows step it, Space falls through: 15 passed, 0 failed
+Accessibility / the paginator turns pages with the arrows: 13 passed, 0 failed
+Accessibility / a pill toggle reads as checked when on: 2 passed, 0 failed
+Accessibility / decoration stays out of the accessibility tree: 2 passed, 0 failed
+Accessibility / text and segmented toggles expose their actual states: 7 passed, 0 failed
+Accessibility / power buttons expose their initial and changed states and a toggle action: 7 passed, 0 failed
+Browser accessibility / gear filters activate from screen-reader actions and retain focus: 13 passed, 0 failed
+Toggle and context accessibility / effect controls mount in a focused editor: 1 passed, 0 failed
+Toggle and context accessibility / effect power toggles retain focus and expose state changes: 8 passed, 0 failed
+Toggle and context accessibility / Spread collapsing and expanding transfers focus to the matching switch: 8 passed, 0 failed
+Toggle and context accessibility / Shift F10 opens advanced from each power button; Escape returns to the exact opener: 27 passed, 0 failed
+Toggle and context accessibility / advanced also opens from knobs and returns focus to the same knob: 15 passed, 0 failed
+Preset accessibility / search narrows named preset buttons and Enter loads the selected chain: 7 passed, 0 failed
+Preset accessibility / Enter on Add Tone opens browsing instead of starting a sort: 4 passed, 0 failed
+Preset accessibility / Shift F10 opens the local-file actions by keyboard: 2 passed, 0 failed
+Audio settings accessibility / selectors expose a combo box, its label and read-back value: 11 passed, 0 failed
+Audio settings accessibility / Enter opens the current option; polling preserves keyboard focus: 5 passed, 0 failed
+Audio settings accessibility / arrows and Enter select an option and return to the named combo box: 6 passed, 0 failed
+Audio settings accessibility / screen-reader expand opens options; Escape cancels without changing the value: 6 passed, 0 failed
+Chain accessibility / loading transitions report completion, failure and retry without polling chatter: 9 passed, 0 failed
+Chain accessibility / keyboard moving crosses lanes, keeps focus, commits and cancels: 20 passed, 0 failed
+Dialog accessibility / update text, version and reminder labels are accessible; Tab stays inside; Escape closes: 27 passed, 0 failed
+Dialog accessibility / connection dialog describes the problem and restores its opener on Escape: 7 passed, 0 failed
+Dialog accessibility / rich dialog text is readable and links activate without a mouse: 6 passed, 0 failed
+Dialog accessibility / secure-connection message and dismissal are accessible: 4 passed, 0 failed
+Dialog accessibility / Escape from preset popup text fields closes and restores the opening button: 11 passed, 0 failed
+Focus policy / nothing is focused until the keyboard asks: 1 passed, 0 failed
+Focus policy / Tab from nothing enters the order; Escape leaves it: 8 passed, 0 failed
+Focus policy / Space with a Tab-focused button is left for the host: 4 passed, 0 failed
+Focus policy / a click never focuses a knob (upstream); keyboard focus keeps it; mouse menus do not focus their button: 11 passed, 0 failed
+Focus policy / a keyboard-opened menu: arrows walk the rows, Escape returns to the anchor: 13 passed, 0 failed
+Focus policy / Escape goes back without focusing a control first: 10 passed, 0 failed
+Focus policy / MIDI tuner toggles leave host focus alone: 7 passed, 0 failed
+Settings keyboard / with nothing focused, arrows, Page and Home / End scroll the page: 11 passed, 0 failed
+Settings keyboard / Space and Enter are still the host's; a modified arrow is not the page's: 4 passed, 0 failed
+Settings keyboard / a Tab walk stays on the page and wraps; the page follows it below the fold: 36 passed, 0 failed
+Settings keyboard / a focused control passes the page's keys up to the page: 6 passed, 0 failed
+Scroll surfaces / the chain lane: 14 passed, 0 failed
+Scroll surfaces / a block's detail column with its info open: 14 passed, 0 failed
+Scroll surfaces / the Settings page: 14 passed, 0 failed
+Scroll surfaces / the tone browser's results: 14 passed, 0 failed
+Scroll surfaces / the browser's filter chips: 13 passed, 0 failed
+Scroll surfaces / the preset browser's list (a panel's rows): 11 passed, 0 failed
+Scroll surfaces / a select field's options (a panel's rows): 11 passed, 0 failed
+Scroll surfaces / a mouse drag on a tile sorts it; the lane around it stays put: 3 passed, 0 failed
+Scroll surfaces / a mouse drag across a text field selects its text; the page around it stays put: 4 passed, 0 failed
+Touch scroll / a tap picks the card: 2 passed, 0 failed
+Touch scroll / a scroll gesture pans the list and picks nothing: 3 passed, 0 failed
+Popover follows its anchor / an anchored panel scrolls with its anchor: 4 passed, 0 failed
+Popover follows its anchor / a panel placed at a point (a context menu) scrolls with its context: 2 passed, 0 failed
+Popover follows its anchor / a partly visible anchor keeps its panel: 1 passed, 0 failed
+Popover follows its anchor / an anchor scrolled out of view dismisses: 2 passed, 0 failed
+Pointer / a desktop build follows the last press or wheel turn: 5 passed, 0 failed
+Pointer / the tile chrome shows on every tile while the pointer is a finger: 4 passed, 0 failed
+Pointer / the tracker follows presses, not moves: 3 passed, 0 failed
+Glow corners / a square glow measures to the straight edges: 3 passed, 0 failed
+Glow corners / a rounded glow hugs the arc: 10 passed, 0 failed
+Preset reorder / open the browser in reorder mode: 3 passed, 0 failed
+Preset reorder / dragging the first user preset below the second moves it by +1: 3 passed, 0 failed
+Preset reorder / the browser shows the store's new order: 8 passed, 0 failed
+Chain cross-lane drag / the dragged tile survives the crossing and keeps the gesture: 14 passed, 0 failed
+Chain cross-lane drag / the drop is one move to the other lane: 5 passed, 0 failed
+Chain cross-lane drag / the gallery shows the store's new lanes: 9 passed, 0 failed
+Block size toggle / the toggle appears with the per-block setting: 3 passed, 0 failed
+Block size toggle / a click on FULL selects it, reaches the backend and keeps the toggle alive: 3 passed, 0 failed
+Block size toggle / and back to LITE: 3 passed, 0 failed
+Block gain link / the link starts off beside In and exposes its name and checked state: 7 passed, 0 failed
+Block gain link / the capture drive clicks the link and types +6 dB, including after a chain refresh: 3 passed, 0 failed
+Block gain link / Out stays independent and the next In nudge preserves the manual offset: 4 passed, 0 failed
+Block gain link / Alt-click, drag and wheel apply the opposite change immediately: 6 passed, 0 failed
+Block gain link / the EQ panel hides the link and the accessible toggle releases it: 6 passed, 0 failed
+Block normalize control / a card opened with the setting on shows the button, beside the Out knob: 4 passed, 0 failed
+Block normalize control / the button follows the setting while the card is open: 2 passed, 0 failed
+Block normalize control / the EQ view hides it and the tone view brings it back: 4 passed, 0 failed
+Block normalize control / a card opened with the setting off has no button: 2 passed, 0 failed
+Dual Cab controls / An IR opens Dual Cab without an advanced preference: 5 passed, 0 failed
+Dual Cab controls / Pinning A enables both strips and the blend. The new settings survive resync.: 9 passed, 0 failed
+Dual Cab controls / The EQ and cab panels are exclusive. Clearing B restores single-IR controls.: 8 passed, 0 failed
+IR stereo indicator / a stereo IR shows a lit button and splits the output meter: 5 passed, 0 failed
+IR stereo indicator / a click picks mono, and the meters go back to one column: 5 passed, 0 failed
+IR stereo indicator / a second click brings stereo back: 4 passed, 0 failed
+IR stereo indicator / Spread on: the IR reads mono, names Spread, and has no choice to make: 6 passed, 0 failed
+IR stereo indicator / a mono reason from the chain or the rig is display only: 20 passed, 0 failed
+IR stereo indicator / a block's output level parses per channel, or as one value for both: 5 passed, 0 failed
+IR stereo indicator / a NAM block has no stereo/mono button: 2 passed, 0 failed
+MIDI mapping commit / choosing a control arms a listening row with a CC field: 3 passed, 0 failed
+MIDI mapping commit / Return commits once the key event has unwound, not under the field's own callback: 5 passed, 0 failed
+MIDI mapping commit / the mapping row shows in place: 5 passed, 0 failed
+MIDI mapping commit / Automation preserves existing controls and a changed slot label refreshes them: 3 passed, 0 failed
+MIDI mapping commit / Remove outlives its own click, then the list empties: 6 passed, 0 failed
+Advanced MIDI Expression / Old maps have full travel and expression disabled: 1 passed, 0 failed
+Advanced MIDI Expression / Block targets count tones, skip inserts and address a shared head once: 4 passed, 0 failed
+Advanced MIDI Expression / Right-click is opt-in and a mapped knob retains its value: 6 passed, 0 failed
+Advanced MIDI Expression / Closing the popup cancels only its own learn: 5 passed, 0 failed
+Advanced MIDI Expression / Typed CC validation, reversal and independent assignments: 10 passed, 0 failed
+Tuner mute / the tuner opens unmuted: 2 passed, 0 failed
+Tuner mute / a click mutes, and the toggle offers to unmute: 3 passed, 0 failed
+Tuner mute / a second click unmutes: 2 passed, 0 failed
+Tuner mute / closing a muted tuner brings the output back: 1 passed, 0 failed
+Tuner mute / a reopened tuner is still muted: 2 passed, 0 failed
+Tuner mute / unmuting is kept the same way: 2 passed, 0 failed
+Tuner mute / a new editor opens the tuner muted too: 1 passed, 0 failed
+Tuner MIDI toggle / the tuner is a mappable toggle: 1 passed, 0 failed
+Tuner MIDI toggle / each press opens or closes the tuner: 3 passed, 0 failed
+Tuner MIDI toggle / opening it from Settings closes Settings: 3 passed, 0 failed
+Preset PC label / every program number fits its label: 131 passed, 0 failed
+Knob readout / a drag to the end of travel floats the readout past the column: 4 passed, 0 failed
+Knob readout / the release lets it go: 2 passed, 0 failed
+Faceplate effects / gate shows and pitch hides by default: 2 passed, 0 failed
+Faceplate effects / the Pitch Shift view setting brings its group out and the plate re-spreads: 3 passed, 0 failed
+Faceplate effects / off again hides it, unless the effect is powered: 5 passed, 0 failed
+Faceplate effects / with no effects showing, four peers spread: 4 passed, 0 failed
+Faceplate effects / the settings restore the defaults: 2 passed, 0 failed
+Faceplate dual mono / a mono chain on a stereo source offers Stereo SUM, Stereo Dual Mono, Left and Right: 7 passed, 0 failed
+Faceplate dual mono / Dual Mono brings out Bal and Auto Balance, dims Spread and splits the meter: 9 passed, 0 failed
+Faceplate dual mono / Left is one voice again: 7 passed, 0 failed
+Faceplate dual mono / Stereo SUM (L+R) restores the default: 4 passed, 0 failed
+Faceplate dual mono / stereo chains offer Stereo, Left and Right, and never Dual Mono: 5 passed, 0 failed
+UpdateCheck / compareVersions: 5 passed, 0 failed
+UpdateCheck / compareVersions orders a pre-release before its final release: 11 passed, 0 failed
+UpdateCheck / parsePayload rejects bad shapes and non-http urls: 3 passed, 0 failed
+ConnectionGate / offline queues the action; retry releases it once online: 5 passed, 0 failed
+ConnectionGate / online runs at once and probes in the background, throttled: 3 passed, 0 failed
+ConnectionGate / a single insecure result never alarms; retry forces a probe: 2 passed, 0 failed
+ConnectionGate / dismiss drops the queued action: 2 passed, 0 failed
+pitch / frequency to note: 5 passed, 0 failed
+pitch / lit bars: 2 passed, 0 failed
+OAuth / PKCE: base64url, S256 challenge, fresh randomness: 6 passed, 0 failed
+OAuth / authorize URL carries PKCE and the extras: 7 passed, 0 failed
+OAuth / callback parsing: 7 passed, 0 failed
+LoopbackServer / serves one redirect on an ephemeral port and hands over the query: 6 passed, 0 failed
+LoopbackServer / one redirect per flow: the listener is gone afterwards: 2 passed, 0 failed
+Paginator / seven or fewer pages list them all: 2 passed, 0 failed
+Paginator / past seven: head, tail and a window (0 = ellipsis): 6 passed, 0 failed
+DragScroller / a mostly vertical gesture pans by its vertical delta, sideways jitter ignored: 2 passed, 0 failed
+DragScroller / a native sideways gesture pans by its own delta: 1 passed, 0 failed
+DragScroller / slow gestures accumulate sub-pixel motion instead of rounding up per event: 1 passed, 0 failed
+DragScroller / keys scroll a page: arrows by a line, Page by a page less a line, Home / End to the ends: 12 passed, 0 failed
+DragScroller / a key at an end is still spent, and never hands the page's keys on: 4 passed, 0 failed
+DragScroller / cross-axis arrows, modified arrows and other keys are not the page's: 6 passed, 0 failed
+DragScroller / a page that fits takes no keys (they stay with the host): 2 passed, 0 failed
+DragScroller / reveal scrolls the least that shows a control with its margin, and not at all when it shows: 5 passed, 0 failed
+DragScroller / reveal of a control inside a nested scroller aims at the part of it that scroller shows: 2 passed, 0 failed
+DragScroller / a menu's list takes no keys itself: its owner walks the rows: 6 passed, 0 failed
+DragScroller / panning() is false for a control at rest, inside a scroller or not: 2 passed, 0 failed
+Knob wheel / one click moves one arrow-key step, forward raises, Shift divides by 8: 4 passed, 0 failed
+Knob wheel / the wheel acts over the face only: the label slot is a tap target: 1 passed, 0 failed
+Knob wheel / inertial momentum after the finger lifts changes nothing: 1 passed, 0 failed
+Knob wheel / the value clamps at both ends: 2 passed, 0 failed
+Knob wheel / a detented knob steps one detent per notch and carries fractions: 5 passed, 0 failed
+Knob wheel / a burst brackets one host gesture and swallows echoes until it ends: 5 passed, 0 failed
+Knob wheel / a press takes the value over from a burst still in flight: 3 passed, 0 failed
+Knob wheel / a detented knob steps once per notch even from an unsnapped value: 2 passed, 0 failed
+Knob wheel / a wheel against a hard stop opens no gesture: 5 passed, 0 failed
+Knob wheel / a pan that slides a knob under the pointer does not edit it: 3 passed, 0 failed
+Knob wheel / the wheel over a knob's label pans the lane: 2 passed, 0 failed
+Knob wheel / a burst a knob starts edits it and leaves the lane still: 2 passed, 0 failed
+UiPrefs / a write merges in the other host's writes instead of overwriting them: 4 passed, 0 failed
+UiPrefs / sync pulls in changes and removals, telling listeners of each: 6 passed, 0 failed
+UiPrefs / a write of the value already held is no write: 1 passed, 0 failed
+Tone3000Client / token payloads round-trip; expiry is absolute: 4 passed, 0 failed
+Tone3000Client / tokens persist in prefs and clear on demand: 3 passed, 0 failed
+Tone3000Client / a fresh token is used as is; a near-expired one refreshes first: 7 passed, 0 failed
+Tone3000Client / 401 refreshes once and retries with the new token: 4 passed, 0 failed
+Tone3000Client / a refresh with no verdict from the server keeps the session: 12 passed, 0 failed
+Tone3000Client / the next call after reconnecting refreshes normally: 2 passed, 0 failed
+Tone3000Client / a rejected refresh signs out and reports auth_required: 5 passed, 0 failed
+Tone3000Client / a rejected refresh adopts the pair another host rotated meanwhile: 2 passed, 0 failed
+Tone3000Client / optional-auth calls fall back to anonymous when the session is gone: 3 passed, 0 failed
+Tone3000Client / a content lookup asks for the hash, one page of it: 3 passed, 0 failed
+Tone3000Client / device authorization: the code pair, with the defaults the response leaves out: 9 passed, 0 failed
+Tone3000Client / device poll: the grant, the server's pending codes as errors, tokens on approval: 6 passed, 0 failed
+Tone3000Session / signed out, login goes straight to the device code, no browser: 5 passed, 0 failed
+Tone3000Session / the back arrow abandons it: the code poll and the app watch both stop: 4 passed, 0 failed
+Tone3000Session / the app signing in while the page is up finishes the flow by itself: 8 passed, 0 failed
+Tone3000Session / the code being approved finishes it, and the app watch stops: 5 passed, 0 failed
+Tone3000Session / already signed in by the app, a gated action simply goes ahead: 3 passed, 0 failed
+Tone3000Session / a loopback that will not bind falls back to the device code: 5 passed, 0 failed
+Sign-in: device only / Login lands on the device page: code shown, nothing to copy: 6 passed, 0 failed
+Sign-in: device only / the back arrow abandons the flow and takes the screen down: 2 passed, 0 failed
+Sign-in: device only / an expired code offers New code alone: 3 passed, 0 failed
+Tone / Info reads the original description to a screen reader; layout is upstream's: 15 passed, 0 failed
+Tone / withModels patches the parsed list and the raw JSON alike: 5 passed, 0 failed
+Tone / the creator's display name is only ever a verified creator's: 4 passed, 0 failed
+ToneQuery / an empty query is the trending catalog page, scoped to the plugin's architecture: 3 passed, 0 failed
+ToneQuery / text defaults the sort to best match; an explicit sort wins and counts as a filter: 6 passed, 0 failed
+ToneQuery / picking the default sort is no pick; an explicit one stops being explicit when the text makes it the default: 5 passed, 0 failed
+ToneQuery / list filters use the API's separators with each name escaped on its own: 5 passed, 0 failed
+ToneQuery / calibrated is parked, not sent, under IR gear or the IR format; it comes back with amps: 7 passed, 0 failed
+ToneQuery / the architecture rides along with every format (the API ignores it for IR); < 0 omits it: 3 passed, 0 failed
+ToneQuery / a profile filter pages the user's own stream, by title search and gear alone: 2 passed, 0 failed
+ToneQuery / a paginated payload parses to a page: 3 passed, 0 failed
+AudioClip / a 44.1 kHz stereo 16-bit file becomes mono 48 kHz 24-bit PCM: 14 passed, 0 failed
+AudioClip / a 96 kHz file comes down to 48 kHz; a 48 kHz one keeps its length: 5 passed, 0 failed
+AudioClip / clips outside 2 to 30 seconds and files that are not audio are refused: 5 passed, 0 failed
+AudioClip / labels: 2 passed, 0 failed
+AudioClip / the similar request carries the kept filters and never a cabinet: 9 passed, 0 failed
+Readouts / toFixed is JavaScript's: fixed places, none at 0: 5 passed, 0 failed
+Readouts / counts are exact under 10,000, then one decimal under 100 of a unit, none above: 16 passed, 0 failed
+Readouts / knob readouts match the web's scales: 6 passed, 0 failed
+Readouts / gate deck readouts mirror the processor's real-unit ranges: 9 passed, 0 failed
+Readouts / pitch readouts mirror the processor's ranges: 24 passed, 0 failed
+Accessibility settings / Show Info Bar is a named toggle that hides and shows the hint bar: 6 passed, 0 failed
+Accessibility settings / period walks the Plugin Settings sections in reading order: 15 passed, 0 failed
+Accessibility settings / comma walks back: 5 passed, 0 failed
+Accessibility settings / every Plugin Settings toggle flips from the screen reader and reads back: 31 passed, 0 failed
+Accessibility settings / opening Settings over a focused control moves focus in; closing hands it back: 6 passed, 0 failed
+Accessibility settings / period walks the System Settings sections: 9 passed, 0 failed
+Toggle clicks / clicks flip each toggle and the reported state follows: 25 passed, 0 failed
+Keyboard paths / Escape closes Settings and returns focus to its opener: 5 passed, 0 failed
+Keyboard paths / A2-Lite / A2-Full: Tab reaches the radio group; arrows select and the default follows: 12 passed, 0 failed
+Keyboard paths / EQ graph: arrows choose a band; a Frequency arrow steps the band's frequency: 14 passed, 0 failed
+Keyboard paths / Delete resets a focused knob to its default: 5 passed, 0 failed
+Keyboard paths / ModelSelect: Next announces the model and its position: 7 passed, 0 failed
+Keyboard paths / ModelSelect filters captures and keeps their IDs: 13 passed, 0 failed
+Keyboard paths / presets move by keyboard: Space, Down, Space reorders and is spoken: 10 passed, 0 failed
+Keyboard paths / a mouse click on a button or a knob takes no keyboard focus (upstream): 3 passed, 0 failed
+Keyboard paths / the hint bar shows upstream's text for a knob and a button: 5 passed, 0 failed
+Speech / every Tab stop reads clearly: main-stereo: 55 passed, 0 failed
+Speech / every Tab stop reads clearly: main-mono: 36 passed, 0 failed
+Speech / every Tab stop reads clearly: main-detail: 37 passed, 0 failed
+Speech / every Tab stop reads clearly: main-detail-eq-sliders: 39 passed, 0 failed
+Speech / every Tab stop reads clearly: main-detail-info: 36 passed, 0 failed
+Speech / every Tab stop reads clearly: main-tuner-idle: 25 passed, 0 failed
+Speech / every Tab stop reads clearly: browser-search: 38 passed, 0 failed
+Speech / every Tab stop reads clearly: browser-signed-out: 34 passed, 0 failed
+Speech / every Tab stop reads clearly: settings-plugin: 21 passed, 0 failed
+Speech / every Tab stop reads clearly: settings-system: 17 passed, 0 failed
+Speech / group names are short and do not say group: 54 passed, 0 failed
+Speech / choosing Mono or Stereo is spoken: 2 passed, 0 failed
+Speech / status messages are short and plain: 346 passed, 0 failed
