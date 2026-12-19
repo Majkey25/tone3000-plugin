@@ -1,0 +1,102 @@
+name: Check M7 prewarm against the original engine
+on:
+  push:
+    branches: ['ci/cortex-prewarm-20']
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [assembly, host-linux, host-macos]
+    runs-on: ${{ matrix.job == 'host-macos' && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Majkey25/nam-a2-engine
+          ref: a3fa9edae66b73763fc90c4e383d8273bb421d5e
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          git log -2 --oneline
+          mkdir baseline
+          git archive 69e58b70d9c1bbc76befe88be1ecf23bf3603db3 | tar -xf - -C baseline
+          cp bench/cortex-m7/{Makefile,prewarm.c} baseline/bench/cortex-m7/
+          uname -sm
+          cc --version
+      - name: Compare exact first notes and time reset plus prewarm
+        if: matrix.job != 'assembly'
+        run: |
+          for dir in baseline .; do
+            make -C "$dir/bench/cortex-m7" check-prewarm
+          done
+          for n in 1 16 48 64; do
+            make -C bench/cortex-m7 check-prewarm TUNE=-b16 CFLAGS="-O2 -Wall -Wextra -Werror -DNAM_A2LITE_MAX_BUFFER_SIZE=$n -DNAM_A2FULL_MAX_BUFFER_SIZE=$n"
+          done
+          make -C bench/cortex-m7 check-prewarm CFLAGS="-O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
+      - name: Host accuracy and integration
+        if: always() && matrix.job != 'assembly'
+        run: |
+          make -C test/accuracy check-all
+          make -C example check-all
+          cmake -S . -B build-cmake -DNAM_A2_ENGINE=cortex-m7
+          cmake --build build-cmake
+          make -C bench/cortex-m7
+          for m in a2lite a2full; do
+            (cd bench/cortex-m7 && ./host_m7_bench ../../weights/$m.namb | tee out.txt)
+            grep -q '^output: .*: OK$' bench/cortex-m7/out.txt
+          done
+      - name: Build both versions and check Cortex-M4F and Cortex-M7
+        if: matrix.job == 'assembly'
+        run: |
+          ubuntu=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${ubuntu[@]}" update -qq
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi
+          python3 -m pip install --user --break-system-packages unicorn pyelftools
+          arm-none-eabi-gcc --version
+          for d in baseline .; do
+            make -C "$d/test/m7emu" build/emu.elf build/emu-b16.elf
+            arm-none-eabi-size "$d"/test/m7emu/build/*.elf
+          done
+          for f in engines/cortex-m7/*/*.c; do
+            for n in 16 48; do
+              opts="-mthumb -mfloat-abi=hard -O2 -ffast-math -std=c99 -Wall -Wextra -Werror -DNAM_A2LITE_MAX_BUFFER_SIZE=$n -DNAM_A2FULL_MAX_BUFFER_SIZE=$n"
+              arm-none-eabi-gcc -mcpu=cortex-m7 -mfpu=fpv5-d16 $opts -c "$f" -o /dev/null
+              arm-none-eabi-gcc -mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -DNAM_M7_ASM=0 $opts -c "$f" -o /dev/null
+            done
+          done
+      - name: Cortex-M7 instruction hooks for full startup including CRC, then exact replay
+        if: matrix.job == 'assembly'
+        run: |
+          cd test/m7emu
+          python3 -u - <<'PY'
+          import m7emu as em, unicorn, struct
+          real = em.Uc
+          def traced(*args):
+              u = real(*args)
+              def visit(*unused):
+                  global count
+                  count += 1
+              u.hook_add(unicorn.UC_HOOK_CODE, visit)
+              return u
+          x = em.read_raw('../golden_input.raw')[:8192]
+          for name,model in [('emu','a2lite'),('emu-b16','a2lite'),('emu','a2full')]:
+              pair = [em.load_elf(d + '/build/' + name + '.elf') for d in ['../../baseline/test/m7emu','.']]
+              for image in pair:
+                  count = 0
+                  em.Uc = traced
+                  em.run(*image, model, 48, [])
+                  em.Uc = real
+                  print(name, model, 'startup instruction hooks', count)
+              for n in [48,16,0]:
+                  a,b = [struct.pack('<%df'%len(x), *em.run(*image, model, n, x)) for image in pair]
+                  if a != b:
+                      raise SystemExit('mismatch at %d'%next(i//4 for i,(l,r) in enumerate(zip(a,b)) if l!=r))
+                  print(name, model, n, 'exact replay', len(x))
+          PY
+      - name: Reference audio with Thumb-2 kernels
+        if: always() && matrix.job == 'assembly'
+        run: make -C test/m7emu check
+
