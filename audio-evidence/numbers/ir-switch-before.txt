@@ -1,0 +1,15 @@
+Note: Google Test filter = SwapFadeTest.DISABLED_CachedIrLoadTime
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SwapFadeTest
+[ RUN      ] SwapFadeTest.DISABLED_CachedIrLoadTime
+cab-ir-test.wav: 31 switches, median 10.116 ms, p90 13.474 ms
+cab-ir-test-2.wav: 31 switches, median 9.148 ms, p90 10.086 ms
+reverb-ir-mono-test.wav: 31 switches, median 31.935 ms, p90 36.238 ms
+reverb-ir-stereo-test.wav: 31 switches, median 61.407 ms, p90 66.346 ms
+[       OK ] SwapFadeTest.DISABLED_CachedIrLoadTime (4519 ms)
+[----------] 1 test from SwapFadeTest (4519 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (4519 ms total)
+[  PASSED  ] 1 test.

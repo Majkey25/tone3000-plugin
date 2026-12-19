@@ -1,0 +1,8 @@
+{
+  "rates": [48000],
+  "frames": [64, 128],
+  "factors": [1, 2, 4],
+  "tiers": ["lite", "full"],
+  "blocks": 2048,
+  "repeat": 3
+}

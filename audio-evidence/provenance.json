@@ -1,0 +1,64 @@
+{
+  "adapter": "a9efc78fe127db9ab6ab0971c7a74265d8f37106",
+  "artifacts": {
+    "a2.exe": "daecd02d32b0e40f4f3d6b3c5c915bdc74ec4ebf59054944ee6d7496027879cf",
+    "a2.lib": "80c507e99c2e4368b1ab7ff070bee7b103cbd1e15c2211ceef189f10af42790e",
+    "baseline.exe": "9dc797a3738b2a600b421707216aeb9f855ee46d14145907eabb185e35c34a25",
+    "baseline.lib": "dcd1a4d036806f29f3daafad5b090254416486fc0430cc448a3bbfb838cf217b",
+    "combined.exe": "e0fdd53cc41c0c98ed04ec42edf6bde32fd0060b47085ee3d4a3f7ba84bb92b0",
+    "combined.lib": "96c9d4f4e5fbf508e5690dc354857b88f6c9bd6e2235182e194a98c9aea79d1b",
+    "gtest.lib": "26ee8929a6a35707d0da8aab0ada9c4008b6116625a3dbbd9f052d1fd95b6547",
+    "runtime.exe": "8a433c63fccc5cc074a3c6e09269e284565ce4898a1affe180261a3f2cc710e8",
+    "steady.exe": "9d35b0b670929cebc7acf420de5b7760b4bb8ddd003acd7fab0654be302bf547",
+    "steady.lib": "a4e0ab210b5fa0c0cd1e62ba1b5330bfa0ebc0770b8c565bc6354d6c9e6147fc"
+  },
+  "compiler": "MSVC 19.51.36260 x64, CMake Ninja Release, /O2 /Ob2 /DNDEBUG /MT, CL=/utf-8 /bigobj /Zc:__cplusplus",
+  "driver": {
+    "README.md": "850567f9a4fe4edc424b804f1a6578e11e554409085e98a592e2c918374bb56d",
+    "benchmark.cmake": "cc3622ae254c2a8db4db5b60778cf4d756f83e58cb1f985294cb5aefe191f553",
+    "processor_bench.cpp": "07c462e1ab2edf076985389cc1e50024624035581c2b090d972d491d26bffee4",
+    "relink_msvc.py": "0e6530df883b10ac09463ee3f103e232e437fa464f71f4d39b0802b4db915f0b",
+    "run.py": "395b30ddbf473623b99e4adf34fb5d7984675eb0acb15342ac72d630ec1b2b79",
+    "suite.json": "cd0fa1e68e513eafc377867483b7ed507c4e251ff4f33736fbc655eda6c6dca8",
+    "variants_msvc.py": "cca982ceae551a7888db504133508104160e4a57b838ba02474cf92645f2d68b"
+  },
+  "dsp_objects": {
+    "baseline": "b7a6b11c012241a9dc4014a1d4493429f85c003dd10576ded8e75bab5d9145d3",
+    "runtime": "2a15a250ea235993d95fd0726ee17361fc9791dda971d6990a9123a06f8a2e19"
+  },
+  "fixtures": {
+    "a2-amp-test.nam": "0c09c293df07f6e0871b4215f6bfc788f57509bf08b0b5a5ed2bbac04fc70967",
+    "cab-ir-test.wav": "7e50b41ea90be782073d1f3c94772395b8b008d521614c5b7b1d7b72f2674590",
+    "golden_input.raw": "7eebc136950ec7028abcfc488df3362da263322b1c83afcd7e4fc35a023f144a"
+  },
+  "oversampler": "f22919560d008af5c5891ed541362c10002fdae0",
+  "simd": "e6d7bc62607f1705065e8c6b55f8c1985e0ebaf9",
+  "submodules": {
+    "plugin/AudioDSPTools": "0827c6c2fc0deced568536142ea86f189e0b98a1",
+    "plugin/NeuralAmpModelerCore": "a17870c3b0dfc0a3a49dc053d6f34d6bd2e7a018",
+    "plugin/nam-a2-engine": "69e58b70d9c1bbc76befe88be1ecf23bf3603db3"
+  },
+  "tone3000": "39e00606870ef0532c8020a029fde9e1d922106f",
+  "variants": {
+    "a2": [
+      "baseline",
+      "a2.lib"
+    ],
+    "base": [
+      "baseline",
+      "baseline.lib"
+    ],
+    "combined": [
+      "runtime",
+      "combined.lib"
+    ],
+    "runtime": [
+      "runtime",
+      "baseline.lib"
+    ],
+    "steady": [
+      "baseline",
+      "steady.lib"
+    ]
+  }
+}

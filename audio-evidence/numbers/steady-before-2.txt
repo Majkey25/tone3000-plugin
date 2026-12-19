@@ -1,0 +1,15 @@
+avx2+fma, 64-bit host
+deluxe-a2lite
+   64 DI      batch  1  p50    5600.0 ns  p99    8100.0 ns  sum 14.8333525
+   64 silence batch 64  p50    5648.4 ns  p99    9742.2 ns  sum 5.42805481
+  128 DI      batch  1  p50   11200.0 ns  p99   17700.0 ns  sum 21.5301281
+  128 silence batch 64  p50   11292.2 ns  p99   15200.0 ns  sum 5.42805481
+  512 DI      batch  1  p50   45200.0 ns  p99   67600.0 ns  sum -44.4848735
+  512 silence batch 64  p50   46918.8 ns  p99   66087.5 ns  sum 5.42805481
+deluxe-a2full
+   64 DI      batch  1  p50   19700.0 ns  p99   38800.0 ns  sum -17.6808371
+   64 silence batch 64  p50   19954.7 ns  p99   29687.5 ns  sum 2.5255971
+  128 DI      batch  1  p50   39000.0 ns  p99   64600.0 ns  sum -9.53166334
+  128 silence batch 64  p50   40798.4 ns  p99   63768.8 ns  sum 2.5255971
+  512 DI      batch  1  p50  158800.0 ns  p99  313900.0 ns  sum -90.7026574
+  512 silence batch 64  p50  168675.0 ns  p99  212665.6 ns  sum 2.5255971

@@ -1,0 +1,28 @@
+# Load with -DCMAKE_PROJECT_TONE3000_INCLUDE=/absolute/path/to/benchmark.cmake.
+# Use the processor sources and platform-specific link recipe of DspTests.
+include_guard(GLOBAL) # Both the root and plugin call project(TONE3000).
+function(add_processor_bench)
+    if(NOT TARGET DspTests)
+        message(FATAL_ERROR "The desktop DspTests target is required")
+    endif()
+    get_target_property(test_dir DspTests SOURCE_DIR)
+    get_target_property(files DspTests SOURCES)
+    get_target_property(defines DspTests COMPILE_DEFINITIONS)
+    get_target_property(includes DspTests INCLUDE_DIRECTORIES)
+    get_target_property(libs DspTests LINK_LIBRARIES)
+    juce_add_console_app(ProcessorBench PRODUCT_NAME "ProcessorBench")
+    target_sources(ProcessorBench PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/processor_bench.cpp")
+    foreach(source IN LISTS files)
+        if(source MATCHES "(^|/)plugin/src/.*[.]cpp$" AND NOT source MATCHES "/AppData[.]cpp$")
+            get_filename_component(path "${source}" ABSOLUTE BASE_DIR "${test_dir}")
+            target_sources(ProcessorBench PRIVATE "${path}")
+        endif()
+    endforeach()
+    target_compile_definitions(ProcessorBench PRIVATE ${defines})
+    target_include_directories(ProcessorBench PRIVATE ${includes}
+        "${test_dir}/src" "${test_dir}/../plugin/nam-a2-engine/engines/simd")
+    target_link_libraries(ProcessorBench PRIVATE ${libs})
+    add_dependencies(ProcessorBench NAM)
+    set_property(TARGET ProcessorBench APPEND PROPERTY LINK_DEPENDS $<TARGET_FILE:NAM>)
+endfunction()
+cmake_language(DEFER CALL add_processor_bench)

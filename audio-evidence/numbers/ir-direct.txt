@@ -1,0 +1,32 @@
+Note: Google Test filter = Probe.Bench
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Probe
+[ RUN      ] Probe.Bench
+tiny-1024                  n=31 median_us=3975.10 min_us=3232.20 p90_us=4593.10
+cab-ir-test.wav            n=31 median_us=9805.40 min_us=8432.10 p90_us=11788.80
+cab-ir-test-2.wav          n=31 median_us=9115.00 min_us=8098.50 p90_us=10583.20
+reverb-ir-mono-test.wav    n=9 median_us=32252.00 min_us=29497.90 p90_us=78101.50
+reverb-ir-stereo-test.wav  n=9 median_us=61532.70 min_us=56588.00 p90_us=68545.20
+[       OK ] Probe.Bench (3641 ms)
+[----------] 1 test from Probe (3641 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (3641 ms total)
+[  PASSED  ] 1 test.
+Note: Google Test filter = Probe.Bench
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Probe
+[ RUN      ] Probe.Bench
+tiny-1024                  n=31 median_us=1678.60 min_us=1565.10 p90_us=2041.80
+cab-ir-test.wav            n=31 median_us=2931.20 min_us=2572.10 p90_us=3858.60
+cab-ir-test-2.wav          n=31 median_us=2788.50 min_us=2586.90 p90_us=3262.30
+reverb-ir-mono-test.wav    n=9 median_us=25264.60 min_us=23787.60 p90_us=28715.00
+reverb-ir-stereo-test.wav  n=9 median_us=53888.90 min_us=48920.20 p90_us=74759.20
+[       OK ] Probe.Bench (3135 ms)
+[----------] 1 test from Probe (3135 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (3135 ms total)
+[  PASSED  ] 1 test.

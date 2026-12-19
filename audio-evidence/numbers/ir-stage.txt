@@ -1,0 +1,10 @@
+before cab-ir-test-2.wav n=31 median_us=5417.3 min_us=4842.3
+before cab-ir-test.wav n=31 median_us=5441.2 min_us=4577.2
+before reverb-ir-mono-test.wav n=9 median_us=6385.1 min_us=5826.3
+before reverb-ir-stereo-test.wav n=9 median_us=7323.5 min_us=6909.2
+before tiny-1024 n=31 median_us=1465 min_us=1207.7
+after cab-ir-test-2.wav n=31 median_us=87.9 min_us=84.3
+after cab-ir-test.wav n=31 median_us=90.3 min_us=80.9
+after reverb-ir-mono-test.wav n=9 median_us=309.7 min_us=303.6
+after reverb-ir-stereo-test.wav n=9 median_us=601.2 min_us=574.1
+after tiny-1024 n=31 median_us=17.4 min_us=14.9

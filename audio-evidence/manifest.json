@@ -1,0 +1,32 @@
+{
+  "rates": [
+    48000
+  ],
+  "frames": [
+    64,
+    128
+  ],
+  "factors": [
+    1,
+    2,
+    4
+  ],
+  "tiers": [
+    "lite",
+    "full"
+  ],
+  "blocks": 2048,
+  "repeat": 3,
+  "core": 2,
+  "input_sha256": "7eebc136950ec7028abcfc488df3362da263322b1c83afcd7e4fc35a023f144a",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "cpu": "AMD64 Family 23 Model 113 Stepping 0, AuthenticAMD",
+  "reference": "base",
+  "exe_sha256": {
+    "base": "9dc797a3738b2a600b421707216aeb9f855ee46d14145907eabb185e35c34a25",
+    "runtime": "8a433c63fccc5cc074a3c6e09269e284565ce4898a1affe180261a3f2cc710e8",
+    "a2": "daecd02d32b0e40f4f3d6b3c5c915bdc74ec4ebf59054944ee6d7496027879cf",
+    "steady": "9d35b0b670929cebc7acf420de5b7760b4bb8ddd003acd7fab0654be302bf547",
+    "combined": "e0fdd53cc41c0c98ed04ec42edf6bde32fd0060b47085ee3d4a3f7ba84bb92b0"
+  }
+}
