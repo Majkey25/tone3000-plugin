@@ -1,0 +1,17 @@
+capture,base_us,base_calls,head_us,head_calls,b16_us,b16_calls
+test/captures/5153-a2full.namb,47666.667,3,16.113,6206,,
+test/captures/5153-a2lite.namb,6933.333,15,12.369,8085,7.612,13137
+test/captures/ac10-a2full.namb,45333.333,3,16.145,6194,,
+test/captures/ac10-a2lite.namb,6933.333,15,9.466,10564,7.754,12896
+test/captures/ampeg-a2full.namb,38333.333,3,16.289,6139,,
+test/captures/ampeg-a2lite.namb,6058.824,17,9.739,10268,7.658,13059
+test/captures/deluxe-a2full.namb,41666.667,3,15.499,6452,,
+test/captures/deluxe-a2lite.namb,6866.667,15,9.279,10777,8.216,12172
+test/captures/dumble-a2full.namb,41333.333,3,14.817,6749,,
+test/captures/dumble-a2lite.namb,6375.000,16,9.613,10403,8.194,12204
+test/captures/jc-a2full.namb,41333.333,3,16.134,6198,,
+test/captures/jc-a2lite.namb,5777.778,18,9.803,10201,7.802,12817
+test/captures/jcm-a2full.namb,39333.333,3,14.928,6699,,
+test/captures/jcm-a2lite.namb,5526.316,19,9.415,10621,8.232,12147
+weights/a2full.namb,42000.000,3,15.863,6304,,
+weights/a2lite.namb,5941.176,17,9.974,10026,7.712,12966
