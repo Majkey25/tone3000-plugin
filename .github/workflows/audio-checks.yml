@@ -14,9 +14,11 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15]
         change:
-          - { name: gain, sha: '5594edd32bb75b22c3a69a6fa360f26ef631bc82' }
-          - { name: practice, sha: 'f0d1ab3b838ab534b9e988ea94ae893abe4fc7fb' }
-          - { name: match, sha: 'b401a802f26c4bda8bc333e87566a0804aa986bf' }
+          - { name: dynamic, sha: '9277e8af04d4a5b5d2143bc46bf286b5d130b927' }
+          - { name: midi, sha: '03f05605bd9dded94aada75c9c191b4636717f5b' }
+          - { name: practice, sha: 'a6338bbac89ef5f5d933fd7cbe0b5e6796215005' }
+          - { name: cab, sha: '0add31a58b8f08c511ed7877d5f8cb33a1c3a83e' }
+          - { name: share, sha: '241b6a3a8feb3ba2c2b979c3ed00db4e60783caf' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
     env:
