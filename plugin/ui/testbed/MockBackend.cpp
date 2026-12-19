@@ -1,5 +1,6 @@
 #include "MockBackend.h"
 #include "../../include/CaptureGrid.h"
+#include "GainLink.h"
 
 #include <cmath>
 
@@ -273,6 +274,34 @@ void MockBackend::setNamSlimSizeDefault(double slimSize) {
   bumpChain();
 }
 
+bool MockBackend::setBlockParam(const std::string& blockId, const juce::String& param,
+                                double value, const juce::String&) {
+  if (param.startsWith("cab")) return setCabControl(blockId, param, value);
+  if (param != "inputGain" && param != "outputGain" && param != "gainLinked") return true;
+  for (const auto* lane : kLaneKeys) {
+    if (auto* blocks = chain_[lane].getArray()) {
+      for (auto& block : *blocks) {
+        auto* params = block["params"].getDynamicObject();
+        if (block["blockId"].toString().toStdString() != blockId || params == nullptr) continue;
+        if (param == "gainLinked") {
+          params->setProperty(param, value > 0.5);
+        } else {
+          const auto next = juce::jlimit(0.0f, 1.0f, static_cast<float>(value));
+          if (param == "inputGain" && static_cast<bool>(params->getProperty("gainLinked"))) {
+            const auto input = static_cast<float>(block["params"].getProperty("inputGain", 0.5f));
+            const auto output = static_cast<float>(block["params"].getProperty("outputGain", 0.5f));
+            params->setProperty("outputGain", linkedOutputGain(input, output, next));
+          }
+          params->setProperty(param, next);
+        }
+        bumpChain();
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // Written through like the processor does it, so the store's synchronous
 // refresh after the call replays into the open block card.
 bool MockBackend::setBlockSlimSize(const std::string& blockId, double slimSize) {
@@ -325,7 +354,7 @@ bool MockBackend::clearCabB(const std::string& blockId) {
   return true;
 }
 
-bool MockBackend::setBlockParam(const std::string& blockId, const juce::String& key, double value) {
+bool MockBackend::setCabControl(const std::string& blockId, const juce::String& key, double value) {
   if (!key.startsWith("cab")) return true;
   auto* block = cabBlock(blockId);
   auto* mixer = block ? block->getProperty("cabMixer").getDynamicObject() : nullptr;

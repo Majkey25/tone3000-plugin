@@ -60,7 +60,8 @@ public:
   void setMultiCore(bool enabled) override;
   void persistParamAsMachineDefault(const juce::String& id) override;
 
-  bool setBlockParam(const std::string& blockId, const juce::String& param, double value) override;
+  bool setBlockParam(const std::string& blockId, const juce::String& param, double value,
+                     const juce::String& gestureId) override;
   bool setBlockSlimSize(const std::string& blockId, double slimSize) override;
   bool setBlockIrStereo(const std::string& blockId, bool stereo) override;
   bool loadCabB(const std::string& blockId, const juce::URL& file) override;

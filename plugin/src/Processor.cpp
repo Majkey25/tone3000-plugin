@@ -1398,7 +1398,8 @@ void TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
     // reads the post-gain signal (what the model actually receives).
     {
       const float inputGainDbBlock = (block->inputGainNormalized - 0.5f) * 48.0f;
-      block->inputGainSmoother.setTargetValue(juce::Decibels::decibelsToGain(inputGainDbBlock));
+      block->inputGainSmoother.setTargetValue(juce::Decibels::decibelsToGain(inputGainDbBlock),
+                                              block->gainLinked);
 
       float blockInputPeak = 0.0f;
       auto* left = buffer.getWritePointer(0);
@@ -1559,7 +1560,7 @@ void TONE3000Processor::processLane(ChainSide side, juce::AudioBuffer<float>& bu
         (block->type == ChainBlockType::IR && !block->cabMixer && !block->irIsLong) ? -18.0f : 0.0f;
     const float cabPadGain = juce::Decibels::decibelsToGain(irOffsetDb);
     const float gainDb = (block->outputGainNormalized - 0.5f) * 48.0f;
-    block->outputGainSmoother.setTargetValue(juce::Decibels::decibelsToGain(gainDb));
+    block->outputGainSmoother.setTargetValue(juce::Decibels::decibelsToGain(gainDb), block->gainLinked);
     block->mixSmoother.setTargetValue(juce::jlimit(0.0f, 1.0f, block->mixNormalized));
 
     float blockOutputPeakL = 0.0f, blockOutputPeakR = 0.0f;

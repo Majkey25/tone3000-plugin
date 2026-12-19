@@ -374,6 +374,7 @@ target_sources(${PROJECT_NAME}
         include/DynamicAmp.h
         include/CabMixer.h
         include/CabSettings.h
+        include/GainLink.h
         include/ContentHash.h
         src/ContentHash.cpp
         include/ChainHistory.h
