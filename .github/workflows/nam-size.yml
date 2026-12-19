@@ -1,0 +1,79 @@
+name: Compare single-capture NAM block sizes on Apple Silicon
+on:
+  push:
+    branches: ['ci/nam-size-20']
+    paths: ['.github/workflows/nam-size.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    runs-on: macos-15
+    timeout-minutes: 50
+    env:
+      T3K_UPDATE_NOTICE: '0'
+      T3K_API_DOMAIN: http://127.0.0.1:1
+      BASE: '39e00606870ef0532c8020a029fde9e1d922106f'
+      SOURCE: '8c589899f1f8786e87f3a5e6c04c31a976c35f87'
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      BIN: build/test/DspTests_artefacts/Release/DspTests
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          fetch-depth: 15
+          submodules: recursive
+          persist-credentials: false
+      - name: Confirm both revisions and build the unmodified PR
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          git merge-base --is-ancestor "$BASE" "$SOURCE"
+          git diff --exit-code "$BASE" "$SOURCE" -- test/src/nam_block_size_tests.cpp plugin/include/NamEngine.h
+          uname -sm
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DT3K_BUILD_UI_TESTBED=ON -DBUILD_AAX=OFF
+          cmake --build build --config Release --target DspTests
+      - name: Run the entire processor suite on the exact PR head
+        id: suite
+        run: '"$BIN"'
+      - name: Build both drivers with the same timing print and unchanged assertion
+        if: "!cancelled() && steps.suite.outcome != 'skipped'"
+        id: compare
+        run: |
+          for side in head base; do
+            if [ "$side" = base ]; then git switch --detach "$BASE"; fi
+            git log -1 --oneline
+            python3 - <<'PY'
+          from pathlib import Path
+          file = Path("test/src/nam_block_size_tests.cpp")
+          src = file.read_text()
+          check = "  EXPECT_LT(auv3, honest * 2.0)"
+          assert src.count(check) == 1
+          file.write_text('#include <cstdio>\n' + src.replace(check, '  std::printf("NAM pair %.9f %.9f %.5f\\n", honest, auv3, auv3/honest);\n' + check))
+          PY
+            git diff -- test/src/nam_block_size_tests.cpp
+            cmake --build build --config Release --target DspTests
+            cp "$BIN" "$BIN-$side"
+            git restore test/src/nam_block_size_tests.cpp
+          done
+      - name: Alternate execution order on the same runner
+        if: "!cancelled() && steps.compare.outcome == 'success'"
+        run: |
+          set -o pipefail
+          failed=0
+          for i in {1..8}; do
+            order="head base"
+            if (( i % 2 == 0 )); then order="base head"; fi
+            for side in $order; do
+              echo "$i $side"
+              "$BIN-$side" --gtest_filter='NamBlockSizeTest.*' | tee -a "$RUNNER_TEMP/$side.log" || failed=1
+            done
+          done
+          python3 - <<'PY'
+          import os, statistics
+          from pathlib import Path
+          for side in ["head","base"]:
+              data = [list(map(float, s.split()[2:])) for s in (Path(os.environ["RUNNER_TEMP"])/(side+".log")).read_text().splitlines() if s.startswith("NAM pair ")]
+              assert len(data) == 8
+              print(side,"median seconds (64, 4096), median ratio", *map(statistics.median, zip(*data)))
+          PY
+          exit "$failed"
