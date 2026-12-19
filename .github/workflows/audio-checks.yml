@@ -1,4 +1,4 @@
-name: Check independent desktop changes
+name: Check Windows UI on the base, IR loader and combined build
 on:
   push:
     branches: ['ci/desktop-checks-19']
@@ -12,9 +12,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        os: [windows-2025]
         change:
+          - { name: baseline, sha: '39e00606870ef0532c8020a029fde9e1d922106f' }
           - { name: irload, sha: '18f06c0eb0b0bd2f9cc9bcb240f2001206eaedb8' }
+          - { name: combined, sha: '393f60ccb7bf15d9a03f5402cf0d5f94eb280a0e' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
     env:
@@ -36,12 +38,6 @@ jobs:
           git log -1 --oneline
           git submodule status
           uname -sm
-      - name: Install Linux build and test dependencies
-        if: runner.os == 'Linux'
-        run: |
-          ubuntu=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
-          sudo apt-get "${ubuntu[@]}" update
-          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev xvfb xauth
       - name: Compile on Windows
         if: runner.os == 'Windows'
         id: windows
@@ -53,48 +49,15 @@ jobs:
           set CL=/utf-8 /bigobj /Zc:__cplusplus
           cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_AAX=OFF -DT3K_BUILD_UI_TESTBED=ON
           if errorlevel 1 exit /b 1
-          cmake --build build --parallel 4 --target DspTests UiTestbed TONE3000_Standalone TONE3000_VST3 TONE3000_CLAP
-      - name: Build processor tests and UI
-        if: runner.os != 'Windows'
-        id: build
+          cmake --build build --parallel 4 --target UiTestbed
+      - name: Exercise all native UI tests
+        run: ctest --test-dir build/plugin/ui/testbed --no-tests=error --output-on-failure --verbose --timeout 400
+      - name: Check tuner and hover interactions again
+        if: "!cancelled() && steps.windows.outcome == 'success'"
         run: |
-          if [ "$(uname -s)" = Linux ]; then opts=(-DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake); else opts=(-DCMAKE_OSX_ARCHITECTURES=arm64); fi
-          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DT3K_BUILD_UI_TESTBED=ON -DBUILD_AAX=OFF "${opts[@]}"
-          cmake --build build --config Release --target DspTests UiTestbed
-      - name: Run DSP tests
-        run: |
-          exe=build/test/DspTests_artefacts/Release/DspTests
-          if [ "$(uname -s)" = Linux ]; then xvfb-run -a "$exe"; else "$exe"; fi
-      - name: Verify cached loads without a temp directory
-        if: "!cancelled() && steps.windows.outcome == 'success' && matrix.change.name == 'irload'"
-        run: ctest --test-dir build/test -R IrLoadWithoutTempDirectory --no-tests=error --output-on-failure
-      - name: Run UI tests
-        if: "!cancelled() && (steps.build.outcome == 'success' || steps.windows.outcome == 'success')"
-        run: |
-          if [ "$(uname -s)" = Linux ]; then wrap=(xvfb-run -a); else wrap=(); fi
-          "${wrap[@]}" ctest --test-dir build/plugin/ui/testbed --no-tests=error --output-on-failure --verbose --timeout 400
-      - name: Capture the native editor on Windows
-        if: "!cancelled() && steps.windows.outcome == 'success' && matrix.change.name != 'irload'"
-        run: |
-          case "${{ matrix.change.name }}" in
-            gain) filters="main-detail main-gain-link";;
-            cab) filters="cab-";;
-            dynamic) filters="main-detail-dynamic";;
-            match) filters="main-detail-eq-";;
-            midi) filters="midi-expression";;
-            practice) filters="practice-";;
-            share) filters="chrome-share-rig chrome-community-rigs";;
-            *) exit 0;;
-          esac
-          build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed.exe --capture captures $filters
-          echo "$SOURCE" >captures/revision.txt
-      - uses: actions/upload-artifact@v4
-        if: "!cancelled() && steps.windows.outcome == 'success' && matrix.change.name != 'irload'"
-        with:
-          name: captures-${{ matrix.change.name }}-${{ matrix.change.sha }}
-          path: captures/
-          retention-days: 7
-      - name: Build the native app and VST3
-        if: "!cancelled() && steps.build.outcome == 'success'"
-        run: cmake --build build --config Release --target TONE3000_Standalone TONE3000_VST3
+          for test in "Menu and tuner accessibility" "Toggle clicks" "Chain accessibility"; do
+            export T3K_UI_TEST_FILTER="$test"
+            build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed.exe --selftest 2>&1 | tee result.txt
+            grep -q 'passed, 0 failed' result.txt
+          done
 
