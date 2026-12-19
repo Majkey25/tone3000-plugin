@@ -1,0 +1,17 @@
+file,silence_us,direct_us,silence_p95,direct_p95,last_diff,peak_error
+a2\test\captures\5153-a2full.namb,7319.6,27,10869.8,47.8,0,0
+a2\test\captures\5153-a2lite.namb,917.5,4.9,1192.4,12.1,0,0
+a2\test\captures\ac10-a2full.namb,6150.7,20.6,6909.5,26.7,0,0
+a2\test\captures\ac10-a2lite.namb,910.8,4.6,1332.2,9.8,0,0
+a2\test\captures\ampeg-a2full.namb,6102.9,24.1,7177.6,28.6,0,0
+a2\test\captures\ampeg-a2lite.namb,898.3,2.9,1422.8,7.1,0,0
+a2\test\captures\deluxe-a2full.namb,6045,23.6,9171.6,35.5,0,0
+a2\test\captures\deluxe-a2lite.namb,891.4,2.7,1259.9,9.8,0,0
+a2\test\captures\dumble-a2full.namb,5916.3,21.9,7827,37,0,0
+a2\test\captures\dumble-a2lite.namb,891.4,2.5,914.7,15.8,0,0
+a2\test\captures\jc-a2full.namb,7396.8,18,10103.9,41.8,0,0
+a2\test\captures\jc-a2lite.namb,903.3,3.8,1153,9.6,0,0
+a2\test\captures\jcm-a2full.namb,5908,22.2,7089.5,32.5,0,0
+a2\test\captures\jcm-a2lite.namb,892.3,2.8,1197.9,5.4,0,0
+a2\weights\a2full.namb,5913.8,21.6,9086.6,44.1,0,0
+a2\weights\a2lite.namb,893,2.5,906.6,2.7,0,0
