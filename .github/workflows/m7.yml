@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Majkey25/nam-a2-engine
-          ref: a3fa9edae66b73763fc90c4e383d8273bb421d5e
+          ref: 7335f49979141ce13909dd859b389d2ad04be1e8
           fetch-depth: 0
           persist-credentials: false
       - run: |
@@ -79,7 +79,11 @@ jobs:
               def visit(*unused):
                   global count
                   count += 1
-              u.hook_add(unicorn.UC_HOOK_CODE, visit)
+              start = u.emu_start
+              def run(*args):
+                  u.hook_add(unicorn.UC_HOOK_CODE, visit)
+                  return start(*args)
+              u.emu_start = run
               return u
           x = em.read_raw('../golden_input.raw')[:8192]
           for name,model in [('emu','a2lite'),('emu-b16','a2lite'),('emu','a2full')]:
