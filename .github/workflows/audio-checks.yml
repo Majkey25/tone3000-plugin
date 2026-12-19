@@ -1,0 +1,65 @@
+name: Check independent desktop changes
+on:
+  push:
+    branches: ['ci/desktop-checks-19']
+    paths: ['.github/workflows/audio-checks.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'Majkey25/tone3000-plugin'
+    name: ${{ matrix.change.name }} on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        change:
+          - { name: gain, sha: '5594edd32bb75b22c3a69a6fa360f26ef631bc82' }
+          - { name: practice, sha: 'f0d1ab3b838ab534b9e988ea94ae893abe4fc7fb' }
+          - { name: match, sha: 'b401a802f26c4bda8bc333e87566a0804aa986bf' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 85
+    env:
+      T3K_UPDATE_NOTICE: '0'
+      T3K_API_DOMAIN: http://127.0.0.1:1
+      SOURCE: ${{ matrix.change.sha }}
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          submodules: recursive
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          git log -1 --oneline
+          git submodule status
+          uname -sm
+      - name: Install Linux build and test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          ubuntu=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${ubuntu[@]}" update
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev xvfb xauth
+      - name: Build processor tests and UI
+        id: build
+        run: |
+          if [ "$(uname -s)" = Linux ]; then opts=(-DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake); else opts=(-DCMAKE_OSX_ARCHITECTURES=arm64); fi
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DT3K_BUILD_UI_TESTBED=ON -DBUILD_AAX=OFF "${opts[@]}"
+          cmake --build build --config Release --target DspTests UiTestbed
+      - name: Run DSP tests
+        run: |
+          exe=build/test/DspTests_artefacts/Release/DspTests
+          if [ "$(uname -s)" = Linux ]; then xvfb-run -a "$exe"; else "$exe"; fi
+      - name: Run UI tests
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        run: |
+          if [ "$(uname -s)" = Linux ]; then wrap=(xvfb-run -a); else wrap=(); fi
+          "${wrap[@]}" ctest --test-dir build/plugin/ui/testbed --no-tests=error --output-on-failure --verbose --timeout 400
+      - name: Build the native app and VST3
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        run: cmake --build build --config Release --target TONE3000_Standalone TONE3000_VST3
+
