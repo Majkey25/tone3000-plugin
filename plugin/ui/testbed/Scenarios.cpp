@@ -7,7 +7,9 @@
 
 #include "Drive.h"
 #include "MockBackend.h"
+#include "PracticePlayer.h"
 #include "services/AudioClip.h"
+#include "services/UiPrefs.h"
 #include "views/PluginRoot.h"
 #include "views/block/EqMatchView.h"
 #include "views/browser/FilterChip.h"
@@ -81,6 +83,22 @@ Fixtures Fixtures::load(const juce::File& scenariosJson) {
   variant("main-detail", "midi-expression-block");
   variant("chrome-gate-deck", "midi-expression-gate");
   variant("settings-midi-empty", "settings-midi-expression");
+  // Share the standalone rig, device and viewport across all practice shots.
+  if (const auto* base = f.find("settings-system")) {
+    const auto data = base->data;
+    for (const juce::String id : {"practice-before", "practice-settings", "practice-empty", "practice-loop"}) {
+      Scenario s{id, data.clone(), id == "practice-settings" || id == "practice-loop"};
+      auto* entry = s.data.getDynamicObject();
+      entry->setProperty("id", id);
+      entry->setProperty("hasDrive", s.hasDrive);
+      if (id != "practice-before") {
+        auto* prefs = new juce::DynamicObject();
+        prefs->setProperty(UiPrefs::kPractice, "true");
+        entry->setProperty("localStorage", juce::var(prefs));
+      }
+      f.scenarios.push_back(std::move(s));
+    }
+  }
   return f;
 }
 
@@ -95,8 +113,9 @@ namespace {
 
 // A two-bar riff's worth of decaying tone as a WAV file, for the Search by
 // Audio dialog.
-juce::File recordedClip() {
-  const auto file = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("t3k-testbed-plexi-riff.wav");
+juce::File recordedClip(juce::File file = {}) {
+  if (file == juce::File())
+    file = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("t3k-testbed-plexi-riff.wav");
   constexpr int kRate = 44100;
   std::vector<float> samples(static_cast<size_t>(kRate) * 12);
   for (size_t i = 0; i < samples.size(); ++i) {
@@ -726,6 +745,40 @@ const std::map<juce::String, Drive>& drives() {
        }},
 
       // Settings
+      {"practice-settings",
+       [](PluginRoot& root, MockBackend&) {
+         root.openSettings(SettingsScreen::Tab::plugin);
+         wait(200);
+       }},
+      {"practice-loop",
+       [](PluginRoot& root, MockBackend& backend) {
+         auto* player = backend.practicePlayer();
+         if (!player) return;
+         const auto file = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                               .getNonexistentChildFile("Plexi riff", ".wav");
+         juce::TemporaryFile cleanup(file, file);
+         player->load(recordedClip(file));
+         for (int i = 0; i < 200 && player->state().loading; ++i) wait(10);
+         auto s = player->state().settings;
+         s.a = 3;
+         s.b = 9;
+         s.loop = s.trainer = true;
+         s.speed = 75;
+         s.semitones = -2;
+         s.reduction = PracticePlayer::Reduction::bass;
+         player->configure(s);
+         player->seek(5.5);
+         // The testbed has no hardware callback. Drain stale packets and
+         // let the actual renderer prime the excerpt before showing Play.
+         juce::AudioBuffer<float> block(2, 128);
+         block.clear();
+         for (int i = 0; i < 200 && !player->state().ready; ++i) {
+           player->mix(block, true);
+           wait(10);
+         }
+         player->play(true);
+         wait(100);
+       }},
       {"settings-plugin", [](PluginRoot& root, MockBackend&) { openSettings(root); }},
       {"settings-advanced",
        [](PluginRoot& root, MockBackend&) {

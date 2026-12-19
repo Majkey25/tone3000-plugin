@@ -41,6 +41,7 @@
 #include "HintBar.h"
 #include "MainScreen.h"
 #include "PluginHeader.h"
+#include "PracticeBar.h"
 #include "SignInScreen.h"
 #include "ToastView.h"
 #include "TunerView.h"
@@ -61,6 +62,7 @@ class PluginRoot : public juce::Component,
                    public OverlayHost,
                    public MidiExpressionHost,
                    private HintBus::Listener,
+                   private UiPrefs::Listener,
                    private BannerStore::Listener,
                    private ConnectionGate::Listener,
                    private UpdateCheck::Listener,
@@ -125,6 +127,8 @@ private:
   enum class BannerPhase { hidden, waiting, shown };
 
   void hintChanged() override;
+  void prefChanged(const juce::String& key) override;
+  int practiceHeight() const { return practice_ ? PracticeBar::kHeight : 0; }
   void bannerChanged() override;
   void connectionProblemChanged() override;
   void updateNoticeChanged() override;
@@ -195,6 +199,7 @@ private:
   Services& services_;
   PluginHeader header_;
   HintBar hintBar_;
+  std::unique_ptr<PracticeBar> practice_;
   MainScreen main_;  // meters + chain gallery
   std::unique_ptr<ToneBrowser> browser_;
   std::unique_ptr<SignInScreen> signIn_;

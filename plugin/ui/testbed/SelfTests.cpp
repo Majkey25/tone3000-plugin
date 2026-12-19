@@ -17,6 +17,8 @@
 
 #include "Drive.h"
 #include "Host.h"
+#include "MockBackend.h"
+#include "PracticePlayer.h"
 #include "core/Design.h"
 #include "core/Fonts.h"
 #include "core/Help.h"
@@ -49,6 +51,7 @@
 #include "views/Faceplate.h"
 #include "views/HintBar.h"
 #include "views/PluginHeader.h"
+#include "views/PracticeBar.h"
 #include "views/PresetBar.h"
 #include "views/block/BlockCard.h"
 #include "views/block/BlockDetail.h"
@@ -107,6 +110,77 @@ juce::String flat(const RichText& runs) {
   for (const auto& r : runs) s += (r.bold ? "*" : "") + (r.href.isNotEmpty() ? "[" + r.text + "]" : r.text) + (r.bold ? "*" : "") + "|";
   return s;
 }
+
+struct PracticeTests : juce::UnitTest {
+  PracticeTests() : juce::UnitTest("Practice Mode", "ui") {}
+  void runTest() override {
+    const auto fixtures = Fixtures::load(fixturesDir().getChildFile("scenarios.json"));
+    beginTest("Only standalone has a switch, off by default. Enabling grows the window once.");
+    for (const juce::String id : {"main-mono", "practice-before"}) {
+      const auto* scenario = fixtures.find(id);
+      expect(scenario != nullptr);
+      if (!scenario) return;
+      MockBackend backend(scenario->data);
+      ScaledHost host(backend, *scenario, fixtures.root);
+      auto& root = host.pluginRoot();
+      const int before = root.designHeight();
+      const auto bar = [&] {
+        return drive::find(root, [](auto& c) { return dynamic_cast<PracticeBar*>(&c) != nullptr; });
+      };
+      expect(bar() == nullptr);
+      root.openSettings(SettingsScreen::Tab::plugin);
+      auto* toggle = drive::buttonNamed(root, "Practice Mode");
+      if (id == "main-mono") {
+        expect(toggle == nullptr);
+        root.services().prefs.setBool(UiPrefs::kPractice, true);
+        expect(bar() == nullptr && backend.practicePlayer() == nullptr);
+      } else {
+        expect(toggle != nullptr);
+        if (!toggle) return;
+        // triggerClick posts to the message thread. A cold Cocoa event loop
+        // can take longer than the driver's initial 20 ms to dispatch it.
+        const auto setPractice = [&](bool enabled) {
+          drive::click(root, *toggle);
+          for (int i = 0; i < 50 && (bar() != nullptr) != enabled; ++i)
+            drive::wait(10);
+        };
+        setPractice(true);
+        expect(bar() != nullptr);
+        expectEquals(root.designHeight(), before + PracticeBar::kHeight);
+        setPractice(false);
+        expect(bar() == nullptr);
+        expectEquals(root.designHeight(), before);
+      }
+    }
+
+    beginTest("The demo renders an excerpt. Pitch and volume controls leave tempo and loop points intact.");
+    const auto* scenario = fixtures.find("practice-loop");
+    const auto* driveLoop = driveFor("practice-loop");
+    expect(scenario != nullptr && driveLoop != nullptr);
+    if (!scenario || !driveLoop) return;
+    MockBackend backend(scenario->data);
+    ScaledHost host(backend, *scenario, fixtures.root);
+    auto& root = host.pluginRoot();
+    (*driveLoop)(root, backend);
+    auto* player = backend.practicePlayer();
+    expect(player != nullptr);
+    if (!player) return;
+    const auto staged = player->state();
+    expect(staged.ready && staged.playing && staged.settings.trainer);
+    for (const auto* name : {"Key up", "Quieter"}) {
+      auto* button = drive::buttonNamed(root, name);
+      expect(button != nullptr);
+      if (button) drive::click(root, *button);
+    }
+    const auto s = player->state().settings;
+    expectEquals(s.speed, 75);
+    expectEquals(s.semitones, -1);
+    expectEquals(s.volume, 45);
+    expect(s.loop && s.a == 3 && s.b == 9);
+    root.services().prefs.setBool(UiPrefs::kPractice, false);
+    expect(!player->state().playing && player->state().duration == 0);
+  }
+} practiceTests;
 
 struct HtmlTests : juce::UnitTest {
   HtmlTests() : juce::UnitTest("Html::toRichText", "ui") {}

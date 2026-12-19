@@ -25,6 +25,7 @@ target_include_directories(UiTestbed PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../
 
 target_sources(UiTestbed PRIVATE
     Main.cpp
+    ../../src/PracticePlayer.cpp
     Bench.h
     Bench.cpp
     Compare.h
