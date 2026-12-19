@@ -14,7 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
         change:
-          - { name: practice, sha: '47f4adfcb749866a0771e4f41c30d4d87be1b2fc' }
+          - { name: irload, sha: '18f06c0eb0b0bd2f9cc9bcb240f2001206eaedb8' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
     env:
