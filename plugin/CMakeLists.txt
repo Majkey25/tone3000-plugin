@@ -372,6 +372,8 @@ target_sources(${PROJECT_NAME}
         include/ChainBlock.h
         include/CaptureGrid.h
         include/DynamicAmp.h
+        include/CabMixer.h
+        include/CabSettings.h
         include/ContentHash.h
         src/ContentHash.cpp
         include/ChainHistory.h

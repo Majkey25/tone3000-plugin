@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "BlockEqView.h"
+#include "CabMixerView.h"
 #include "ToneMeta.h"
 #include "core/AsyncScope.h"
 #include "model/ChainState.h"
@@ -79,7 +80,7 @@ public:
   void resized() override;
 
 private:
-  enum class Body { tone, amp, eq, info };
+  enum class Body { tone, amp, eq, info, cab };
   class Indicator;
   class IrImageButton;
 
@@ -93,13 +94,14 @@ private:
   void layoutHeader(juce::Rectangle<int> header);
   void layoutToneBody(juce::Rectangle<int> body);
   int layoutInfoBody(juce::Rectangle<int> body);
-  Body body() const { return showEq_ ? Body::eq : showInfo_ ? Body::info : showAmp_ ? Body::amp : Body::tone; }
+  Body body() const { return showCab_ ? Body::cab : showEq_ ? Body::eq : showInfo_ ? Body::info : showAmp_ ? Body::amp : Body::tone; }
   void syncFromBlock();
   void syncHeader();
   void syncMeta();
   void syncModelSelect();
   void setBodyView();
   void setShowEq(bool show);
+  void setShowCab(bool show);
   void setShowInfo(bool show);
   void setShowAmp(bool show);
   void syncAmp();
@@ -141,6 +143,7 @@ private:
   int sizeSignature_ = -1;
   std::unique_ptr<Indicator> calibration_;
   ChromeTextButton amp_{"DYNAMIC AMP", help::Key::dynamicAmp};
+  ChromeTextButton cab_{"DUAL CAB", help::Key::cabMixer};
   a11y::AccessibleGroup eqPill_{"EQ"};
   ChromeIconButton eqPower_{Icon::Power, ChromeIconButton::Tone::power, help::Key::eqPower};
   DimGroup preGroup_;
@@ -170,11 +173,12 @@ private:
   BusyOverlay infoBusy_{BusyOverlay::Align::centre};
   std::unique_ptr<BlockEqView> eqEditor_;
   std::unique_ptr<DynamicAmpView> ampEditor_;
+  std::unique_ptr<CabMixerView> cabEditor_;
 
   // Optimistic UI state
   bool enabled_ = true, normalizeOn_ = true, slimFull_ = false;
   bool eqOn_ = true, eqPre_ = false;
-  bool showEq_ = false, showInfo_ = false, showAmp_ = false;
+  bool showEq_ = false, showInfo_ = false, showAmp_ = false, showCab_ = false;
   BlockEqView::View eqViewMode_ = BlockEqView::View::sliders;
   bool switchingModel_ = false;
 

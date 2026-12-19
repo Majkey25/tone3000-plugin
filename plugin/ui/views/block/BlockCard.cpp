@@ -177,6 +177,8 @@ void BlockCard::buildHeader() {
     body_.setOff(!enabled_);
   };
   addAndMakeVisible(power_);
+  cab_.onClick = [this] { setShowCab(!showCab_); };
+  addChildComponent(cab_);
 
   calibration_ = std::make_unique<Indicator>();
   addChildComponent(*calibration_);
@@ -300,6 +302,7 @@ void BlockCard::setBlock(const ChainItem& raw, bool namDownstream) {
   block_ = block;
   namDownstream_ = namDownstream;
 
+  if (showCab_ && isNam()) setShowCab(false);
   // Params can change from outside (undo/redo, another editor window).
   enabled_ = block_.params.enabled;
   normalizeOn_ = block_.params.normalize;
@@ -372,6 +375,7 @@ void BlockCard::syncFromBlock() {
   loading_.setVisible(busy && !block_.loadFailed);
   retry_.setVisible(block_.loadFailed);
 
+  if (cabEditor_) cabEditor_->sync(block_, spreadActive());
   if (eqEditor_) {
     eqEditor_->setBands(block_.params.eq.bands);
     eqEditor_->setEqEnabled(eqOn_);
@@ -421,6 +425,9 @@ void BlockCard::syncHeader() {
   }
   if (wantCells == 2) size_->select(slimFull_ ? 1 : 0);
 
+  cab_.setVisible(!isNam() && (block_.irImage != IrImage::none || showCab_));
+  cab_.setArmed(block_.cabActive);
+  cab_.setOpen(showCab_);
   const bool showCalibration = isNam() && calibrateInput_.boolValue();
   calibration_->setVisible(showCalibration);
   calibration_->set(block_.inputLevelDbu.has_value());
@@ -583,7 +590,25 @@ void BlockCard::setShowAmp(bool show) {
   if (show && amp_.hasKeyboardFocus(false)) ampEditor_->focusContent();
 }
 
+void BlockCard::setShowCab(bool show) {
+  const bool wasInfo = showInfo_;
+  showCab_ = show;
+  if (show) {
+    showInfo_ = showEq_ = false;
+    if (!cabEditor_) {
+      cabEditor_ = std::make_unique<CabMixerView>(services_, block_.blockId);
+      body_.addChildComponent(*cabEditor_);
+      selectWrap_.toFront(false);
+    }
+    cabEditor_->sync(block_, spreadActive());
+  }
+  setBodyView();
+  if (wasInfo && onInfoVisible) onInfoVisible(false);
+  if (showCab_ && cab_.hasKeyboardFocus(false)) a11y::focusFirst(*cabEditor_);
+}
+
 void BlockCard::setShowEq(bool show) {
+  if (show) showCab_ = false;
   if (show) showAmp_ = false;
   showEq_ = show;
   if (show) showInfo_ = false;
@@ -605,6 +630,7 @@ void BlockCard::setShowInfo(bool show) {
   if (show == showInfo_) return;
   if (show) {
     showAmp_ = false;
+    showCab_ = false;
     showEq_ = false;
     showInfo_ = true;
     if (authenticated() && (!infoTone_ || infoTone_->id != block_.tone.id)) fetchInfo(/*background=*/false);
@@ -621,7 +647,9 @@ void BlockCard::setBodyView() {
   amp_.setOpen(showAmp_);
   if (ampEditor_) ampEditor_->setVisible(view == Body::amp);
   if (eqEditor_) eqEditor_->setVisible(view == Body::eq);
-  for (auto* c : std::initializer_list<juce::Component*>{&inMeter_, &outMeter_, &in_, &out_, &mix_, &selectWrap_})
+  if (cabEditor_) cabEditor_->setVisible(view == Body::cab);
+  selectWrap_.setVisible(view == Body::tone || view == Body::cab);
+  for (auto* c : std::initializer_list<juce::Component*>{&inMeter_, &outMeter_, &in_, &out_, &mix_})
     c->setVisible(view == Body::tone);
   normalizeWrap_.setVisible(showsNormalize());
   irImage_->setVisible(showsIrImage());
@@ -653,7 +681,11 @@ void BlockCard::resized() {
   if (eqEditor_) eqEditor_->setBounds(local);
   if (ampEditor_) ampEditor_->setBounds(local);
   infoBusy_.setBounds(local);
-  if (body() == Body::info)
+  if (body() == Body::cab) {
+    cabEditor_->setBounds(local);
+    selectWrap_.setBounds(CabMixerView::pickerBounds());
+    select_.setBounds(selectWrap_.getLocalBounds());
+  } else if (body() == Body::info)
     layoutInfoBody(local);
   else
     layoutToneBody(local);
@@ -677,6 +709,7 @@ void BlockCard::layoutHeader(juce::Rectangle<int> header) {
     x += calibration_->getWidth() + kHeaderGap;
   }
   centreAt(amp_, x);
+  if (cab_.isVisible()) centreAt(cab_, x);
 
   // Right cluster, laid right to left; EQ stays rightmost in its pill so
   // opening grows left only.
