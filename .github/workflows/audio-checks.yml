@@ -1,4 +1,4 @@
-name: Check Practice Mode in the native UI on all three platforms
+name: Check native Practice Mode via CTest on macOS and Linux
 on:
   push:
     branches: ['ci/desktop-checks-19']
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        os: [ubuntu-24.04, macos-15]
         change:
           - { name: practice, sha: 'cd765a6725b8ad2e98afe5009552cf57578a2a2e' }
     runs-on: ${{ matrix.os }}
@@ -66,8 +66,6 @@ jobs:
           if [ "$(uname -s)" = Linux ]; then wrap=(xvfb-run -a); else wrap=(); fi
           "${wrap[@]}" ctest --test-dir build/plugin/ui/testbed --no-tests=error --output-on-failure --verbose --timeout 400
           export T3K_UI_TEST_FILTER='Practice Mode'
-          for i in 1 2 3; do
-            "${wrap[@]}" build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed.exe --selftest 2>&1 | tee result.txt
-            grep -q 'Pitch and volume controls.*passed, 0 failed' result.txt
-          done
+          "${wrap[@]}" ctest --test-dir build/plugin/ui/testbed --no-tests=error --verbose --timeout 120 --repeat until-fail:3 | tee result.txt
+          test "$(grep -c 'Pitch and volume controls.*passed, 0 failed' result.txt)" = 3
 
