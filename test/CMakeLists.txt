@@ -58,6 +58,7 @@ target_sources(DspTests PRIVATE
     src/pitch_shift_tests.cpp
     src/practice_tests.cpp
     src/preset_tests.cpp
+    src/shared_rig_tests.cpp
     src/preset_backup_tests.cpp
     src/processor_tests.cpp
     src/spread_pre_tests.cpp
@@ -89,6 +90,7 @@ target_sources(DspTests PRIVATE
     ../plugin/src/ProcessorHistory.cpp
     ../plugin/src/ProcessorModelLoader.cpp
     ../plugin/src/ProcessorPresets.cpp
+    ../plugin/src/SharedRig.cpp
     ../plugin/src/ProcessorState.cpp
     ../plugin/src/Spread.cpp
     # Processor.cpp's constructor calls StandaloneStateAutosave::install().

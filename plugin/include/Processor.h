@@ -32,6 +32,7 @@
 #include "MergeMixer.h"
 #include "StereoOffset.h"
 #include "PresetManager.h"
+#include "SharedRig.h"
 #include "TunerDetector.h"
 
 class TONE3000Processor;
@@ -550,6 +551,16 @@ public:
   // active preset { id, name } rides getChainState; it only ever changes
   // together with a revision bump. Preset files live in the shared user
   // presets folder (see PresetManager).
+  // Community recipes. Only the catalog resolver supplies tone metadata.
+  // Preparing a recipe never changes the live rig. The returned action is
+  // consumed on the message thread after a separate user confirmation.
+  juce::ValueTree sharedRigSnapshot() const;
+  // False means engine requirements changed since preparation. The live
+  // chain and controls are untouched and the UI can offer preparation again.
+  using RigAction = std::function<bool(TONE3000Processor&)>;
+  using RigReady = std::function<void(juce::String, RigAction)>;
+  void prepareSharedRig(const juce::String& text, const std::vector<juce::String>& catalog,
+                        std::weak_ptr<t3k::rigs::Request> request, RigReady ready);
   juce::var getPresetList() const;    // { presets: [{ id, name, factory }] }
   juce::var savePreset(const juce::String& name);  // { id, name } or void var on failure
   bool loadPreset(const juce::String& presetId);   // undoable (chain part)
@@ -643,7 +654,9 @@ private:
   juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
   
   // Tone loading helpers
-  std::vector<uint8_t> fetchModelFromUrl(const juce::String& modelUrl);
+  // The DSP suite substitutes local fixture bytes at the network boundary.
+  virtual std::vector<uint8_t> fetchModelFromUrl(const juce::String& modelUrl, size_t byteLimit = 0,
+      const std::weak_ptr<t3k::rigs::Request>* request = nullptr);
   // Cache-hit loads bypass fetchModelFromUrl, so this keeps the stash
   // honest for local models: recreates a missing stash copy from the cached
   // bytes and re-stamps an existing one's mtime (the GC's liveness signal).
@@ -717,7 +730,7 @@ private:
       lock). */
   PreparedBlockModel prepareBlockModelOffThread(ChainBlockType type, const std::vector<uint8_t>& modelData,
                                                 const juce::String& filename, double namSlimSize,
-                                                bool requireA2 = false);
+                                                bool requireA2 = false, int destinationVoices = 0);
   /** Short path under `chainMutex` only: swaps the new engines onto `block`
       and stamps `newType` (a tone swap may change the block's type; the old
       engine kept processing under the old type until this moment). The
@@ -1244,6 +1257,7 @@ private:
     std::unique_ptr<t3k::CabMixer> cabMixer;
   };
   struct StagedPreset {
+    bool sharedRig = false;
     int generation = 0;
     juce::String presetId;
     juce::ValueTree preset;
@@ -1264,8 +1278,9 @@ private:
   /** The splice: mute over the switch ramp, restore the chain (installing
       `staged`'s engines where it has them), set the faceplate parameters,
       release. Message thread. */
-  void applyPreset(const juce::String& presetId, const juce::ValueTree& preset,
+  bool applyPreset(const juce::String& presetId, const juce::ValueTree& preset,
                    StagedPreset* staged = nullptr);
+  bool sharedRigReady(const StagedPreset& staged) const;
   /** Restore hook (reconcileChainFromTree): install the engine staged for
       `block`. False when none fits, and the block loads in the background. */
   bool installStagedEngine(ChainBlock& block);
@@ -1455,6 +1470,8 @@ private:
   juce::ThreadPool loadingThreadPool;
   // Staged preset builds (see "Gapless preset switching" above).
   juce::ThreadPool presetStagePool;
+  // Lazily created. Catalog downloads must never hold up a chain mute release.
+  std::unique_ptr<juce::ThreadPool> sharedRigPool;
 
   int maxBlockSize = 0;
   bool eqParamsDirty = true;
@@ -1545,11 +1562,14 @@ private:
   // prepareToPlay, which re-prepares (prewarms) every engine, so a voice
   // that idled on a mono rig never resumes with stale history. The loader
   // builds this many voices; the apply path and the helper below enforce it.
+  int wantedNamVoices(bool stereo, bool pre) const noexcept {
+    return !stereo && (getInputMode() == InputMode::DualMono || pre) ? 2 : 1;
+  }
   int wantedNamVoices() const noexcept {
-    return !stereoEnabled.load(std::memory_order_relaxed) &&
-                   (getInputMode() == InputMode::DualMono || isSpreadPre())
-               ? 2
-               : 1;
+    return wantedNamVoices(stereoEnabled.load(std::memory_order_relaxed), isSpreadPre());
+  }
+  int wantedNamVoices(const juce::ValueTree& snapshot) const {
+    return wantedNamVoices(snapshot["stereoEnabled"], snapshot["spreadPre"]);
   }
   // Rebuild (from the in-memory model cache, off-thread) every loaded NAM
   // engine whose voice count differs from wantedNamVoices(). Voices are

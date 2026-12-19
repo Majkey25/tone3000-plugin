@@ -30,6 +30,10 @@ install, load tones, and use it.
   into B, or copy A to B and choose another capture for A. The
   [mixer](plugin/docs/dual-cab.md) gives each IR its own level, pan, delay,
   polarity and low/high cuts.
+- **Share a rig.** Open the preset menu and choose **Share Rig** to export
+  the current settings and catalog model IDs. **Community Rigs** previews
+  shared files and keeps an offline collection. See
+  [Sharing rigs](plugin/docs/community-rigs.md) for the download and load steps.
 - **Cross-platform.** One plugin on macOS, Windows, Linux, and iPad (the
   Standalone app, with the AUv3 plugin inside it for hosts; see
   [`docs/ios.md`](docs/ios.md)). The UI is JUCE/C++ (`plugin/ui/`), drawn

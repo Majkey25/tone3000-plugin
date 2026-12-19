@@ -23,7 +23,9 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../NativeUi.cmake")
 t3k_add_native_ui(UiTestbed)
 target_include_directories(UiTestbed PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../include")
 
+target_include_directories(UiTestbed PRIVATE ../../include)
 target_sources(UiTestbed PRIVATE
+    ../../src/SharedRig.cpp
     Main.cpp
     ../../src/PracticePlayer.cpp
     Bench.h
