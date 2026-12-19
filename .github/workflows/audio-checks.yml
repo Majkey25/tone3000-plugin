@@ -14,7 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
         change:
-          - { name: dynamic, sha: '11e5a6693b8a8276738c09b8337166e040c640a9' }
+          - { name: dynamic, sha: '8c589899f1f8786e87f3a5e6c04c31a976c35f87' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
     env:
