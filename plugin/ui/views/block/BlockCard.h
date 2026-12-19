@@ -45,6 +45,7 @@
 namespace t3k::ui {
 
 class DynamicAmpView;
+class EqMatchView;
 
 class BlockCard : public juce::Component,
                   private ToneSession::Listener,
@@ -102,6 +103,7 @@ private:
   void setBodyView();
   void setShowEq(bool show);
   void setShowCab(bool show);
+  void selectEqView(int index);
   void setShowInfo(bool show);
   void setShowAmp(bool show);
   void syncAmp();
@@ -176,6 +178,7 @@ private:
   std::unique_ptr<BlockEqView> eqEditor_;
   std::unique_ptr<DynamicAmpView> ampEditor_;
   std::unique_ptr<CabMixerView> cabEditor_;
+  std::unique_ptr<EqMatchView> match_;
 
   // Optimistic UI state
   bool enabled_ = true, normalizeOn_ = true, slimFull_ = false;

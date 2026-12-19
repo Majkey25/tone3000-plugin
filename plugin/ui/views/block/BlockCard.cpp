@@ -1,5 +1,6 @@
 #include "BlockCard.h"
 #include "DynamicAmpView.h"
+#include "EqMatchView.h"
 
 #include "widgets/Accessible.h"
 
@@ -211,13 +212,10 @@ void BlockCard::buildHeader() {
   eqView_ = std::make_unique<SegmentedText>(
       std::vector<SegmentedText::Cell>{
           {"Sliders", help::text(help::Key::eqSlidersView), custom_icons::kEqSliders, 16},
-          {"Curve", help::text(help::Key::eqCurveView), custom_icons::kEqCurve, 16}},
+          {"Curve", help::text(help::Key::eqCurveView), custom_icons::kEqCurve, 16},
+          {"MATCH", help::Key::eqMatch}},
       viewStyle);
-  eqView_->onCellClick = [this](int index) {
-    eqViewMode_ = index == 0 ? BlockEqView::View::sliders : BlockEqView::View::graph;
-    eqView_->select(index);
-    if (eqEditor_) eqEditor_->setView(eqViewMode_);
-  };
+  eqView_->onCellClick = [this](int index) { selectEqView(index); };
   eqView_->select(0);
   eqPill_.addChildComponent(*eqView_);
 
@@ -470,7 +468,7 @@ void BlockCard::syncHeader() {
   eqPower_.setOn(eqOn_);
   preGroup_.setOff(!eqOn_);
   pre_.setArmed(eqPre_);
-  eqView_->select(eqViewMode_ == BlockEqView::View::sliders ? 0 : 1);
+  eqView_->select(match_ ? 2 : eqViewMode_ == BlockEqView::View::sliders ? 0 : 1);
   for (auto* c : std::initializer_list<juce::Component*>{&eqPower_, &preGroup_, eqView_.get()}) c->setVisible(showEq_);
 
   info_.setVisible(inCatalog());
@@ -638,6 +636,25 @@ void BlockCard::setShowCab(bool show) {
   if (showCab_ && cab_.hasKeyboardFocus(false)) a11y::focusFirst(*cabEditor_);
 }
 
+void BlockCard::selectEqView(int index) {
+  if (!eqEditor_) return;
+  if (index == 2) {
+    if (match_) return;
+    match_ = std::make_unique<EqMatchView>(services_, block_.blockId);
+    match_->onClose = [this](bool applied) {
+      selectEqView(applied || eqViewMode_ == BlockEqView::View::graph ? 1 : 0);
+    };
+    body_.addAndMakeVisible(*match_);
+  } else {
+    match_.reset();
+    eqViewMode_ = index == 0 ? BlockEqView::View::sliders : BlockEqView::View::graph;
+    eqEditor_->setView(eqViewMode_);
+  }
+  eqEditor_->setVisible(!match_);
+  eqView_->select(index);
+  resized();
+}
+
 void BlockCard::setShowEq(bool show) {
   if (show) showCab_ = false;
   if (show) showAmp_ = false;
@@ -677,7 +694,8 @@ void BlockCard::setBodyView() {
   const auto view = body();
   amp_.setOpen(showAmp_);
   if (ampEditor_) ampEditor_->setVisible(view == Body::amp);
-  if (eqEditor_) eqEditor_->setVisible(view == Body::eq);
+  if (view != Body::eq) match_.reset();
+  if (eqEditor_) eqEditor_->setVisible(view == Body::eq && !match_);
   if (cabEditor_) cabEditor_->setVisible(view == Body::cab);
   selectWrap_.setVisible(view == Body::tone || view == Body::cab);
   for (auto* c : std::initializer_list<juce::Component*>{&inMeter_, &outMeter_, &in_, &gainLink_, &out_, &mix_})
@@ -711,6 +729,7 @@ void BlockCard::resized() {
   const auto local = body_.getLocalBounds();
   if (eqEditor_) eqEditor_->setBounds(local);
   if (ampEditor_) ampEditor_->setBounds(local);
+  if (match_) match_->setBounds(local);
   infoBusy_.setBounds(local);
   if (body() == Body::cab) {
     cabEditor_->setBounds(local);
