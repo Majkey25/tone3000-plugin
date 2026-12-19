@@ -208,6 +208,11 @@ Result encode(const Credits& credits, const Tree& snapshot, const std::vector<fl
   for (int lane = 0; lane < 4; ++lane) {
     for (const auto& block : snapshot.getChildWithName(lanes[lane])) {
       const auto type = block["type"].toString();
+      // Recipe v1 carries one public model per block. Never drop a voice silently.
+      if (block.getChildWithName("CabMixer").isValid() || block.getChildWithName("DynamicAmp").isValid())
+        return Result::fail("Use a preset backup to keep Dual Cab and Dynamic Amp captures.");
+      if (bool(block["gainLinked"]))
+        return Result::fail("Turn off Gain Link before sharing, or use a preset backup.");
       text << "\n" << lane << "|" << type;
       if (type == "insert") continue;
       const auto tone = juce::JSON::parse(block["toneJson"].toString());

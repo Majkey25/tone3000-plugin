@@ -109,7 +109,7 @@ void TONE3000Processor::prepareSharedRig(const juce::String& text, const std::ve
       }
       remaining -= bytes.size();
       engine.prepared = prepareBlockModelOffThread(engine.type, bytes,
-          name + (engine.type == ChainBlockType::NAM ? ".nam" : ".wav"), engine.slimSize, voices);
+          name + (engine.type == ChainBlockType::NAM ? ".nam" : ".wav"), engine.slimSize, false, voices);
       if (!engine.prepared.success) {
         error = name + " is not supported by this plugin.";
         break;

@@ -32,6 +32,17 @@ TEST(SharedRigTest, StereoRecipePreservesAudioWithoutTransferringModelData) {
   left.setProperty("local_image", "file:///private.jpg", nullptr);
 
   Recipe exported, imported;
+  for (const auto* tag : {"CabMixer", "DynamicAmp", "gainLinked"}) {
+    auto other = snapshot.createCopy();
+    auto block = other.getChildWithName("ChainBlocks").getChild(0);
+    if (juce::String(tag) == "gainLinked")
+      block.setProperty(tag, true, nullptr);
+    else
+      block.appendChild(juce::ValueTree(tag), nullptr);
+    const auto result = encode({"Wide cab", "sample_creator", "Rock"}, other, settings(source), exported);
+    EXPECT_TRUE(result.failed());
+    EXPECT_TRUE(result.getErrorMessage().contains("preset backup"));
+  }
   ASSERT_TRUE(encode({"Wide cab", "sample_creator", "Rock"}, snapshot, settings(source), exported).wasOk());
   for (auto key : {"private", "left-cab", "test.invalid", "ModelCache", "file:", "toneJson", "Test IR"})
     EXPECT_FALSE(exported.text.contains(key));

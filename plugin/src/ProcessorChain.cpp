@@ -1823,7 +1823,14 @@ void TONE3000Processor::exchangeBlockExpression(bool reset) {
     int index = 0;
     auto visit = [&](ChainBlock* block) {
       const auto& slot = midiMapper.blockSlot(right, index++);
-      changed |= slot[input]->exchangeWith(block ? &block->inputGainNormalized : nullptr, reset);
+      const auto oldInput = block ? block->inputGainNormalized : 0.0f;
+      if (slot[input]->exchangeWith(block ? &block->inputGainNormalized : nullptr, reset)) {
+        changed = true;
+        if (block && block->gainLinked)
+          block->outputGainNormalized = t3k::linkedOutputGain(oldInput, block->outputGainNormalized,
+                                                             block->inputGainNormalized);
+      }
+      // An explicit Out write in this same buffer takes precedence over compensation.
       changed |= slot[mix]->exchangeWith(block ? &block->mixNormalized : nullptr, reset,
                                          block ? &block->applyDefaultMixOnLoad : nullptr);
       changed |= slot[output]->exchangeWith(block ? &block->outputGainNormalized : nullptr, reset);

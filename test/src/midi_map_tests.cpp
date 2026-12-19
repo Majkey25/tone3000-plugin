@@ -287,6 +287,34 @@ TEST(MidiExpressionTest, OneCcDrivesIndependentRangesAndRelearnKeepsTheRange) {
   EXPECT_TRUE(map.getState()["mappings"].getArray()->isEmpty());
 }
 
+TEST(MidiExpressionTest, GainLinkCompensatesUnlessTheHostAlsoWritesOut) {
+  ChainTestProcessor proc;
+  proc.setPlayConfigDetails(2, 2, kFs, 512);
+  proc.prepareToPlay(kFs, 512);
+  seedStereoChains(proc, {"cab"}, {});
+  ASSERT_TRUE(waitForChainLoaded(proc));
+  ASSERT_TRUE(proc.setBlockParam("cab", "inputGain", 0.5));
+  ASSERT_TRUE(proc.setBlockParam("cab", "outputGain", 0.5));
+  ASSERT_TRUE(proc.setBlockParam("cab", "gainLinked", 1.0));
+  auto& map = proc.midiMapper;
+  map.setAdvanced(true);
+  auto* in = map.blockParameter("block1Input");
+  auto* out = map.blockParameter("block1Output");
+  ASSERT_NE(in, nullptr);
+  ASSERT_NE(out, nullptr);
+  for (const bool explicitOut : {false, true}) {
+    in->setValueNotifyingHost(explicitOut ? 0.8f : 0.6f);
+    if (explicitOut) out->setValueNotifyingHost(0.7f);
+    juce::AudioBuffer<float> block(2, 512);
+    block.clear();
+    juce::MidiBuffer midi;
+    proc.processBlock(block, midi);
+    const auto state = proc.getChainState(-1);
+    const auto params = (*state["chain"].getArray())[0]["params"];
+    EXPECT_NEAR(static_cast<float>(params["outputGain"]), explicitOut ? 0.7f : 0.4f, 1e-6f);
+  }
+}
+
 TEST(MidiExpressionTest, RealAudioFollowsBlockMixAndOutputWithoutMessagePump) {
   ChainTestProcessor proc;
   proc.setPlayConfigDetails(2, 2, kFs, 512);
