@@ -97,6 +97,8 @@ private:
   int layoutInfoBody(juce::Rectangle<int> body);
   Body body() const { return showCab_ ? Body::cab : showEq_ ? Body::eq : showInfo_ ? Body::info : showAmp_ ? Body::amp : Body::tone; }
   void syncFromBlock();
+  void bindTrim(Knob& knob, std::unique_ptr<ParamBinding>& binding, const juce::String& target,
+                const juce::String& field);
   void syncHeader();
   void syncMeta();
   void syncModelSelect();
@@ -164,6 +166,7 @@ private:
   Knob in_, out_, mix_;
   ChromeIconButton gainLink_{Icon::Link, ChromeIconButton::Tone::link, help::Key::blockGainLink};
   juce::String inputGesture_, outputGesture_;
+  std::unique_ptr<ParamBinding> inBinding_, outBinding_, mixBinding_;
   juce::Component normalizeWrap_;
   ChromeIconButton normalize_{Icon::Equal, ChromeIconButton::Tone::power, help::Key::blockNormalize};
   std::unique_ptr<IrImageButton> irImage_;

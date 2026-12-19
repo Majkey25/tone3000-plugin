@@ -93,6 +93,8 @@ public:
   void setValue(float normalised);
   // Show the readout for a linked edit, without emitting a gesture.
   void showValueBriefly();
+  // A reverb IR resets Mix to half wet, even after a model swap.
+  void setDefaultValue(float value) { options_.defaultValue = value; }
   // Detents on or off at runtime (the pitch deck's STEP toggle). Applies to the
   // next emitted value; the owner snaps the current one if it wants to.
   void setSteps(std::optional<int> steps) { options_.steps = steps; }
@@ -105,6 +107,10 @@ public:
   std::function<void()> onReset;
   // Touch-and-hold on the face (500 ms, 8px slop).
   std::function<void()> onLongPress;
+
+  // Empty for rig settings and other controls outside the MIDI catalog.
+  juce::String midiTarget;
+  bool showMidiExpression();
 
   void paint(juce::Graphics& g) override;
   void resized() override;
