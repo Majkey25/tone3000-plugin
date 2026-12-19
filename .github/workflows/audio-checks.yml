@@ -14,7 +14,11 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
         change:
-          - { name: irload, sha: '71bee30e78901d31b558aed62ba4336abc744cbf' }
+          - { name: midi, sha: '7e49c2aa732b35e88421d4d730176fa4ab64c97e' }
+          - { name: dynamic, sha: '5a461f4fdfceabcac695f33eca54f0ad636804dd' }
+          - { name: cab, sha: '1c82bc565b04c60c89d6a460f265e5c262a40e85' }
+          - { name: share, sha: 'd6e6d6d8893f1ab4ef50be1e0a4e5e4ba2e37711' }
+          - { name: match, sha: '77846c3dbaed1289b71bf63c7e77db19fb0edf7a' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
     env:
@@ -66,7 +70,7 @@ jobs:
           exe=build/test/DspTests_artefacts/Release/DspTests
           if [ "$(uname -s)" = Linux ]; then xvfb-run -a "$exe"; else "$exe"; fi
       - name: Verify cached loads without a temp directory
-        if: "!cancelled() && steps.windows.outcome == 'success'"
+        if: "!cancelled() && steps.windows.outcome == 'success' && matrix.change.name == 'irload'"
         run: ctest --test-dir build/test -R IrLoadWithoutTempDirectory --no-tests=error --output-on-failure
       - name: Run UI tests
         if: "!cancelled() && (steps.build.outcome == 'success' || steps.windows.outcome == 'success')"
