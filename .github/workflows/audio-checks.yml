@@ -14,10 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
         change:
-          - { name: dynamic, sha: 'd38915bd0c95dc5a468194ebd13d99cb21d93daf' }
-          - { name: midi, sha: '613c0c43acc51d7bf0c3830546dd977b73fd8e86' }
-          - { name: cab, sha: 'aa88ea1737e95d0da92abc1f894fc79ae2c57b6e' }
-          - { name: share, sha: '9c8738fbdc5059ec61cc3cc870b18d91b038deb3' }
+          - { name: irload, sha: '71bee30e78901d31b558aed62ba4336abc744cbf' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
     env:
@@ -68,13 +65,16 @@ jobs:
         run: |
           exe=build/test/DspTests_artefacts/Release/DspTests
           if [ "$(uname -s)" = Linux ]; then xvfb-run -a "$exe"; else "$exe"; fi
+      - name: Verify cached loads without a temp directory
+        if: "!cancelled() && steps.windows.outcome == 'success'"
+        run: ctest --test-dir build/test -R IrLoadWithoutTempDirectory --no-tests=error --output-on-failure
       - name: Run UI tests
         if: "!cancelled() && (steps.build.outcome == 'success' || steps.windows.outcome == 'success')"
         run: |
           if [ "$(uname -s)" = Linux ]; then wrap=(xvfb-run -a); else wrap=(); fi
           "${wrap[@]}" ctest --test-dir build/plugin/ui/testbed --no-tests=error --output-on-failure --verbose --timeout 400
       - name: Capture the native editor on Windows
-        if: "!cancelled() && steps.windows.outcome == 'success' && matrix.change.name != 'runtime'"
+        if: "!cancelled() && steps.windows.outcome == 'success' && matrix.change.name != 'irload'"
         run: |
           case "${{ matrix.change.name }}" in
             gain) filters="main-detail main-gain-link";;
@@ -89,7 +89,7 @@ jobs:
           build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed.exe --capture captures $filters
           echo "$SOURCE" >captures/revision.txt
       - uses: actions/upload-artifact@v4
-        if: "!cancelled() && steps.windows.outcome == 'success' && matrix.change.name != 'runtime'"
+        if: "!cancelled() && steps.windows.outcome == 'success' && matrix.change.name != 'irload'"
         with:
           name: captures-${{ matrix.change.name }}-${{ matrix.change.sha }}
           path: captures/
