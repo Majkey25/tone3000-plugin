@@ -12,13 +12,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ubuntu-24.04, macos-15, windows-2025]
         change:
-          - { name: dynamic, sha: '9277e8af04d4a5b5d2143bc46bf286b5d130b927' }
-          - { name: midi, sha: '03f05605bd9dded94aada75c9c191b4636717f5b' }
-          - { name: practice, sha: 'a6338bbac89ef5f5d933fd7cbe0b5e6796215005' }
-          - { name: cab, sha: '0add31a58b8f08c511ed7877d5f8cb33a1c3a83e' }
-          - { name: share, sha: '241b6a3a8feb3ba2c2b979c3ed00db4e60783caf' }
+          - { name: gain, sha: '3d523cfbcb8b56842ea44cbf716c7499165422c9' }
+          - { name: match, sha: '01328ca6531dde4e037bedb318744b745cbc861a' }
+          - { name: practice, sha: '8bf47322521e4602385f98c317e53e1f54fe8298' }
+          - { name: runtime, sha: 'f22919560d008af5c5891ed541362c10002fdae0' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
     env:
@@ -46,7 +45,20 @@ jobs:
           ubuntu=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           sudo apt-get "${ubuntu[@]}" update
           sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype6-dev libx11-dev libxcomposite-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev xvfb xauth
+      - name: Compile on Windows
+        if: runner.os == 'Windows'
+        id: windows
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          set CL=/utf-8 /bigobj /Zc:__cplusplus
+          cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_AAX=OFF -DT3K_BUILD_UI_TESTBED=ON
+          if errorlevel 1 exit /b 1
+          cmake --build build --parallel 4 --target DspTests UiTestbed TONE3000_Standalone TONE3000_VST3 TONE3000_CLAP
       - name: Build processor tests and UI
+        if: runner.os != 'Windows'
         id: build
         run: |
           if [ "$(uname -s)" = Linux ]; then opts=(-DCMAKE_TOOLCHAIN_FILE=cmake/linux-toolchain.cmake); else opts=(-DCMAKE_OSX_ARCHITECTURES=arm64); fi
@@ -57,10 +69,31 @@ jobs:
           exe=build/test/DspTests_artefacts/Release/DspTests
           if [ "$(uname -s)" = Linux ]; then xvfb-run -a "$exe"; else "$exe"; fi
       - name: Run UI tests
-        if: "!cancelled() && steps.build.outcome == 'success'"
+        if: "!cancelled() && (steps.build.outcome == 'success' || steps.windows.outcome == 'success')"
         run: |
           if [ "$(uname -s)" = Linux ]; then wrap=(xvfb-run -a); else wrap=(); fi
           "${wrap[@]}" ctest --test-dir build/plugin/ui/testbed --no-tests=error --output-on-failure --verbose --timeout 400
+      - name: Capture the native editor on Windows
+        if: "!cancelled() && steps.windows.outcome == 'success' && matrix.change.name != 'runtime'"
+        run: |
+          case "${{ matrix.change.name }}" in
+            gain) filters="main-detail main-gain-link";;
+            cab) filters="cab-";;
+            dynamic) filters="main-detail-dynamic";;
+            match) filters="main-detail-eq-";;
+            midi) filters="midi-expression";;
+            practice) filters="practice-";;
+            share) filters="chrome-share-rig chrome-community-rigs";;
+            *) exit 0;;
+          esac
+          build/plugin/ui/testbed/UiTestbed_artefacts/Release/UiTestbed.exe --capture captures $filters
+          echo "$SOURCE" >captures/revision.txt
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled() && steps.windows.outcome == 'success' && matrix.change.name != 'runtime'"
+        with:
+          name: captures-${{ matrix.change.name }}-${{ matrix.change.sha }}
+          path: captures/
+          retention-days: 7
       - name: Build the native app and VST3
         if: "!cancelled() && steps.build.outcome == 'success'"
         run: cmake --build build --config Release --target TONE3000_Standalone TONE3000_VST3
