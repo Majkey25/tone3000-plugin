@@ -1,0 +1,29 @@
+namespace pack
+
+// Independent gzip members cap the working set when tar writes to a pipe.
+priv fn compress(mut chunk: std.bytes.Bytes, mut out: Vec<u8>, limit: u64)
+        -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    chunk.clear()
+    while chunk.len() < limit {
+        if std.sys.Stdio.read_in_max(mut chunk, limit - chunk.len())? == 0 { break }
+    }
+    if chunk.len() == 0 { return false }
+    out.clear()
+    let _ = std.compress.gzip.compress_level_into(chunk.view_of(), 6, mut out)
+    std.sys.Stdio.write_out(out)?
+    true
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let chunk = std.bytes.Bytes.new()
+    let out: Vec<u8> = []
+    let wrote = false
+    loop {
+        let more = compress(mut chunk, mut out, 4194304) catch {
+            std.sys.IoError { .. } => return 1,
+        }
+        if !more { break }
+        wrote = true
+    }
+    if wrote { 0 } else { 1 }
+}

@@ -1,0 +1,17 @@
+namespace pack
+
+test "compression round trips arbitrary binary prefixes" (seed: u64) {
+    let bytes: [u8; 1024] = [0; 1024]
+    for i in 0u64..1024 { bytes[i] = ((seed + i * 31) % 256).to_u8() }
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.CaptureControl.feed(bytes)
+        let chunk = std.bytes.Bytes.new()
+        let out: Vec<u8> = []
+        assert compress(mut chunk, mut out, 1024)?
+        assert !compress(mut chunk, mut out, 1024)?
+        let stream = std.sys.Stdio.CaptureControl.stdout_bytes()
+        let result = std.compress.gzip.decompress(stream, 1024)?
+        assert result.len() == bytes.len()
+        for i in 0u64..1024 { assert result[i] == bytes[i] }
+    }
+}
