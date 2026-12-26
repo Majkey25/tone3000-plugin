@@ -18,6 +18,7 @@ pub struct Channel {
     slot: u64
 }
 
+@budget(max_heap_allocs: 0)
 @export("reverb_plan")
 pub fn plan(mut p: Plan) -> i32 {
     for n in 0u64..2048 {
@@ -105,6 +106,7 @@ priv fn forward(p: Plan, blocks: [f32; 4096], mut spectra: [f32], slot: u64) {
     }
 }
 
+@budget(max_heap_allocs: 0)
 @export("reverb_prepare")
 pub fn prepare(p: Plan, taps: [f32], mut kernel: [f32]) -> i32 {
     if taps.len() == 0 { return 0 }
@@ -164,11 +166,21 @@ priv fn finish(p: Plan, kernel: [f32], mut history: [f32], mut c: Channel) {
     c.position = 0
 }
 
+@derive(Copy)
+priv enum ChunkError { Shape, Cursor }
+
+priv fn partitions_for(bins: u64, history: u64, frames: u64, position: u64, slot: u64)
+        -> u64 fails { ChunkError } {
+    if frames != 128 || bins == 0 || bins % 4096 != 0 || history != bins { fail .Shape }
+    if position >= 2048 || position % 128 != 0 || slot >= bins / 4096 { fail .Cursor }
+    bins / 4096
+}
+
+@budget(max_heap_allocs: 0)
 @export("reverb_chunk")
 pub fn chunk(p: Plan, kernel: [f32], mut c: Channel, mut history: [f32], mut samples: [f32]) -> i32 {
-    let partitions = kernel.len() / 4096
-    if samples.len() != 128 || kernel.len() != partitions * 4096 || history.len() != kernel.len()
-        || c.position >= 2048 || c.position % 128 != 0 || c.slot >= partitions { return 0 }
+    let partitions = partitions_for(kernel.len(), history.len(), samples.len(), c.position, c.slot) ?? 0
+    if partitions == 0 { return 0 }
     for i in 0u64..128 {
         c.input[2048 + c.position + i] = samples[i]
         samples[i] = c.output[c.position + i]

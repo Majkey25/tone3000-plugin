@@ -20,7 +20,7 @@ if(WIN32)
   set(link "${CMAKE_CURRENT_BINARY_DIR}/${unit}.lib")
   set(importlib "${link}")
 endif()
-file(GLOB sources CONFIGURE_DEPENDS "${src}/*.blood")
+
 add_custom_command(
   OUTPUT "${lib}" ${importlib} "${header}"
   WORKING_DIRECTORY "${src}"
@@ -28,7 +28,7 @@ add_custom_command(
   COMMAND "${BLOOD_COMPILER}" lint
   COMMAND "${BLOOD_COMPILER}" build "${unit}" --emit cdylib --emit-header "${header}"
           --release --opt 3 -o "${lib}"
-  DEPENDS ${sources}
+  DEPENDS package.blood package.lock reverb.blood reverb_tests.blood
   VERBATIM)
 add_executable(${unit}_bench "${src}/bench.cpp" "${header}")
 target_compile_features(${unit}_bench PRIVATE cxx_std_20)

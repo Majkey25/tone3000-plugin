@@ -1,0 +1,40 @@
+namespace reverb
+
+test "valid partition cursors cover sixteen chunks and reject the first invalid index" {
+    verify.property(seed: 230, trials: 256) { mut t =>
+        let count = 1u64 + t.pick(234)
+        let bins = count * 4096
+        let slot = t.pick(count)
+        let pos = t.pick(16) * 128
+        let valid = partitions_for(bins, bins, 128, pos, slot) ?? 0
+        let invalid = partitions_for(bins, bins, 128, pos, count) ?? 0
+        let partial = partitions_for(bins, bins - 1, 128, pos, slot) ?? 0
+        valid == count && invalid == 0 && partial == 0
+    }
+}
+
+test "a partial final partition preserves the last tap across a ring wrap" {
+    let p = Plan { weight: [0.0; 4096], twiddle: [0.0; 3072], split: [0.0; 2048] }
+    let c = Channel {
+        input: [0.0; 4096], output: [0.0; 2048], product: [0.0; 4096],
+        position: 0, slot: 0
+    }
+    let taps: [f32; 2049] = [0.0; 2049]
+    taps[0] = 0.25
+    taps[2048] = -0.5
+    let kernel: [f32; 8192] = [0.0; 8192]
+    let history: [f32; 8192] = [0.0; 8192]
+    assert plan(mut p) == 1
+    assert prepare(p, taps, mut kernel) == 1
+    for frame in 0u64..64 {
+        let audio: [f32; 128] = [0.0; 128]
+        if frame == 0 { audio[0] = 1.0 }
+        assert chunk(p, kernel, mut c, mut history, mut audio) == 1
+        for i in 0u64..128 {
+            let at = frame * 128 + i
+            let expected: f32 = if at == 2048 { 0.25 } else if at == 4096 { -0.5 } else { 0.0 }
+            assert (audio[i] - expected).abs() < 0.000002
+        }
+    }
+    assert c.slot == 0 && c.position == 0
+}

@@ -1,5 +1,7 @@
 Package {
     name: "reverb"
+    toolchain: "0.0.23"
     caps: []
     ffi: Ffi { symbols: ["reverb_plan", "reverb_prepare", "reverb_chunk"] }
+    test_deps: [Dep { name: "verify", source: .Blood }]
 }
