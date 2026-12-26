@@ -1,7 +1,7 @@
 namespace eq
 
 @derive(Copy)
-priv enum EqError { Layout, Band, Rate }
+priv enum EqError { Layout, Band, Rate, Parameter }
 
 // RBJ coefficient calculation from BlockEq::updateBand. Called only when
 // parameters change. Kind is the role already selected by coerceTypeForBand.
@@ -14,7 +14,8 @@ pub fn design(mut coeff: [f32], kind: i32, hz: f32, db: f32, q: f32, rate: f64) 
 priv fn coefficients(mut coeff: [f32], kind: i32, hz: f32, db: f32, q: f32, rate: f64)
         -> i32 fails { EqError } {
     if coeff.len() != 5 { fail .Layout }
-    if rate < 41.0 { fail .Rate }
+    if !rate.is_finite() || rate < 41.0 { fail .Rate }
+    if !hz.is_finite() || !db.is_finite() || !q.is_finite() { fail .Parameter }
     let freq = hz.to_f64().clamp(20.0, std.f64.min(20000.0, rate * 0.49))
     let gain = db.clamp(-15.0, 15.0)
     let omega = 2.0 * 3.141592653589793 * freq / rate

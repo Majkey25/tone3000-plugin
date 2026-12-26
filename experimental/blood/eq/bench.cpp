@@ -1,6 +1,7 @@
 #include "../benchmark.h"
 #include "BloodEq.h"
 
+#include <limits>
 #include <numbers>
 #include <random>
 #include <type_traits>
@@ -29,6 +30,23 @@ void configure(Eq& eq, int count) {
     eq.setBand(2, {Type::Bell, 630, 2, 0.8f});
   if (count == 6)
     eq.setBand(4, {Type::Bell, 3590, -3, 2.2f});
+}
+
+void verifyInvalidParameters() {
+  const std::array<float, 5> sentinel{1, 2, 3, 4, 5};
+  auto coeff = sentinel;
+  const auto reject = [&](float hz, float gain, float q, double rate) {
+    const int status = t3k_eq_design(coeff.data(), coeff.size(), static_cast<int>(Type::Bell),
+                                     hz, gain, q, rate);
+    require(status == 0 && coeff == sentinel, "Invalid parameters changed EQ coefficients");
+  };
+  constexpr auto infinity = std::numeric_limits<float>::infinity();
+  for (float value : {std::numeric_limits<float>::quiet_NaN(), infinity, -infinity}) {
+    reject(value, 3, 1, 48000);
+    reject(440, value, 1, 48000);
+    reject(440, 3, value, 48000);
+    reject(440, 3, 1, value);
+  }
 }
 
 void verify(double rate) {
@@ -145,6 +163,7 @@ void measure(int channels, int bands, int frames) {
 } // namespace
 
 int main() try {
+  verifyInvalidParameters();
   for (double rate : {44100., 48000., 96000., 192000., 384000.})
     verify(rate);
   std::printf("RESOURCE,eq,cpp_object_bytes=%zu,blood_object_bytes=%zu\n",

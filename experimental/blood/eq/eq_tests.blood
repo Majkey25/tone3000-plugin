@@ -16,18 +16,26 @@ test "inactive bell and shelves have a unity transfer function" {
     assert design(mut c, 2, 1200.0, 0.0, 0.7, 0.0) == 0
 }
 
-test "invalid band list leaves samples and history unchanged" {
+test "invalid layouts and band lists leave samples and history unchanged" {
     let left: [f32; 7] = [0.25; 7]
     let right: [f32; 7] = [-0.5; 7]
     let coeff: [f32; 30] = [0.0; 30]
     let state: [f32; 24] = [0.5; 24]
     let outside: [u8; 2] = [0, 6]
     let duplicate: [u8; 2] = [1, 1]
+    let active: [u8; 3] = [0, 2, 5]
+    let short_right: [f32; 6] = [-0.5; 6]
+    let short_coeff: [f32; 29] = [0.0; 29]
+    let short_state: [f32; 23] = [0.5; 23]
+    assert process(mut left, mut short_right, coeff, mut state, active) == 0
+    assert process(mut left, mut right, short_coeff, mut state, active) == 0
+    assert process(mut left, mut right, coeff, mut short_state, active) == 0
+    for i in 0u64..6 { assert short_right[i] == -0.5 }
+    for i in 0u64..23 { assert short_state[i] == 0.5 }
     assert process(mut left, mut right, coeff, mut state, outside) == 0
     assert process(mut left, mut right, coeff, mut state, duplicate) == 0
     for i in 0u64..7 { assert left[i] == 0.25 && right[i] == -0.5 }
     for i in 0u64..24 { assert state[i] == 0.5 }
-    let active: [u8; 3] = [0, 2, 5]
     assert process(mut left, mut right, coeff, mut state, active) == 1
     assert left[0] == 0.5 && right[0] == 0.5
 }

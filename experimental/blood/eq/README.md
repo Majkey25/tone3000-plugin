@@ -71,6 +71,9 @@ BLOOD_NO_VERDICT_CACHE=1 blood test --release --guard
 git diff --exit-code -- package.blood package.lock
 ```
 
-Tests cover unity gain, invalid indices without partial mutation and
-512 generated stability checks of second-order sections at 48 kHz. These checks do not prove host ABI safety, runtime
-allocation behavior or real-time scheduling guarantees.
+Blood tests cover unity gain, malformed layouts and invalid indices without
+partial mutation, and 512 generated stability checks at 48 kHz. The C++
+harness passes NaN and both infinities into each design parameter and
+checks that rejection preserves the coefficients. These checks do not
+prove host ABI safety, runtime allocation behavior or real-time scheduling
+guarantees.
