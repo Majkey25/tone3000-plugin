@@ -19,6 +19,7 @@ for the machine, Clang 18, Ninja and CMake 3.22 or later. Run from the repositor
 
 ```sh
 git submodule update --init plugin/AudioDSPTools
+(cd experimental/blood/resampling && blood pkg fetch)
 export CC=clang-18 CXX=clang++-18 BLOOD_CC=clang-18
 blood version
 cmake -S experimental/blood -B build-rates -G Ninja -DCMAKE_BUILD_TYPE=Release \
