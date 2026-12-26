@@ -26,9 +26,12 @@ ctest --test-dir build-eq -V
 ```
 
 Record CPU and compiler versions. Repeat the last step three times. Report
-the median per configuration and flag any slower runs. The C++ target
-disables floating-point contraction to keep rounding consistent. Blood
-uses `--release --opt 3`.
+the median per configuration and flag any slower runs. Clang 18 uses its
+normal within-expression contraction (`-ffp-contract=on`). On native FMA
+x86 and AArch64 builds the Blood kernel fuses the same products. To check
+separate rounding, configure with `-DT3K_EQ_SEPARATE_OPS=ON` and rebuild.
+The MSVC control uses its default precise mode. Other compilers use
+separate operations. Blood uses `--release --opt 3`.
 
 Each run measures 20 pairs in alternating order. Each side resets and
 warms up, times 256 blocks together, then times 256 blocks individually.
@@ -74,6 +77,8 @@ git diff --exit-code -- package.blood package.lock
 Blood tests cover unity gain, malformed layouts and invalid indices without
 partial mutation, and 512 generated stability checks at 48 kHz. The C++
 harness passes NaN and both infinities into each design parameter and
-checks that rejection preserves the coefficients. These checks do not
+checks that rejection preserves the coefficients. It also checks that a
+rejected edit or sample rate leaves the last configuration usable.
+These checks do not
 prove host ABI safety, runtime allocation behavior or real-time scheduling
 guarantees.

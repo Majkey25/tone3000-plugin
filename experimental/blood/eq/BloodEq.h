@@ -3,6 +3,7 @@
 #include "BlockEq.h"
 #include "eq_ffi.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <stdexcept>
@@ -12,19 +13,21 @@
 class BloodEq {
  public:
   void prepare(double rate) {
-    rate_ = rate > 0 ? rate : 48000;
+    auto next = *this;
+    next.rate_ = rate > 0 ? rate : 48000;
     for (int i = 0; i < BlockEq::kNumBands; ++i)
-      update(i);
-    state_ = {};
+      next.update(i, bands_[i]);
+    next.state_ = {};
+    *this = next;
   }
 
   bool setBand(int i, BlockEq::Band band) {
     if (i < 0 || i >= BlockEq::kNumBands)
       return false;
     band.type = BlockEq::coerceTypeForBand(i, band.type);
-    bands_[i] = band;
     const bool wasFlat = count_ == 0;
-    update(i);
+    update(i, band);
+    bands_[i] = band;
     if (wasFlat && count_)
       state_ = {};
     return true;
@@ -79,8 +82,13 @@ class BloodEq {
       }
       return true;
     }
-    if (!t3k_eq_process(audio.getWritePointer(0), n, right, right ? n : 0, coeff_.data(),
-                        coeff_.size(), state_.data(), state_.size(), active_.data(), count_)) {
+#if defined(T3K_EQ_CLANG_CONTRACT) && (defined(__FMA__) || defined(__aarch64__))
+    constexpr auto kernel = t3k_eq_process_fused;
+#else
+    constexpr auto kernel = t3k_eq_process;
+#endif
+    if (!kernel(audio.getWritePointer(0), n, right, right ? n : 0, coeff_.data(),
+                coeff_.size(), state_.data(), state_.size(), active_.data(), count_)) {
       // A foreign failure may leave partial output. Discard it and its delay state.
       audio.clear();
       state_ = {};
@@ -90,12 +98,13 @@ class BloodEq {
   }
 
  private:
-  void update(int i) {
-    const auto& b = bands_[i];
-    const int status = t3k_eq_design(coeff_.data() + i * 5, 5, static_cast<int>(b.type),
+  void update(int i, const BlockEq::Band& b) {
+    std::array<float, 5> next{};
+    const int status = t3k_eq_design(next.data(), next.size(), static_cast<int>(b.type),
                                      b.freqHz, b.gainDb, b.q, rate_);
     if (!status)
       throw std::runtime_error("Blood EQ coefficient calculation failed");
+    std::copy(next.begin(), next.end(), coeff_.begin() + i * 5);
     enabledBand_[i] = status == 2;
     count_ = 0;
     for (int j = 0; j < BlockEq::kNumBands; ++j)

@@ -111,7 +111,13 @@ priv fn Biquad.store(b: Biquad, mut state: [f32], stereo: bool) {
 }
 
 @inline(always)
-priv fn Biquad.tick(mut b: Biquad, x: simd<f32, 2>) -> simd<f32, 2> {
+priv fn Biquad.tick(mut b: Biquad, x: simd<f32, 2>, fused: bool) -> simd<f32, 2> {
+    if fused {
+        let y = std.simd.f32x2.fma(b.b0, x, b.z1)
+        b.z1 = std.simd.f32x2.fma(b.b1, x, -(b.a1 * y)) + b.z2
+        b.z2 = std.simd.f32x2.fma(b.b2, x, -(b.a2 * y))
+        return y
+    }
     let y = b.b0 * x + b.z1
     b.z1 = b.b1 * x - b.a1 * y + b.z2
     b.z2 = b.b2 * x - b.a2 * y
@@ -124,11 +130,20 @@ priv fn Biquad.tick(mut b: Biquad, x: simd<f32, 2>) -> simd<f32, 2> {
 @export("t3k_eq_process")
 pub fn process(mut left: [f32], mut right: [f32], coeff: [f32],
                mut state: [f32], active: [u8]) -> i32 {
-    cascade(mut left, mut right, coeff, mut state, active) ?? 0
+    cascade(mut left, mut right, coeff, mut state, active, false) ?? 0
 }
 
+// Clang contracts the first product of each difference on FMA targets.
+@budget(max_heap_allocs: 0)
+@export("t3k_eq_process_fused")
+pub fn process_fused(mut left: [f32], mut right: [f32], coeff: [f32],
+                     mut state: [f32], active: [u8]) -> i32 {
+    cascade(mut left, mut right, coeff, mut state, active, true) ?? 0
+}
+
+@inline(always)
 priv fn cascade(mut left: [f32], mut right: [f32], coeff: [f32],
-                mut state: [f32], active: [u8]) -> i32 fails { EqError } {
+                mut state: [f32], active: [u8], fused: bool) -> i32 fails { EqError } {
     let stereo = right.len() != 0
     if (stereo && left.len() != right.len()) || coeff.len() != 30 || state.len() != 24
         || active.len() > 6 { fail .Layout }
@@ -143,7 +158,7 @@ priv fn cascade(mut left: [f32], mut right: [f32], coeff: [f32],
         for i in 0..left.len() {
             let r = if stereo { right[i] } else { 0.0 }
             let x = std.simd.f32x2.from_array([left[i], r])
-            let y = c.tick(b.tick(a.tick(x)))
+            let y = c.tick(b.tick(a.tick(x, fused), fused), fused)
             left[i] = y.lane(0)
             if stereo { right[i] = y.lane(1) }
         }
@@ -157,7 +172,7 @@ priv fn cascade(mut left: [f32], mut right: [f32], coeff: [f32],
         for i in 0..left.len() {
             let r = if stereo { right[i] } else { 0.0 }
             let x = std.simd.f32x2.from_array([left[i], r])
-            let y = b.tick(x)
+            let y = b.tick(x, fused)
             left[i] = y.lane(0)
             if stereo { right[i] = y.lane(1) }
         }

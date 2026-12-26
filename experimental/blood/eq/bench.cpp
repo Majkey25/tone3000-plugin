@@ -49,6 +49,38 @@ void verifyInvalidParameters() {
   }
 }
 
+void verifyRejectedEdit() {
+  BloodEq eq;
+  eq.prepare(48000);
+  configure(eq, 1);
+  bool rejected = false;
+  try {
+    eq.setBand(3, {Type::Bell, 1650, std::numeric_limits<float>::quiet_NaN(), 1.3f});
+  } catch (const std::runtime_error&) {
+    rejected = true;
+  }
+  require(rejected, "Non-finite gain was accepted");
+  eq.prepare(96000);
+  rejected = false;
+  try {
+    eq.prepare(std::numeric_limits<double>::infinity());
+  } catch (const std::runtime_error&) {
+    rejected = true;
+  }
+  require(rejected, "Infinite sample rate was accepted");
+  configure(eq, 1);
+  BloodEq control;
+  control.prepare(96000);
+  configure(control, 1);
+  Audio a(2, 128), b(2, 128);
+  a.clear();
+  a.setSample(0, 0, 1.0f);
+  b.makeCopyOf(a);
+  require(eq.process(a) && control.process(b), "Processing failed after a rejected edit");
+  for (int i = 0; i < a.getNumSamples(); ++i)
+    require(a.getSample(0, i) == b.getSample(0, i), "Rejected edit changed the last valid band");
+}
+
 void verify(double rate) {
   BlockEq reference;
   BloodEq candidate;
@@ -164,6 +196,7 @@ void measure(int channels, int bands, int frames) {
 
 int main() try {
   verifyInvalidParameters();
+  verifyRejectedEdit();
   for (double rate : {44100., 48000., 96000., 192000., 384000.})
     verify(rate);
   std::printf("RESOURCE,eq,cpp_object_bytes=%zu,blood_object_bytes=%zu\n",

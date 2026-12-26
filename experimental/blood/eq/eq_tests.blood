@@ -34,6 +34,7 @@ test "invalid layouts and band lists leave samples and history unchanged" {
     for i in 0u64..23 { assert short_state[i] == 0.5 }
     assert process(mut left, mut right, coeff, mut state, outside) == 0
     assert process(mut left, mut right, coeff, mut state, duplicate) == 0
+    assert process_fused(mut left, mut right, coeff, mut state, duplicate) == 0
     for i in 0u64..7 { assert left[i] == 0.25 && right[i] == -0.5 }
     for i in 0u64..24 { assert state[i] == 0.5 }
     assert process(mut left, mut right, coeff, mut state, active) == 1
