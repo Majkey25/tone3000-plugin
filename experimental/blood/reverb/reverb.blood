@@ -138,8 +138,10 @@ priv fn accumulate(x: [f32], h: [f32], first_x: u64, first_h: u64, count: u64,
         let xi = std.simd.f32x8.load_slice(x, a + 8)
         let hr = std.simd.f32x8.load_slice(h, b)
         let hi = std.simd.f32x8.load_slice(h, b + 8)
-        re = re + xr * hr - xi * hi
-        im = im + xr * hi + xi * hr
+        // Finish each complex product before adding it. Only one add per
+        // partition depends on the running sum, even for long tails.
+        re += xr * hr - xi * hi
+        im += xr * hi + xi * hr
     }
     std.simd.f32x8.store_slice(re, mut product, dest)
     std.simd.f32x8.store_slice(im, mut product, dest + 8)
