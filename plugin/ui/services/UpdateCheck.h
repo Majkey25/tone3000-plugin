@@ -109,6 +109,7 @@ public:
 
 private:
   void sessionChanged() override;
+  bool refreshAccount();
   void prefChanged(const juce::String& key) override;
   void timerCallback() override { check(false); }
   void check(bool manual);
@@ -121,6 +122,8 @@ private:
   UiPrefs& prefs_;
   juce::String localVersion_;
   bool enabled_;
+  bool signedIn_ = false;
+  juce::String userId_;
   bool checking_ = false, manualCheck_ = false, automaticTransfer_ = false, installRevoked_ = false;
   juce::String status_, hiddenVersion_, cancelledVersion_;
   UpdateInstaller::Download download_;

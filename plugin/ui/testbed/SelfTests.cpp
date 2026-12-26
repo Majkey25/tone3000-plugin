@@ -2386,7 +2386,20 @@ struct UpdateWorkflowTests : juce::UnitTest {
       obj->setProperty("url", "https://www.tone3000.com/plugin/download");
       std::exchange(pending, {})(Result<juce::var>::ok(juce::var(obj)));
     }
-    void signOut() { notifySessionChanged(); }
+    bool authenticated() const override { return signedIn; }
+    std::optional<User> user() const override { return profile; }
+    void refreshProfile(const juce::String& id) {
+      signedIn = true;
+      profile.emplace().id = id;
+      notifySessionChanged();
+    }
+    void signOut() {
+      signedIn = false;
+      profile.reset();
+      notifySessionChanged();
+    }
+    bool signedIn = false;
+    std::optional<User> profile;
     int calls = 0;
     Reply<juce::var> pending;
   };
@@ -2630,6 +2643,33 @@ struct UpdateWorkflowTests : juce::UnitTest {
       checks.setAutomatic(true);
       expect(!checks.autoDownload() && !checks.autoInstall());
       expectEquals(package->onExit, 0);
+    }
+    beginTest("a profile refresh preserves the offer and manual transfer until the account changes");
+    {
+      UiPrefs prefs;
+      Session session;
+      session.signedIn = true;
+      UpdateCheck checks(session, prefs, "1.0.0", true, source);
+      expect(LiveScenario::until([&] { return session.calls == 1; }));
+      session.offer();
+      checks.downloadOrCancel();
+      session.refreshProfile("first");
+      expect(checks.notice() && checks.downloading());
+      expect(LiveScenario::until([&] { return checks.ready(); }));
+      session.refreshProfile("first");
+      expect(checks.notice() && checks.ready());
+      expectEquals(session.calls, 1);
+      session.refreshProfile("second");
+      expect(!checks.notice() && !checks.update() && !checks.ready());
+      expectEquals(session.calls, 2);
+      session.offer();
+      checks.setAutomatic(false);
+      checks.downloadOrCancel();
+      session.refreshProfile("second");
+      expect(checks.downloading() && !checks.autoDownload() && !checks.autoInstall());
+      session.signOut();
+      expect(!checks.notice() && !checks.update() && !checks.downloading());
+      expectEquals(session.calls, 2);
     }
     beginTest("Continue playing keeps downloads alive while the modal closes");
     {

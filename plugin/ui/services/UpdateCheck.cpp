@@ -9,6 +9,7 @@ UpdateCheck::UpdateCheck(ToneSession& session, UiPrefs& prefs, const juce::Strin
     : session_(session), prefs_(prefs), localVersion_(localVersion),
       enabled_(enabled && localVersion.isNotEmpty()), download_(std::move(download)) {
   if (!enabled_) return;
+  refreshAccount();
   session_.addListener(this);
   prefs_.addListener(this);
   if (!automatic()) return;
@@ -138,7 +139,23 @@ void UpdateCheck::discard() {
   status_.clear();
 }
 
+bool UpdateCheck::refreshAccount() {
+  const bool signedIn = session_.authenticated();
+  const auto user = session_.user();
+  const auto id = user ? user->id : juce::String();
+  // Sign-in is announced before the first profile arrives. Later profile
+  // refreshes are also announced, even when only the avatar changed.
+  const bool sameAccount = signedIn_ && signedIn && id.isNotEmpty() && (userId_.isEmpty() || id == userId_);
+  signedIn_ = signedIn;
+  userId_ = id;
+  return !sameAccount;
+}
+
 void UpdateCheck::sessionChanged() {
+  if (!refreshAccount()) {
+    prefs_.sync();
+    return;
+  }
   // A sign-in gated release may no longer be offered after a logout.
   scope_.reset();
   checking_ = false;
