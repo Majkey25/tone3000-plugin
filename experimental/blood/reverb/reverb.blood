@@ -1,0 +1,179 @@
+namespace reverb
+
+// The tail starts 1024 samples after the head. This permits 1024-sample
+// overlap-save partitions even though the caller feeds 128 frames at a time.
+@repr(C)
+pub struct Plan {
+    weight: [f32; 2048]
+    twiddle: [f32; 1536]
+}
+
+@repr(C)
+pub struct Channel {
+    input: [f32; 2048]
+    output: [f32; 1024]
+    product: [f32; 2048]
+    position: u64
+    slot: u64
+}
+
+@export("reverb_plan")
+pub fn plan(mut p: Plan) -> i32 {
+    for n in 0u64..1024 {
+        let angle = std.f64.PI * n.to_f64() / 2048.0
+        p.weight[n] = angle.cos().to_f32()
+        p.weight[n + 1024] = angle.sin().to_f32()
+    }
+    for n in 0u64..256 {
+        for power in 1u64..=3 {
+            let at = (power - 1) * 512 + n
+            let angle = -2.0 * std.f64.PI * n.to_f64() * power.to_f64() / 1024.0
+            p.twiddle[at] = angle.cos().to_f32()
+            p.twiddle[at + 256] = angle.sin().to_f32()
+        }
+    }
+    1
+}
+
+// Radix-4 Stockham. Each pass reads four quarters and interleaves its
+// results in runs of 1, 4, 16, 64, then 256 bins.
+@inline(always)
+priv fn pass(p: Plan, re: [f32; 1024], im: [f32; 1024],
+             mut to_re: [f32; 1024], mut to_im: [f32; 1024], run: u64) {
+    for j in 0u64..256 {
+        let n = j / run * run
+        let k = 3 * n + j
+        let ac = re[j] + re[j + 512]
+        let ai = im[j] + im[j + 512]
+        let bd = re[j + 256] + re[j + 768]
+        let bi = im[j + 256] + im[j + 768]
+        let dr = re[j] - re[j + 512]
+        let di = im[j] - im[j + 512]
+        let er = re[j + 256] - re[j + 768]
+        let ei = im[j + 256] - im[j + 768]
+        to_re[k] = ac + bd
+        to_im[k] = ai + bi
+        to_re[k + run] = (dr + ei) * p.twiddle[n] - (di - er) * p.twiddle[n + 256]
+        to_im[k + run] = (dr + ei) * p.twiddle[n + 256] + (di - er) * p.twiddle[n]
+        to_re[k + 2 * run] = (ac - bd) * p.twiddle[n + 512] - (ai - bi) * p.twiddle[n + 768]
+        to_im[k + 2 * run] = (ac - bd) * p.twiddle[n + 768] + (ai - bi) * p.twiddle[n + 512]
+        to_re[k + 3 * run] = (dr - ei) * p.twiddle[n + 1024] - (di + er) * p.twiddle[n + 1280]
+        to_im[k + 3 * run] = (dr - ei) * p.twiddle[n + 1280] + (di + er) * p.twiddle[n + 1024]
+    }
+}
+
+priv fn fft(p: Plan, mut re: [f32; 1024], mut im: [f32; 1024]) {
+    let a: [f32; 1024] = [0.0; 1024]
+    let b: [f32; 1024] = [0.0; 1024]
+    pass(p, re, im, mut a, mut b, 1)
+    pass(p, a, b, mut re, mut im, 4)
+    pass(p, re, im, mut a, mut b, 16)
+    pass(p, a, b, mut re, mut im, 64)
+    pass(p, re, im, mut a, mut b, 256)
+    for n in 0u64..1024 {
+        re[n] = a[n]
+        im[n] = b[n]
+    }
+}
+
+// Pack two real blocks into one complex block. Rotation makes the wrapped
+// terms change sign. Only the second half of the inverse is needed.
+priv fn forward(p: Plan, blocks: [f32; 2048], mut spectra: [f32], slot: u64) {
+    let re: [f32; 1024] = [0.0; 1024]
+    let im: [f32; 1024] = [0.0; 1024]
+    for n in 0u64..1024 {
+        re[n] = blocks[n] * p.weight[n] - blocks[n + 1024] * p.weight[n + 1024]
+        im[n] = blocks[n] * p.weight[n + 1024] + blocks[n + 1024] * p.weight[n]
+    }
+    fft(p, mut re, mut im)
+    let partitions = spectra.len() / 2048
+    for band in 0u64..128 {
+        let at = (band * partitions + slot) * 16
+        std.simd.f32x8.store_slice(std.simd.f32x8.load_slice(re, band * 8), mut spectra, at)
+        std.simd.f32x8.store_slice(std.simd.f32x8.load_slice(im, band * 8), mut spectra, at + 8)
+    }
+}
+
+@export("reverb_prepare")
+pub fn prepare(p: Plan, taps: [f32], mut kernel: [f32]) -> i32 {
+    if taps.len() == 0 { return 0 }
+    let partitions = (taps.len() + 1023) / 1024
+    if kernel.len() != partitions * 2048 { return 0 }
+    // Fold inverse scaling into the kernel. Oldest input multiplies the last taps.
+    for j in 0u64..partitions {
+        let blocks: [f32; 2048] = [0.0; 2048]
+        let start = j * 1024
+        for i in 0u64..std.num.min(1024, taps.len() - start) {
+            blocks[i] = taps[start + i] / 1024.0
+        }
+        forward(p, blocks, mut kernel, partitions - 1 - j)
+    }
+    1
+}
+
+// Each slot of a band holds eight real parts followed by eight imaginary
+// parts. The ring's two contiguous runs use the same dot product.
+@inline
+priv fn accumulate(x: [f32], h: [f32], first_x: u64, first_h: u64, count: u64,
+                   mut product: [f32; 2048], dest: u64) {
+    let re = std.simd.f32x8.load_slice(product, dest)
+    let im = std.simd.f32x8.load_slice(product, dest + 8)
+    for i in 0u64..count {
+        let a = (first_x + i) * 16
+        let b = (first_h + i) * 16
+        let xr = std.simd.f32x8.load_slice(x, a)
+        let xi = std.simd.f32x8.load_slice(x, a + 8)
+        let hr = std.simd.f32x8.load_slice(h, b)
+        let hi = std.simd.f32x8.load_slice(h, b + 8)
+        re = re + xr * hr - xi * hi
+        im = im + xr * hi + xi * hr
+    }
+    std.simd.f32x8.store_slice(re, mut product, dest)
+    std.simd.f32x8.store_slice(im, mut product, dest + 8)
+}
+
+priv fn finish(p: Plan, kernel: [f32], mut history: [f32], mut c: Channel) {
+    let partitions = kernel.len() / 2048
+    forward(p, c.input, mut history, c.slot)
+    let re: [f32; 1024] = [0.0; 1024]
+    let im: [f32; 1024] = [0.0; 1024]
+    for band in 0u64..128 {
+        let first = band * partitions
+        accumulate(history, kernel, first + c.slot, first + partitions - 1, 1, mut c.product, band * 16)
+        std.simd.f32x8.store_slice(std.simd.f32x8.load_slice(c.product, band * 16), mut re, band * 8)
+        std.simd.f32x8.store_slice(std.simd.f32x8.load_slice(c.product, band * 16 + 8), mut im, band * 8)
+    }
+    // Exchanging real and imaginary parts inverts the transform.
+    fft(p, mut im, mut re)
+    for n in 0u64..1024 {
+        c.output[n] = im[n] * p.weight[n] - re[n] * p.weight[n + 1024]
+        c.input[n] = c.input[n + 1024]
+    }
+    c.slot = (c.slot + 1) % partitions
+    c.position = 0
+}
+
+@export("reverb_chunk")
+pub fn chunk(p: Plan, kernel: [f32], mut c: Channel, mut history: [f32], mut samples: [f32]) -> i32 {
+    let partitions = kernel.len() / 2048
+    if samples.len() != 128 || kernel.len() != partitions * 2048 || history.len() != kernel.len()
+        || c.position >= 1024 || c.position % 128 != 0 || c.slot >= partitions { return 0 }
+    for i in 0u64..128 {
+        c.input[1024 + c.position + i] = samples[i]
+        samples[i] = c.output[c.position + i]
+    }
+    // Spread all but the newest partition over the eight input calls.
+    // The eighth call also transforms the new input and computes the inverse.
+    let older = partitions - 1 - c.slot
+    let first_band = c.position / 8
+    for band in first_band..(first_band + 16) {
+        let first = band * partitions
+        let dest = band * 16
+        for i in 0u64..16 { c.product[dest + i] = 0.0 }
+        accumulate(history, kernel, first + c.slot + 1, first, older, mut c.product, dest)
+        accumulate(history, kernel, first, first + older, c.slot, mut c.product, dest)
+    }
+    c.position += 128
+    if c.position == 1024 { finish(p, kernel, mut history, mut c) }
+    1
+}

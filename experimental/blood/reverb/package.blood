@@ -1,0 +1,5 @@
+Package {
+    name: "reverb"
+    caps: []
+    ffi: Ffi { symbols: ["reverb_plan", "reverb_prepare", "reverb_chunk"] }
+}
