@@ -14,10 +14,15 @@ if(NOT EXISTS "${plugin}/AudioDSPTools/dsp/ResamplingContainer/ResamplingContain
   message(FATAL_ERROR "Initialize the plugin/AudioDSPTools submodule")
 endif()
 
+if(NOT MSVC)
+  # The pinned WDL headers require signed char on arm64 too.
+  add_compile_options(-fsigned-char)
+endif()
+
 enable_testing()
 foreach(unit IN ITEMS ir oversampling resampling)
   set(src "${CMAKE_CURRENT_SOURCE_DIR}/${unit}")
-  set(lib "${CMAKE_CURRENT_BINARY_DIR}/${unit}${CMAKE_SHARED_LIBRARY_SUFFIX}")
+  set(lib "${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_SHARED_LIBRARY_PREFIX}${unit}${CMAKE_SHARED_LIBRARY_SUFFIX}")
   set(header "${CMAKE_CURRENT_BINARY_DIR}/${unit}_ffi.h")
   if(WIN32)
     set(link "${CMAKE_CURRENT_BINARY_DIR}/${unit}.lib")

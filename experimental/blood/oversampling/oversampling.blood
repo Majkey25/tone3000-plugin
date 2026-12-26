@@ -1,6 +1,6 @@
 namespace oversampling
 
-// The two lanes follow the A and B allpass branches of ChainOversampler.h.
+// One A/B pair per channel follows the allpass branches of ChainOversampler.h.
 // Coefficients from the same HIIR tables via DLC86/NAM-Oversampler (MIT).
 priv const COEFFS: [[f32; 2]; 6] = [
     [0.036681502163648017, 0.13654762463195771],
@@ -14,11 +14,14 @@ priv const COEFFS: [[f32; 2]; 6] = [
 // Each section's previous output is also the next section's previous input.
 // Keep the initial input and six outputs per branch, in A/B order.
 @inline(always)
-priv fn filter(x: simd<f32, 2>, mut delay: [simd<f32, 2>; 7]) -> simd<f32, 2> {
+priv fn filter(x: simd<f32, 4>, mut delay: [simd<f32, 4>; 7]) -> simd<f32, 4> {
     let value = x
     for i in 0..6 {
-        let a = std.simd.f32x2.from_array(COEFFS[i])
-        let y = a * value + delay[i] - a * delay[i + 1]
+        let c = COEFFS[i]
+        let a = std.simd.f32x4.from_array([c[0], c[1], c[0], c[1]])
+        // Fuse only the first multiply-add as in the MSVC AVX2 /fp:contract build.
+        let sum = std.simd.f32x4.fma(a, value, delay[i])
+        let y = sum - a * delay[i + 1]
         delay[i] = value
         value = y
     }
@@ -26,43 +29,61 @@ priv fn filter(x: simd<f32, 2>, mut delay: [simd<f32, 2>; 7]) -> simd<f32, 2> {
     value
 }
 
-priv fn stage(input: [f32], mut output: [f32], mut state: [f32], up: bool) {
-    let delay = [std.simd.f32x2.splat(0.0); 7]
+priv fn stage(in_l: [f32], in_r: [f32], mut out_l: [f32], mut out_r: [f32],
+              mut state: [f32], up: bool, stereo: bool) {
+    let delay = [std.simd.f32x4.splat(0.0); 7]
     for i in 0..7 {
-        delay[i] = std.simd.f32x2.load_slice(state, 2 * i)
+        delay[i] = std.simd.f32x4.load_slice(state, 4 * i)
     }
     if up {
-        for i in 0..input.len() {
-            let pair = filter(std.simd.f32x2.splat(input[i]), mut delay)
-            std.simd.f32x2.store_slice(pair, mut output, 2 * i)
+        for i in 0..in_l.len() {
+            let x = std.simd.f32x4.from_array([in_l[i], in_l[i], in_r[i], in_r[i]])
+            let y = filter(x, mut delay)
+            out_l[2 * i] = y.lane(0)
+            out_l[2 * i + 1] = y.lane(1)
+            out_r[2 * i] = y.lane(2)
+            out_r[2 * i + 1] = y.lane(3)
         }
     } else {
-        for i in 0..output.len() {
+        for i in 0..out_l.len() {
             // Decimation takes B(even) and A(odd).
-            let x = std.simd.f32x2.from_array([input[2 * i + 1], input[2 * i]])
-            let pair = filter(x, mut delay)
-            output[i] = 0.5 * (pair.lane(1) + pair.lane(0))
+            let j = 2 * i
+            let x = std.simd.f32x4.from_array([in_l[j + 1], in_l[j], in_r[j + 1], in_r[j]])
+            let y = filter(x, mut delay)
+            out_l[i] = 0.5 * (y.lane(1) + y.lane(0))
+            out_r[i] = 0.5 * (y.lane(3) + y.lane(2))
         }
     }
     for i in 0..7 {
-        std.simd.f32x2.store_slice(delay[i], mut state, 2 * i)
+        if stereo {
+            std.simd.f32x4.store_slice(delay[i], mut state, 4 * i)
+        } else {
+            // Preserve the parked right channel in a mono island.
+            state[4 * i] = delay[i].lane(0)
+            state[4 * i + 1] = delay[i].lane(1)
+        }
     }
 }
 
 @export("t3k_interpolate")
-pub fn interpolate(input: [f32], mut output: [f32], mut state: [f32],
-                   mut first: [f32], mut second: [f32], factor: i32) -> i32 {
-    let n = input.len()
+pub fn interpolate(in_l: [f32], in_r: [f32], mut out_l: [f32], mut out_r: [f32],
+                   mut state: [f32], mut first_l: [f32], mut first_r: [f32],
+                   mut second_l: [f32], mut second_r: [f32], factor: i32, channels: i32) -> i32 {
+    let n = in_l.len()
+    let stereo = channels == 2
     match factor {
-        2 => stage(input, mut output, mut state, true),
+        2 => stage(in_l, in_r, mut out_l, mut out_r, mut state, true, stereo),
         4 => {
-            stage(input, mut first[..2*n], mut state, true)
-            stage(first[..2*n], mut output, mut state[14..], true)
+            stage(in_l, in_r, mut first_l[..2 * n], mut first_r[..2 * n],
+                  mut state, true, stereo)
+            stage(first_l[..2 * n], first_r[..2 * n], mut out_l, mut out_r, mut state[28..], true, stereo)
         },
         8 => {
-            stage(input, mut first[..2*n], mut state, true)
-            stage(first[..2*n], mut second[..4*n], mut state[14..], true)
-            stage(second[..4*n], mut output, mut state[28..], true)
+            stage(in_l, in_r, mut first_l[..2 * n], mut first_r[..2 * n],
+                  mut state, true, stereo)
+            stage(first_l[..2 * n], first_r[..2 * n], mut second_l[..4 * n], mut second_r[..4 * n],
+                  mut state[28..], true, stereo)
+            stage(second_l[..4 * n], second_r[..4 * n], mut out_l, mut out_r, mut state[56..], true, stereo)
         },
         _ => return 0
     }
@@ -70,19 +91,24 @@ pub fn interpolate(input: [f32], mut output: [f32], mut state: [f32],
 }
 
 @export("t3k_decimate")
-pub fn decimate(input: [f32], mut output: [f32], mut state: [f32],
-                mut first: [f32], mut second: [f32], factor: i32) -> i32 {
-    let n = output.len()
+pub fn decimate(in_l: [f32], in_r: [f32], mut out_l: [f32], mut out_r: [f32],
+                mut state: [f32], mut first_l: [f32], mut first_r: [f32],
+                mut second_l: [f32], mut second_r: [f32], factor: i32, channels: i32) -> i32 {
+    let n = out_l.len()
+    let stereo = channels == 2
     match factor {
-        2 => stage(input, mut output, mut state, false),
+        2 => stage(in_l, in_r, mut out_l, mut out_r, mut state, false, stereo),
         4 => {
-            stage(input, mut first[..2*n], mut state[14..], false)
-            stage(first[..2*n], mut output, mut state, false)
+            stage(in_l, in_r, mut first_l[..2 * n], mut first_r[..2 * n],
+                  mut state[28..], false, stereo)
+            stage(first_l[..2 * n], first_r[..2 * n], mut out_l, mut out_r, mut state, false, stereo)
         },
         8 => {
-            stage(input, mut second[..4*n], mut state[28..], false)
-            stage(second[..4*n], mut first[..2*n], mut state[14..], false)
-            stage(first[..2*n], mut output, mut state, false)
+            stage(in_l, in_r, mut second_l[..4 * n], mut second_r[..4 * n],
+                  mut state[56..], false, stereo)
+            stage(second_l[..4 * n], second_r[..4 * n], mut first_l[..2 * n], mut first_r[..2 * n],
+                  mut state[28..], false, stereo)
+            stage(first_l[..2 * n], first_r[..2 * n], mut out_l, mut out_r, mut state, false, stereo)
         },
         _ => return 0
     }

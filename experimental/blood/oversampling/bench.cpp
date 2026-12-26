@@ -59,6 +59,8 @@ void verifyBlocks(int factor, int islandChannels, float& innerError, float& oute
   const int capacity = kMaxFrames * factor;
   auto input = noise(capacity);
   for (int frames : {1, 63, 512, 0, 257, 32, 127, 2, 511}) {
+    // Drop and restore the right channel without advancing its filters.
+    const int activeChannels = (islandChannels == 2 && frames == 63) ? 1 : islandChannels;
     if (frames == 32) {
       reference.reset();
       candidate.reset();
@@ -70,14 +72,14 @@ void verifyBlocks(int factor, int islandChannels, float& innerError, float& oute
       const auto capture = [&](float* const* src, float* const* dst, int n) {
         ++calls;
         require(n == (islandChannels ? frames : frames * factor), "Wrong callback size");
-        for (int ch = 0; ch < (islandChannels ? islandChannels : 2); ++ch) {
+        for (int ch = 0; ch < (activeChannels ? activeChannels : 2); ++ch) {
           std::copy_n(src[ch], n, inner.at()[ch]);
           for (int i = 0; i < n; ++i)
             dst[ch][i] = src[ch][i] * (ch ? -0.5f : 0.75f);
         }
       };
       if (islandChannels) {
-        os.processBaseRateIsland(out.data(), islandChannels, frames * factor,
+        os.processBaseRateIsland(out.data(), activeChannels, frames * factor,
                                  [&](float* const* p, int n) { capture(p, p, n); });
       } else {
         os.process(in.data(), out.data(), frames, capture);

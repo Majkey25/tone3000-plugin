@@ -23,9 +23,9 @@ class BloodOversampler {
     capacity_ = maxBaseFrames * factor;
     for (auto& samples : inner_)
       samples.resize(capacity_);
-    // Channels are processed consecutively and share the intermediate buffers.
-    first_.resize(factor >= 4 ? maxBaseFrames * 2 : 0);
-    second_.resize(factor == 8 ? maxBaseFrames * 4 : 0);
+
+    first_.resize(factor >= 4 ? maxBaseFrames * 4 : 0);
+    second_.resize(factor == 8 ? maxBaseFrames * 8 : 0);
     reset();
   }
 
@@ -71,18 +71,21 @@ class BloodOversampler {
 
  private:
   // Per direction and channel, each stage keeps seven pairs of delays.
-  using State = std::array<std::array<float, 3 * 7 * 2>, 2>;
+  using State = std::array<float, 3 * 7 * 4>;
 
   template <auto Kernel>
   void run(float* const* input, int inFrames, float* const* output, int outFrames,
            State& state, int count) {
-    for (int ch = 0; ch < count; ++ch) {
-      auto& delay = state[ch];
-      if (!Kernel(input[ch], inFrames, output[ch], outFrames, delay.data(), delay.size(),
-                  first_.data(), first_.size(), second_.data(), second_.size(), factor_))
-        throw std::runtime_error(blood_last_trap_code() ? blood_last_trap_msg()
-                                                        : "Blood rejected the oversampling call");
-    }
+    // Duplicate the read-only input for mono. Its unused internal right
+    // buffer accepts the discarded result, while Blood keeps right history.
+    const auto m = first_.size() / 2;
+    const auto n = second_.size() / 2;
+    if (!Kernel(input[0], inFrames, count == 2 ? input[1] : input[0], inFrames,
+                output[0], outFrames, count == 2 ? output[1] : inner_[1].data(), outFrames,
+                state.data(), state.size(), first_.data(), m, first_.data() + m, m,
+                second_.data(), n, second_.data() + n, n, factor_, count))
+      throw std::runtime_error(blood_last_trap_code() ? blood_last_trap_msg()
+                                                      : "Blood rejected the oversampling call");
   }
 
   int factor_ = 1;
