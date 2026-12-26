@@ -5,8 +5,16 @@
 #include "tuner_ffi.h"
 
 // A trap must never look like a fast, correct result via the C++ fallback.
-static auto checkedYin(auto... args) {
-    const auto lag = t3k_yin(args...);
+static bool forceFailure = false;
+static int searches = 0;
+static auto checkedYin(auto samples, auto length, auto yin, auto count, auto... args) {
+    ++searches;
+    if (forceFailure) {
+        // Simulate failure after a partial write. The fallback must recompute every needed lag.
+        std::fill_n(yin, count, 0.0f);
+        return decltype(t3k_yin(samples, length, yin, count, args...)){0};
+    }
+    const auto lag = t3k_yin(samples, length, yin, count, args...);
     if (!lag)
         std::abort();
     return lag;
@@ -72,6 +80,7 @@ bool check(int rate, const std::vector<float>& input) {
     BloodTunerDetector blood;
     ref.prepare(rate);
     blood.prepare(rate);
+    searches = 0;
     double hz = 0, confidence = 0, db = 0;
     for (int i = 0; i < ticks; ++i) {
         const auto a = update(ref, input, rate / ticksPerSecond, i);
@@ -94,9 +103,9 @@ bool check(int rate, const std::vector<float>& input) {
                 return false;
         }
     }
-    std::printf("CHECK,tuner/reading,%d,ticks=%d,max_hz=%.9g,max_confidence=%.9g,max_db=%.9g\n",
-                rate, ticks, hz, confidence, db);
-    return hz == 0 && confidence == 0 && db == 0;
+    std::printf("CHECK,tuner/%s,%d,ticks=%d,max_hz=%.9g,max_confidence=%.9g,max_db=%.9g\n",
+                forceFailure ? "fallback" : "reading", rate, ticks, hz, confidence, db);
+    return searches > 0 && hz == 0 && confidence == 0 && db == 0;
 }
 
 void measure(int rate, const std::vector<float>& input) {
@@ -114,11 +123,15 @@ void measure(int rate, const std::vector<float>& input) {
 } // namespace
 
 int main() {
-    for (int rate : rates)
-        if (!check(rate, signal(rate))) {
+    for (bool failure : {true, false}) {
+        forceFailure = failure;
+        for (int rate : rates) {
+            if (check(rate, signal(rate)))
+                continue;
             std::fprintf(stderr, "Tuner check failed at %d Hz (trap %d)\n", rate, t3k_tuner_last_trap_code());
             return 1;
         }
+    }
     for (int rate : rates)
         measure(rate, signal(rate));
 }
