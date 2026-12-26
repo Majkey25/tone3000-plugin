@@ -49,3 +49,22 @@ Times are in nanoseconds. A ratio above 1 favors the candidate.
   and fails the test. The adapter is for measurement only. Host integration
   would require a real-time audit of runtime entry, errors and teardown.
   These numbers compare two implementations, not languages in isolation.
+
+## Blood verification
+
+The package grants no host capabilities. The C boundary permits only
+the named exports. Inside the boundary typed failures carry input errors.
+The wrapper maps failures to zero for C++. The version-matched `verify`
+library is pinned in `package.lock` as a test-only dependency.
+
+```sh
+cd experimental/blood/eq
+blood pkg fetch --frozen
+blood check --frozen
+blood lint --frozen
+BLOOD_NO_VERDICT_CACHE=1 blood test --release --guard --frozen
+```
+
+Tests cover unity gain, invalid indices without partial mutation and
+512 generated stability checks of second-order sections at 48 kHz. These checks do not prove host ABI safety, runtime
+allocation behavior or real-time scheduling guarantees.

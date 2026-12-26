@@ -19,7 +19,7 @@ if(WIN32)
   set(link "${CMAKE_CURRENT_BINARY_DIR}/eq.lib")
   set(importlib "${link}")
 endif()
-file(GLOB sources CONFIGURE_DEPENDS "${src}/*.blood")
+
 add_custom_command(
   OUTPUT "${lib}" ${importlib} "${header}"
   WORKING_DIRECTORY "${src}"
@@ -27,7 +27,7 @@ add_custom_command(
   COMMAND "${BLOOD_COMPILER}" lint
   COMMAND "${BLOOD_COMPILER}" build "eq" --emit cdylib --emit-header "${header}"
           --release --opt 3 -o "${lib}"
-  DEPENDS ${sources}
+  DEPENDS package.blood package.lock eq.blood eq_tests.blood
   VERBATIM)
 add_executable(eq_bench "${src}/bench.cpp" "${plugin}/src/BlockEq.cpp" "${header}")
 target_compile_features(eq_bench PRIVATE cxx_std_20)

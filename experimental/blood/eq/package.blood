@@ -3,4 +3,5 @@ Package {
     toolchain: "0.0.23"
     caps: []
     ffi: Ffi { symbols: ["t3k_eq_design", "t3k_eq_process"] }
+    test_deps: [Dep { name: "verify", source: .Blood }]
 }
