@@ -138,16 +138,26 @@ void TONE3000Processor::reconcileChainFromTree(const juce::ValueTree& chainState
       block = std::make_unique<ChainBlock>(blockId, type);
     }
 
+    const int activeModelId = blockState.getProperty("activeModelId", 0);
+    const bool modelChanged = block->activeModelId != activeModelId;
+    const juce::String toneJson = blockState.getProperty("toneJson").toString();
     // A settings-only undo keeps a working fallback anchor. A preset or
     // project can supply the missing captures in its embedded cache.
+    const bool settingsOnly = !blockState.getChildWithName("ModelCache").isValid();
     const bool sameLayout = block->dynamicSettings.matches(blockState);
     const bool keepAnchor = sameLayout && block->dynamicSettings.layout && !block->dynamicAmp &&
-                            block->loaded && !block->modelLoading &&
-                            !blockState.getChildWithName("ModelCache").isValid() &&
-                            block->activeModelId == static_cast<int>(blockState["activeModelId"]);
+                            block->loaded && !block->modelLoading && settingsOnly && !modelChanged;
     const auto previousError = block->dynamicError;
     const bool bankChanged = !sameLayout ||
         (!keepAnchor && (block->dynamicAmp != nullptr) != (block->dynamicSettings.layout != nullptr));
+    // An ordinary switch already targets the saved model. Keep its request
+    // and swap fade so the outgoing engine can play until the new one lands.
+    const bool keepSwitch = block->loaded && block->modelLoading && block->modelRequest != 0 &&
+                            !block->dynamicLoading && !block->dynamicSettings.layout && !bankChanged &&
+                            settingsOnly && !modelChanged && block->toneJson == toneJson;
+    if (!keepSwitch)
+      block->setModelRequest(0);
+
     // A replacement bank owns its tier. A failed resize of the outgoing
     // anchor must not override the incoming preset's saved size.
     if (bankChanged)
@@ -156,14 +166,11 @@ void TONE3000Processor::reconcileChainFromTree(const juce::ValueTree& chainState
     if (keepAnchor)
       block->dynamicError = previousError;
 
-    if (type == ChainBlockType::INSERT) {
+    if (type == ChainBlockType::INSERT || keepSwitch) {
       target.push_back(std::move(block));
       continue;
     }
 
-    const int activeModelId = blockState.getProperty("activeModelId", 0);
-    const bool modelChanged = block->activeModelId != activeModelId;
-    const juce::String toneJson = blockState.getProperty("toneJson").toString();
     // Re-parse the cached tone var/summary only when the tone actually
     // changed (reused blocks keep theirs; fresh blocks always parse).
     if (!block->toneVar.isObject() || block->toneJson != toneJson)

@@ -316,6 +316,9 @@ public:
       tests (which pump audio far faster than the wall clock the release
       waiter runs on) block until the rig is actually audible again. */
   bool isChainEditFadeHeld() const { return chainEditFadePending.load(); }
+#ifdef T3K_TEST_FILES_DIR
+  juce::ThreadPool& loadingPoolForTesting() { return loadingThreadPool; }
+#endif
   /** The mute of the last whole-chain restore (preset switch, undo/redo,
       project restore): how long the output was held silent, request to
       release (-1 before the first one), and whether it was held for models
