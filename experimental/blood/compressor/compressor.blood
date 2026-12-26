@@ -1,0 +1,51 @@
+namespace compressor
+
+// Independent peak envelopes. Coefficients change only at block boundaries.
+@repr(C) @derive(Copy)
+pub struct State {
+    pub attack: f32
+    pub release: f32
+    pub threshold: f32
+    pub inverse: f32
+    pub exponent: f32
+    pub left: f32
+    pub right: f32
+}
+
+priv extern service Math {
+    fn pow(x: f32, y: f32) -> f32 = "powf"
+}
+
+@inline(always)
+priv fn gain(level: f32, exponent: f32) -> f32 needs { Math } {
+    // At common ratios the exact power is a reciprocal of nested roots.
+    if exponent == -0.5 { return 1.0 / level.sqrt() }
+    if exponent == -0.75 && level < 1.0e20 { return 1.0 / (level * level.sqrt()).sqrt() }
+    if exponent == -0.875 && level < 1.0e20 { return 1.0 / (level * (level * level.sqrt()).sqrt()).sqrt() }
+    if exponent == 0.0 { return 1.0 }
+    Math.pow(level, exponent)
+}
+
+@inline(always)
+priv fn channel(s: State, initial: f32, input: [f32], mut output: [f32]) -> f32 needs { Math } {
+    let envelope = initial
+    for i in 0..input.len() {
+        let sample = input[i]
+        let peak = sample.abs()
+        let decay = if peak > envelope { s.attack } else { s.release }
+        envelope = peak + decay * (envelope - peak)
+        output[i] = if envelope < s.threshold { sample } else {
+            sample * gain(envelope * s.inverse, s.exponent)
+        }
+    }
+    envelope
+}
+
+@export("t3k_compress")
+pub fn process(mut s: State, left: [f32], right: [f32], mut out_l: [f32], mut out_r: [f32]) -> i32 needs { Math } {
+    let n = left.len()
+    if right.len() != n || out_l.len() != n || out_r.len() != n { return 0 }
+    s.left = channel(s, s.left, left, mut out_l)
+    s.right = channel(s, s.right, right, mut out_r)
+    1
+}

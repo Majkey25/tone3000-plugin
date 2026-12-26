@@ -1,0 +1,6 @@
+Package {
+    name: "gate"
+    toolchain: "0.0.23"
+    caps: []
+    ffi: Ffi { symbols: ["t3k_gate_process"] }
+}

@@ -1,0 +1,87 @@
+#pragma once
+
+#include "BlockEq.h"
+#include "eq_ffi.h"
+
+#include <array>
+#include <cstdint>
+#include <stdexcept>
+
+// An audio-only adapter. Keep the production band roles and defaults.
+// Blood designs the coefficients and applies the active filters in place.
+class BloodEq {
+ public:
+  void prepare(double rate) {
+    rate_ = rate > 0 ? rate : 48000;
+    for (int i = 0; i < BlockEq::kNumBands; ++i)
+      update(i);
+    state_ = {};
+  }
+
+  bool setBand(int i, BlockEq::Band band) {
+    if (i < 0 || i >= BlockEq::kNumBands)
+      return false;
+    band.type = BlockEq::coerceTypeForBand(i, band.type);
+    bands_[i] = band;
+    const bool wasFlat = count_ == 0;
+    update(i);
+    if (wasFlat && count_)
+      state_ = {};
+    return true;
+  }
+
+  void setEnabled(bool value) {
+    if (value && !enabled_)
+      state_ = {};
+    enabled_ = value;
+  }
+
+  void setPre(bool value) {
+    if (value != pre_)
+      state_ = {};
+    pre_ = value;
+  }
+
+  void resetToDefault() {
+    bands_ = BlockEq::defaultBands();
+    enabled_ = true;
+    pre_ = false;
+    prepare(rate_);
+  }
+
+  bool isActive() const { return enabled_ && count_ != 0; }
+
+  // As with BlockEq::process, callers skip the flat and bypassed cases.
+  void process(juce::AudioBuffer<float>& audio) {
+    if (!audio.getNumChannels() || !audio.getNumSamples())
+      return;
+    const auto n = static_cast<size_t>(audio.getNumSamples());
+    auto* right = audio.getNumChannels() > 1 ? audio.getWritePointer(1) : nullptr;
+    if (!t3k_eq_process(audio.getWritePointer(0), n, right, right ? n : 0, coeff_.data(),
+                        coeff_.size(), state_.data(), state_.size(), active_.data(), count_))
+      throw std::runtime_error("Blood EQ processing failed");
+  }
+
+ private:
+  void update(int i) {
+    const auto& b = bands_[i];
+    const int status = t3k_eq_design(coeff_.data() + i * 5, 5, static_cast<int>(b.type),
+                                     b.freqHz, b.gainDb, b.q, rate_);
+    if (!status)
+      throw std::runtime_error("Blood EQ coefficient calculation failed");
+    enabledBand_[i] = status == 2;
+    count_ = 0;
+    for (int j = 0; j < BlockEq::kNumBands; ++j)
+      if (enabledBand_[j])
+        active_[count_++] = static_cast<uint8_t>(j);
+  }
+
+  std::array<BlockEq::Band, BlockEq::kNumBands> bands_ = BlockEq::defaultBands();
+  std::array<float, 5 * BlockEq::kNumBands> coeff_{};
+  std::array<float, 4 * BlockEq::kNumBands> state_{};
+  std::array<bool, BlockEq::kNumBands> enabledBand_{};
+  std::array<uint8_t, BlockEq::kNumBands> active_{};
+  size_t count_ = 0;
+  bool enabled_ = true, pre_ = false;
+  double rate_ = 48000;
+};

@@ -1,0 +1,59 @@
+namespace tuner
+
+// Evaluate adjacent lags in parallel, keeping the original order of the
+// double-precision sum for each lag. Pad the final group of 32 in scratch.
+@inline(always)
+@overflow(wrap)
+priv fn differences(samples: [f64], first: u64, length: u64, mut out: [f64]) {
+    let sums: [simd<f64, 4>; 8] = [std.simd.f64x4.splat(0.0); 8]
+    for i in 0..length {
+        let x = std.simd.f64x4.splat(samples[i])
+        for v in 0u64..8 {
+            let d = x - std.simd.f64x4.load_slice(samples, i + first + v * 4)
+            sums[v] = sums[v] + d * d
+        }
+    }
+    for v in 0u64..8 {
+        sums[v].store_slice(mut out, v * 4)
+    }
+}
+
+// Return the chosen lag (>= 2), 1 for no pitch, or 0 on invalid input/trap.
+// The caller uses the normalized values on either side for interpolation.
+@export("t3k_yin")
+pub fn detect(window: [f32], mut yin: [f32], lo: u64, hi: u64, threshold: f64) -> u64 {
+    if window.len() != 2048 || lo < 2 || lo > hi || hi >= 1024 || yin.len() <= hi {
+        return 0
+    }
+
+    let samples: [f64; 2080] = [0.0; 2080]
+    for i in 0..window.len() {
+        samples[i] = window[i].to_f64()
+    }
+
+    yin[0] = 1.0
+    let best = 0u64
+    let total: f64 = 0.0
+    let first = 1u64
+    let diff: [f64; 32] = [0.0; 32]
+    while first <= hi {
+        differences(samples, first, 2048 - hi, mut diff)
+        for lag in first..std.num.min(first + 32, hi + 1) {
+            let value = diff[lag - first]
+            total += value
+            let y: f32 = if total > 0.0 { (value * lag.to_f64() / total).to_f32() } else { 1.0 }
+            yin[lag] = y
+            if lag < lo { continue }
+            // Once the first dip under the threshold stops descending, no
+            // subsequent lag can change the answer. Keep one lookahead point.
+            if lag > lo && yin[lag - 1].to_f64() < threshold && y >= yin[lag - 1] {
+                return lag - 1
+            }
+            if y < yin[best] { best = lag }
+        }
+        first += 32
+    }
+    // A dip can end at the right boundary. Otherwise use the global minimum.
+    if yin[hi].to_f64() < threshold { return hi }
+    if yin[best] <= 0.3 { best } else { 1 }
+}

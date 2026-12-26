@@ -1,0 +1,5 @@
+Package {
+    name: "tuner"
+    caps: []
+    ffi: Ffi { symbols: ["t3k_yin"] }
+}

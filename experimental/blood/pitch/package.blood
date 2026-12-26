@@ -1,0 +1,5 @@
+Package {
+    name: "pitch"
+    caps: []
+    ffi: Ffi { symbols: ["t3k_pitch_search", "pitch_extrema"] }
+}

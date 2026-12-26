@@ -1,0 +1,105 @@
+namespace pitch
+
+@repr(C)
+@derive(Copy)
+pub struct Best {
+    pub score: f64
+    pub ncc: f64
+    pub delay: i32
+    pub next: i32
+}
+
+// Accumulate eight independent float sums in the same order as the C++
+// processor. Reduce to double only after the scalar tail joined lane 0.
+@inline(always)
+@overflow(wrap)
+priv fn correlation(x: [f32], y: [f32], xx: f64) -> f64 {
+    let xy = std.simd.f32x8.splat(0.0)
+    let yy = std.simd.f32x8.splat(0.0)
+    let i: u64 = 0
+    while i + 8 <= x.len() {
+        let a = std.simd.f32x8.load_slice(x, i)
+        let b = std.simd.f32x8.load_slice(y, i)
+        xy = xy + a * b
+        yy = yy + b * b
+        i += 8
+    }
+    let dot = xy.to_array()
+    let power = yy.to_array()
+    while i < x.len() {
+        dot[0] += x[i] * y[i]
+        power[0] += y[i] * y[i]
+        i += 1
+    }
+    let sxy: f64 = 0.0
+    let syy: f64 = 0.0
+    for lane in 0..8 {
+        sxy += dot[lane].to_f64()
+        syy += power[lane].to_f64()
+    }
+    sxy / ((xx * syy).sqrt() + 1e-9)
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn consider(x: [f32], ring: [f32], xx: f64, now: u64, current: f64, d: i32, mut best: Best) {
+    // Each half of the mirrored ring has power-of-two length. The extra
+    // half in the index handles the initial, negative sample positions.
+    let half = ring.len() / 2
+    let end = half + ((now + half - d.to_u64()) & (half - 1))
+    let ncc = correlation(x, ring[end - x.len()..end], xx)
+    let jump = (current - d.to_f64()).abs().max(1.0)
+    let score = -(1.0 - ncc) / jump
+    if score > best.score {
+        best.score = score
+        best.ncc = ncc
+        best.delay = d
+    }
+}
+
+// One call per search step. Keep the original coarse budget and refine only
+// after the final batch so a bend can cancel a search at the same sample.
+@export("t3k_pitch_search")
+pub fn search(x: [f32], ring: [f32], xx: f64, now: u64, current: f64, lo: i32, hi: i32,
+              stride: i32, count: i32, mut best: Best) -> i32 {
+    let i: i32 = 0
+    while i < count && best.next <= hi {
+        consider(x, ring, xx, now, current, best.next, mut best)
+        best.next += stride
+        i += 1
+    }
+    if best.next > hi && stride > 1 {
+        let center = best.delay
+        let d = std.num.max(lo, center - stride + 1)
+        let last = std.num.min(hi, center + stride - 1)
+        while d <= last {
+            if d != center { consider(x, ring, xx, now, current, d, mut best) }
+            d += 1
+        }
+    }
+    1
+}
+
+@repr(C)
+@derive(Copy)
+pub struct Extrema {
+    pub low: f32
+    pub high: f32
+}
+
+// Between successive energy cells the detector history is immutable,
+// except when a fresh attack or power reset replaces the entire history.
+@export("pitch_extrema")
+pub fn extrema(lows: [f32], highs: [f32], cell: u64, skip: u64, mut out: Extrema) -> i32 {
+    let low: f32 = 1e9
+    let high: f32 = 0.0
+    for back in skip..lows.len() {
+        let i = cell + lows.len() - back
+        if i >= lows.len() { i -= lows.len() }
+        low = low.min(lows[i])
+        high = high.max(highs[i])
+    }
+    out.low = low
+    out.high = high
+    1
+}

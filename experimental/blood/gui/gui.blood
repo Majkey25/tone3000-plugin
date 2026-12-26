@@ -1,0 +1,59 @@
+namespace gui
+
+@inline(always)
+priv fn broadcast(x: f64) -> simd<f64, 4> {
+    std.simd.f64x4.splat(x)
+}
+
+// The editor supplies its active normalised RBJ biquads, plus the two
+// cosines cached for each column of the log-frequency display. At most
+// six bands are combined, so the 1e-24 floor cannot underflow the product.
+@export("t3k_eq_response")
+pub fn response(bands: [f64], cos_w: [f64], cos_2w: [f64], mut db: [f64]) -> i32 {
+    let n = db.len()
+    if cos_w.len() != n || cos_2w.len() != n || bands.len() > 30 || bands.len() % 5 != 0 {
+        return 0
+    }
+    if bands.len() == 0 {
+        for i in 0..n { db[i] = 0.0 }
+        return 1
+    }
+    for i in 0..n { db[i] = 1.0 }
+    let floor = 1.0e-24
+    for band in 0..(bands.len() / 5) {
+        let j = 5 * band
+        let b0 = bands[j]
+        let b1 = bands[j + 1]
+        let b2 = bands[j + 2]
+        let a1 = bands[j + 3]
+        let a2 = bands[j + 4]
+        let u = b0 * b0 + b1 * b1 + b2 * b2
+        let v = 2.0 * (b0 * b1 + b1 * b2)
+        let w = 2.0 * b0 * b2
+        let x = 1.0 + a1 * a1 + a2 * a2
+        let y = 2.0 * (a1 + a1 * a2)
+        let z = 2.0 * a2
+
+        let i = 0u64
+        while i + 4 <= n {
+            let c = std.simd.f64x4.load_slice(cos_w, i)
+            let d = std.simd.f64x4.load_slice(cos_2w, i)
+            let num = broadcast(u) + broadcast(v) * c + broadcast(w) * d
+            let den = broadcast(x) + broadcast(y) * c + broadcast(z) * d
+            let ratio = (num / den.max(broadcast(floor))).max(broadcast(floor))
+            let product = std.simd.f64x4.load_slice(db, i) * ratio
+            product.store_slice(mut db, i)
+            i += 4
+        }
+        // kGraphW is 798. Include the two final columns.
+        while i < n {
+            let num = u + v * cos_w[i] + w * cos_2w[i]
+            let den = x + y * cos_w[i] + z * cos_2w[i]
+            db[i] *= std.num.max(num / std.num.max(den, floor), floor)
+            i += 1
+        }
+    }
+    // One logarithm per point gives the sum of all the bands' dB values.
+    for i in 0..n { db[i] = 10.0 * db[i].log10() }
+    1
+}

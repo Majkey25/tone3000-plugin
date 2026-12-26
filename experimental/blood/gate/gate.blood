@@ -1,0 +1,101 @@
+namespace gate
+
+// The adapter calculates the same coefficients as NoiseGate during prepare
+// and automation. Both detector rise and gain attack are fixed at 0.2 ms.
+@derive(Copy)
+@repr(C)
+pub struct Coefficients {
+    pub a1: f32
+    pub a2: f32
+    pub a3: f32
+    pub k: f32
+    pub lowpass: f32
+    pub rise: f32
+    pub fall: f32
+    pub release: f32
+    pub hold: f32
+    pub floor_gain: f32
+    pub open_threshold: f32
+    pub close_threshold: f32
+    pub inverse: f32
+}
+
+@derive(Copy)
+@repr(C)
+pub struct History {
+    pub ic1: [f32; 2]
+    pub ic2: [f32; 2]
+    pub lowpass: [f32; 2]
+    pub envelope: [f32; 2]
+    pub gain: [f32; 2]
+    pub timer: [f32; 2]
+}
+
+@inline(always)
+priv fn pair(x: f32) -> simd<f32, 2> { std.simd.f32x2.splat(x) }
+
+@inline(always)
+priv fn save(mut dst: [f32], v: simd<f32, 2>, stereo: bool) {
+    dst[0] = v.lane(0)
+    if stereo { dst[1] = v.lane(1) }
+}
+
+@inline(always)
+priv fn run(c: Coefficients, mut h: History, mut left: [f32], mut right: [f32], stereo: bool) {
+    let ic1 = std.simd.f32x2.from_array(h.ic1)
+    let ic2 = std.simd.f32x2.from_array(h.ic2)
+    let lowpass = std.simd.f32x2.from_array(h.lowpass)
+    let envelope = std.simd.f32x2.from_array(h.envelope)
+    let gain = std.simd.f32x2.from_array(h.gain)
+    let timer = std.simd.f32x2.from_array(h.timer)
+    let one = pair(1.0)
+    let zero = pair(0.0)
+
+    for i in 0..left.len() {
+        let r = if stereo { right[i] } else { 0.0 }
+        let x = std.simd.f32x2.from_array([left[i], r])
+        let v3 = x - ic2
+        let v1 = pair(c.a1) * ic1 + pair(c.a2) * v3
+        let v2 = ic2 + pair(c.a2) * ic1 + pair(c.a3) * v3
+        ic1 = pair(2.0) * v1 - ic1
+        ic2 = pair(2.0) * v2 - ic2
+        let hp = x - pair(c.k) * v1 - v2
+        lowpass = lowpass + pair(c.lowpass) * (hp - lowpass)
+        let peak = lowpass.abs()
+        let speed = std.simd.f32x2.select(peak > envelope, pair(c.rise), pair(c.fall))
+        envelope = envelope + speed * (peak - envelope)
+
+        // 0 is closed, -1 is open, positive values count down in hold.
+        // Consume a hold sample only on the next below-threshold frame.
+        let threshold = std.simd.f32x2.select(timer == zero, pair(c.open_threshold), pair(c.close_threshold))
+        let below = std.simd.f32x2.select(timer < zero, pair(c.hold), (timer - one).max(zero))
+        timer = std.simd.f32x2.select(envelope >= threshold, pair(-1.0), below)
+
+        let ratio = envelope * pair(c.inverse)
+        let cube = ratio * ratio * ratio
+        let closed = std.simd.f32x2.select(cube > pair(c.floor_gain), cube, pair(c.floor_gain))
+        let target = std.simd.f32x2.select(timer == zero, closed, one)
+        let ramp = std.simd.f32x2.select(target > gain, pair(c.rise), pair(c.release))
+        gain = gain + ramp * (target - gain)
+        let output = x * gain
+        left[i] = output.lane(0)
+        if stereo { right[i] = output.lane(1) }
+    }
+    save(mut h.ic1, ic1, stereo)
+    save(mut h.ic2, ic2, stereo)
+    save(mut h.lowpass, lowpass, stereo)
+    save(mut h.envelope, envelope, stereo)
+    save(mut h.gain, gain, stereo)
+    save(mut h.timer, timer, stereo)
+}
+
+@export("t3k_gate_process")
+pub fn process(c: Coefficients, mut h: History, mut left: [f32], mut right: [f32]) -> i32 {
+    if right.len() == 0 {
+        run(c, mut h, mut left, mut right, false)
+    } else {
+        if right.len() != left.len() { return 0 }
+        run(c, mut h, mut left, mut right, true)
+    }
+    1
+}

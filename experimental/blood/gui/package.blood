@@ -1,0 +1,6 @@
+Package {
+    name: "gui"
+    toolchain: "0.0.23"
+    caps: []
+    ffi: Ffi { symbols: ["t3k_eq_response"] }
+}
