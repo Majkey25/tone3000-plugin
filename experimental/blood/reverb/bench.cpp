@@ -13,6 +13,7 @@ constexpr double rate = 48000;
 constexpr int head = 8192; // kIrNonUniformHeadSamples in ProcessorModelLoader.cpp
 constexpr int frames = kIrTailChunk;
 constexpr int delay = kIrTailSplit;
+constexpr int partition = 2048;
 static_assert(frames == 128 && delay == 1024);
 
 void require(bool ok, const char* message) {
@@ -35,7 +36,7 @@ void install(Conv& conv, Buffer tail) {
     require(conv.getLatency() == 0 && conv.getCurrentIRSize() == length, "unexpected JUCE kernel");
 }
 
-// Keep the first 1024 taps of the tail on JUCE. Blood's partition delay
+// Keep the first 2048 taps of the tail on JUCE. Blood's partition delay
 // supplies the remaining offset, leaving the full worker deadline intact.
 class Hybrid {
     Conv early;
@@ -50,16 +51,16 @@ class Hybrid {
 
 public:
     explicit Hybrid(const Buffer& tail) : spectra(tail.getNumChannels()) {
-        const int taps = tail.getNumSamples() - delay;
+        const int taps = tail.getNumSamples() - partition;
         require(taps > 0 && spectra.size() <= channels.size() && !spectra.empty(), "long tail shape");
         Buffer prefix(tail);
-        prefix.setSize(tail.getNumChannels(), delay, true);
+        prefix.setSize(tail.getNumChannels(), partition, true);
         install(early, std::move(prefix));
         require(reverb_plan(&plan) == 1, "Blood plan");
-        const auto bins = 2 * delay * ((taps + delay - 1) / delay);
+        const auto bins = 2 * partition * ((taps + partition - 1) / partition);
         for (int i = 0; i < tail.getNumChannels(); ++i) {
             spectra[i].resize(bins);
-            require(reverb_prepare(&plan, tail.getReadPointer(i) + delay, taps,
+            require(reverb_prepare(&plan, tail.getReadPointer(i) + partition, taps,
                                    spectra[i].data(), bins) == 1, "Blood kernel");
         }
         for (auto& ch : channels)
@@ -107,7 +108,7 @@ void compare(int channels, int kernels, int taps) {
         for (int i = 0; i < taps; ++i)
             h[i] = noise(rng) * std::exp(-6.907755f * i / taps) / std::sqrt(static_cast<float>(taps));
         h[0] = ch == 0 ? 0.1f : -0.08f;
-        h[delay] = 0.02f;
+        h[partition] = 0.02f;
         h[taps - 1] = 0.0001f;
     }
     for (int ch = 0; ch < channels; ++ch)
@@ -176,7 +177,7 @@ void compare(int channels, int kernels, int taps) {
 
 int main() {
     juce::ScopedNoDenormals noDenormals;
-    for (int taps : {96000, 192000}) {
+    for (int taps : {48000, 96000, 192000, 384000}) {
         compare(1, 1, taps);
         compare(2, 1, taps);
         compare(2, 2, taps);
