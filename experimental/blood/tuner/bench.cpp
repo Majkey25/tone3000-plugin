@@ -116,7 +116,7 @@ void measure(int rate, const std::vector<float>& input) {
 int main() {
     for (int rate : rates)
         if (!check(rate, signal(rate))) {
-            std::fprintf(stderr, "Tuner check failed at %d Hz (trap %d)\n", rate, blood_last_trap_code());
+            std::fprintf(stderr, "Tuner check failed at %d Hz (trap %d)\n", rate, t3k_tuner_last_trap_code());
             return 1;
         }
     for (int rate : rates)
