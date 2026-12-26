@@ -27,6 +27,9 @@ test "invalid band list leaves samples and history unchanged" {
     assert process(mut left, mut right, coeff, mut state, duplicate) == 0
     for i in 0u64..7 { assert left[i] == 0.25 && right[i] == -0.5 }
     for i in 0u64..24 { assert state[i] == 0.5 }
+    let active: [u8; 3] = [0, 2, 5]
+    assert process(mut left, mut right, coeff, mut state, active) == 1
+    assert left[0] == 0.5 && right[0] == 0.5
 }
 
 test "generated biquads satisfy the second-order stability inequalities at 48 kHz" {

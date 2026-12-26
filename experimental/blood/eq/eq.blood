@@ -5,6 +5,7 @@ priv enum EqError { Layout, Band, Rate }
 
 // RBJ coefficient calculation from BlockEq::updateBand. Called only when
 // parameters change. Kind is the role already selected by coerceTypeForBand.
+@budget(max_heap_allocs: 0)
 @export("t3k_eq_design")
 pub fn design(mut coeff: [f32], kind: i32, hz: f32, db: f32, q: f32, rate: f64) -> i32 {
     coefficients(mut coeff, kind, hz, db, q, rate) ?? 0
@@ -118,6 +119,7 @@ priv fn Biquad.tick(mut b: Biquad, x: simd<f32, 2>) -> simd<f32, 2> {
 
 // The sorted list skips flat bands. Grouping three stages reduces buffer
 // traffic and lets independent updates to the delay registers overlap.
+@budget(max_heap_allocs: 0)
 @export("t3k_eq_process")
 pub fn process(mut left: [f32], mut right: [f32], coeff: [f32],
                mut state: [f32], active: [u8]) -> i32 {
