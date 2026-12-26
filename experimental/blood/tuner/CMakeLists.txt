@@ -18,7 +18,8 @@ add_custom_command(
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMAND "${BLOOD_COMPILER}" check
     COMMAND "${BLOOD_COMPILER}" lint
-    COMMAND "${BLOOD_COMPILER}" build tuner --emit staticlib --emit-header "${header}"
+    COMMAND "${CMAKE_COMMAND}" -E env BLOOD_CPU=generic
+            "${BLOOD_COMPILER}" build tuner --emit staticlib --emit-header "${header}"
             --rt-prefix t3k_tuner --release --opt 3 -o "${archive}"
     DEPENDS package.blood package.lock tuner.blood tuner_tests.blood
     VERBATIM)

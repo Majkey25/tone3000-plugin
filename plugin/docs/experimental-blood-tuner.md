@@ -15,6 +15,10 @@ to resolve the pinned test package. The runtime has a private prefix. The
 plugin and DspTests link the generated static archive. Omit the option
 with a fresh build directory to build without the compiler or runtime.
 
+The archive is built with `BLOOD_CPU=generic`. This avoids requiring AVX2
+on every x86-64 machine that loads the experimental plugin. The build host
+still needs a CPU that can run the Blood compiler.
+
 ## Run the standalone comparison
 
 Use a JUCE 9.0.7 checkout. From the repository root, run
