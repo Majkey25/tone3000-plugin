@@ -43,6 +43,36 @@ struct Curve {
         }
     }
 
+    // C++ control with the same cache, one logarithm per column and no transient allocation.
+    Values cached(const Bands& bands) {
+        db.fill(1);
+        bool active = false;
+        for (const auto& band : bands) {
+            if (!band.isActive())
+                continue;
+            active = true;
+            const auto c = eq::coeffs(band, rate);
+            const double u = c.b0 * c.b0 + c.b1 * c.b1 + c.b2 * c.b2;
+            const double v = 2 * (c.b0 * c.b1 + c.b1 * c.b2);
+            const double w = 2 * c.b0 * c.b2;
+            const double x = 1 + c.a1 * c.a1 + c.a2 * c.a2;
+            const double y = 2 * (c.a1 + c.a1 * c.a2);
+            const double z = 2 * c.a2;
+            for (int i = 0; i < width; ++i) {
+                const double num = u + v * c1[i] + w * c2[i];
+                const double den = x + y * c1[i] + z * c2[i];
+                db[i] *= std::max(num / std::max(den, 1.e-24), 1.e-24);
+            }
+        }
+        if (active) {
+            for (auto& value : db)
+                value = 10.0 * std::log10(value);
+        } else {
+            db.fill(0);
+        }
+        return db;
+    }
+
     Values evaluate(const Bands& bands) {
         std::array<double, 5 * kEqNumBands> packed;
         std::size_t n = 0;
@@ -137,14 +167,16 @@ Bands settings(int active, int frame) {
 
 bool check(const std::vector<double>& grid, int rate) {
     Curve curve(rate, grid);
+    Curve cpp(rate, grid);
     double maxDb = 0, maxPx = 0;
     int checked = 0;
     auto compare = [&](const Bands& bands) {
         const auto ref = eq::responseDb(bands, rate, grid);
         const auto test = curve.evaluate(bands);
+        const auto control = cpp.cached(bands);
         for (int i = 0; i < width; ++i) {
             const double delta = std::abs(ref[i] - test[i]);
-            if (!std::isfinite(delta))
+            if (!std::isfinite(delta) || !std::isfinite(control[i]) || std::abs(ref[i] - control[i]) > 0.001)
                 return false;
             maxDb = std::max(maxDb, delta);
             maxPx = std::max(maxPx, static_cast<double>(std::abs(graphY(ref[i]) - graphY(test[i])) * eq::kSvgStretch));
@@ -197,6 +229,10 @@ void measure(const std::vector<double>& grid, int rate, int active, bool moving,
     };
     const auto name = std::string(raster ? "gui/layer-" : "gui/math-") + (moving ? "drag" : "static")
         + std::to_string(active);
+    Curve cpp(rate, grid);
+    bench::compare(name + "-cached", width, rate, [] {}, [] {},
+        [&](int i) { return consume(cpp.cached(frames[i % frames.size()]), i); },
+        [&](int i) { return consume(curve.evaluate(frames[i % frames.size()]), i); });
     bench::compare(name, width, rate, [] {}, [] {},
         [&](int i) { return consume(eq::responseDb(frames[i % frames.size()], rate, grid), i); },
         [&](int i) { return consume(curve.evaluate(frames[i % frames.size()]), i); });
