@@ -15,19 +15,20 @@ void require(bool ok, const char* message) {
     throw std::runtime_error(message);
 }
 
-// A single presence bell, three non-adjacent bands or the full strip.
+// Grow from one presence bell to the full strip in a fixed order.
 template <class Eq>
 void configure(Eq& eq, int count) {
   eq.setBand(3, {Type::Bell, 1650, 3.5f, 1.3f});
-  if (count >= 3) {
+  if (count >= 2)
     eq.setBand(0, {Type::LowCut, 78, 0, 0.71f});
+  if (count >= 3)
     eq.setBand(5, {Type::HighShelf, 8200, -4, 0.76f});
-  }
-  if (count == 6) {
+  if (count >= 4)
     eq.setBand(1, {Type::Bell, 245, -4.5f, 1.15f});
+  if (count >= 5)
     eq.setBand(2, {Type::Bell, 630, 2, 0.8f});
+  if (count == 6)
     eq.setBand(4, {Type::Bell, 3590, -3, 2.2f});
-  }
 }
 
 void verify(double rate) {
@@ -80,7 +81,8 @@ void verify(double rate) {
   both([](auto& eq) { eq.setBand(1, Band{Type::Bell, 250, 0.049f, 2}); });
   both([](auto& eq) { eq.setBand(1, Band{Type::Bell, 250, 0.05f, 2}); });
   both([](auto& eq) { eq.setBand(1, Band{Type::Bell, 250, 0, 2}); });
-  both([](auto& eq) { configure(eq, 6); });
+  for (int count = 1; count <= BlockEq::kNumBands; ++count)
+    both([&](auto& eq) { configure(eq, count); });
   both([](auto& eq) { eq.setBand(0, Band{Type::LowShelf, 95, 4, 0.8f}); });
   both([](auto& eq) { eq.setBand(5, Band{Type::HighCut, 11350, 0, 0.9f}); });
   both([](auto& eq) { eq.setBand(3, Band{Type::Bell, 1650, 0, 1}); });
@@ -148,7 +150,7 @@ int main() try {
   std::printf("RESOURCE,eq,cpp_object_bytes=%zu,blood_object_bytes=%zu\n",
               sizeof(BlockEq), sizeof(BloodEq));
   for (int channels : {1, 2})
-    for (int bands : {1, 3, 6})
+    for (int bands = 1; bands <= BlockEq::kNumBands; ++bands)
       for (int frames : {32, 64, 128, 512})
         measure(channels, bands, frames);
   return 0;

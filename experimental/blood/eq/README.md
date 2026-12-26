@@ -4,7 +4,9 @@ This standalone target compares the plugin's actual `BlockEq.cpp` with
 a Blood implementation. It does not change the plugin or load a library
 in a host. Blood computes RBJ coefficients when settings change. The hot
 loop processes stereo channels in parallel and groups up to three
-consecutive active stages. A remaining mono stage uses scalar arithmetic.
+consecutive active stages. In mono with just one or two active
+bands, a scalar C++ loop uses the same Blood coefficients and state. No
+second channel or full group is available to parallelize in that case.
 Delay state stays attached to the original
 band index, including when a mono block leaves the right channel idle.
 
@@ -41,7 +43,7 @@ Times are in nanoseconds. A ratio above 1 favors the candidate.
   mono and stereo, changing sizes, all filter types, activation at 0.05 dB,
   clamping, bypass, pre/post changes, reset and moving parameters. Both
   peak error and relative RMS must stay at or below 1e-5.
-- Timings cover steady active filtering at 48 kHz, with one, three or six
+- Timings cover steady active filtering at 48 kHz, with one to six
   active bands, mono and stereo, at 32, 64, 128 and 512 frames. Both paths
   read the same input sequence. Preparation, edits and input restoration
   are outside the timed interval. No model or graph is active.

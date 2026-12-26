@@ -57,6 +57,28 @@ class BloodEq {
       return true;
     const auto n = static_cast<size_t>(audio.getNumSamples());
     auto* right = audio.getNumChannels() > 1 ? audio.getWritePointer(1) : nullptr;
+    // With no second channel and no complete three-stage group, the
+    // scalar loop can use the same coefficients and history without an ABI call.
+    if (!right && count_ < 3) {
+      auto* samples = audio.getWritePointer(0);
+      for (int j = 0; j < count_; ++j) {
+        const auto band = active_[j];
+        const auto* c = coeff_.data() + 5 * band;
+        auto& z1 = state_[4 * band];
+        auto& z2 = state_[4 * band + 2];
+        float a = z1, b = z2;
+        for (size_t i = 0; i < n; ++i) {
+          const float x = samples[i];
+          const float y = c[0] * x + a;
+          a = c[1] * x - c[3] * y + b;
+          b = c[2] * x - c[4] * y;
+          samples[i] = y;
+        }
+        z1 = a;
+        z2 = b;
+      }
+      return true;
+    }
     if (!t3k_eq_process(audio.getWritePointer(0), n, right, right ? n : 0, coeff_.data(),
                         coeff_.size(), state_.data(), state_.size(), active_.data(), count_)) {
       // A foreign failure may leave partial output. Discard it and its delay state.
