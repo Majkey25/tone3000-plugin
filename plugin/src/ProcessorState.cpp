@@ -360,6 +360,7 @@ void TONE3000Processor::setStateInformation(const void* data, int sizeInBytes) {
       renamed > 0)
     juce::Logger::writeToLog("[Restore] Renamed " + juce::String(renamed) + " legacy parameter ids");
 
+  const MidiMapper::ScopedAutomationHold hold(midiMapper);
   if (parameterState.isValid()) {
     parameters.replaceState(parameterState);
     DBG("Parameters restored from state");
@@ -376,8 +377,8 @@ void TONE3000Processor::setStateInformation(const void* data, int sizeInBytes) {
   // Default matches the UI's default-visible hint bar (see Processor.h).
   editorExtraHeight.store(static_cast<int>(state.getProperty("editorExtraHeight", 36)));
 
-  // A missing child clears the map; a project without mappings must not
-  // inherit the previous session's.
+  // A missing child clears the map. Publish the new mappings before
+  // the fade so incoming MIDI cannot use the previous project's targets.
   midiMapper.restoreFromValueTree(midiState);
 
   // A project load is a reconciling restore: matching blocks keep their

@@ -30,13 +30,22 @@ public:
   }
   void save(juce::ValueTree& tree) const {
     // CLAP can flush parameters and request a snapshot before processBlock.
-    if (const int value = get(); value >= 0) tree.setProperty(paramID, value, nullptr);
+    const int value = get();
+    if (value < 0) return;
+    tree.setProperty(paramID, value, nullptr);
+    // Keep an unrendered change distinct from a switch already pressed.
+    if (value != previous) tree.setProperty(paramID + "Previous", previous, nullptr);
   }
   void restore(const juce::ValueTree& tree) {
     const auto value = tree.getProperty(paramID);
-    previous = value.isInt() && juce::isPositiveAndBelow(static_cast<int>(value), 128)
-                   ? static_cast<int>(value) : -1;
-    static_cast<juce::RangedAudioParameter&>(*this).setValue(convertTo0to1(static_cast<float>(previous)));
+    const int current = value.isInt() && juce::isPositiveAndBelow(static_cast<int>(value), 128)
+                            ? static_cast<int>(value) : -1;
+    const auto applied = tree.getProperty(paramID + "Previous");
+    previous = current >= 0 && applied.isInt() && static_cast<int>(applied) >= -1 &&
+                       static_cast<int>(applied) <= 127
+                   ? static_cast<int>(applied) : current;
+    static_cast<juce::RangedAudioParameter&>(*this).setValue(convertTo0to1(static_cast<float>(current)));
+    if (previous != current) changed.store(true);
   }
 
 private:
@@ -128,7 +137,7 @@ void MidiMapper::processMidi(const juce::MidiBuffer& midi) {
   if (automationDirty.load()) {
     {
       const juce::SpinLock::ScopedTryLockType lock(mapLock);
-      if (lock.isLocked() && automationDirty.exchange(false))
+      if (lock.isLocked() && automationHolds == 0 && automationDirty.exchange(false))
         processAutomation();
     }
     // A listener can synchronously ask for a project snapshot.

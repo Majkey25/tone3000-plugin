@@ -114,6 +114,22 @@ public:
       target ids are dropped. Safe off the message thread. */
   void restoreFromValueTree(const juce::ValueTree& tree);
 
+  // A state restore replaces the map before the fade, but the outgoing
+  // blocks must not consume lane writes meant for the incoming chain.
+  struct ScopedAutomationHold {
+    explicit ScopedAutomationHold(MidiMapper& owner) : mapper(owner) {
+      const juce::SpinLock::ScopedLockType lock(mapper.mapLock);
+      ++mapper.automationHolds;
+    }
+    ~ScopedAutomationHold() {
+      const juce::SpinLock::ScopedLockType lock(mapper.mapLock);
+      --mapper.automationHolds;
+    }
+  private:
+    MidiMapper& mapper;
+    JUCE_DECLARE_NON_COPYABLE(ScopedAutomationHold)
+  };
+
   // Message-thread hooks (set once by the owning processor / editor).
   /** Fired after any change to the map, channel filter or learn state. The
       editor forwards it to the UI (Backend::Listener::midiMapChanged) so the
@@ -214,6 +230,7 @@ private:
   AutomationLane* programLane = nullptr;
   std::array<AutomationLane*, 128> ccLanes{};
   std::atomic<bool> automationDirty{false};
+  int automationHolds = 0;  // under mapLock
   // Audio-thread scratch. Notify mapped targets after releasing mapLock.
   struct Write { juce::RangedAudioParameter* target; float value; };
   std::vector<Write> automationWrites;

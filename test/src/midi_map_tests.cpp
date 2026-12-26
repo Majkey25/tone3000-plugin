@@ -490,8 +490,17 @@ TEST(MidiAutomationTest, IndependentLanesDriveRangesAndSwitchesWithoutMidi) {
   EXPECT_NEAR(input->getValue(), 0.8f, 1e-4f);
 }
 
-TEST(MidiAutomationTest, StoppedFlushAndRestoreAgreeWithRenderingAnEmptyChain) {
+TEST(MidiAutomationTest, StoppedFlushSurvivesRestoreUntilFirstRender) {
   TONE3000Processor proc;
+  ASSERT_TRUE(proc.midiMapper.setCcMapping("outputLevel", 127));
+  ASSERT_TRUE(proc.midiMapper.setCcMapping("gateEnabled", 25));
+  const float gateBefore = paramValue(proc, "gateEnabled");
+  auto* gate = hostLane(proc, "midiCC25");
+  ASSERT_NE(gate, nullptr);
+  gate->setValueNotifyingHost(1.0f);
+  auto* output = proc.parameters.getParameter("outputLevel");
+  ASSERT_NE(output, nullptr);
+  output->setValueNotifyingHost(0.25f);
   auto* program = hostLane(proc, "midiProgram");
   auto* cc = hostLane(proc, "midiCC127");
   auto* unused = hostLane(proc, "rightBlockPower2");
@@ -508,12 +517,37 @@ TEST(MidiAutomationTest, StoppedFlushAndRestoreAgreeWithRenderingAnEmptyChain) {
   proc.getStateInformation(session);
   program->setValueNotifyingHost(0.0f);
   cc->setValueNotifyingHost(0.0f);
-  proc.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+  {
+    // Model a callback during the restore fade. Neither a restored
+    // command nor a fresh host write may land on the outgoing chain.
+    const MidiMapper::ScopedAutomationHold hold(proc.midiMapper);
+    proc.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    proc.midiMapper.processMidi({});
+    pumpMessages();
+    EXPECT_EQ(recalls, 0);
+    EXPECT_EQ(paramValue(proc, "gateEnabled"), gateBefore);
+    EXPECT_NEAR(output->getValue(), 0.25f, 1e-4f);
+    cc->setValueNotifyingHost(0.5f);
+    proc.midiMapper.processMidi({});
+    EXPECT_NEAR(output->getValue(), 0.25f, 1e-4f);
+  }
   EXPECT_EQ(program->getValue(), 0.5f);
-  EXPECT_EQ(cc->getValue(), 1.0f);
+  EXPECT_EQ(cc->getValue(), 0.5f);
   proc.midiMapper.processMidi({});
   pumpMessages();
-  EXPECT_EQ(recalls, 0);
+  EXPECT_EQ(recalls, 1);
+  EXPECT_NEAR(output->getValue(), 63.0f / 127.0f, 1e-4f);
+  const float gateAfter = paramValue(proc, "gateEnabled");
+  EXPECT_NE(gateAfter, gateBefore);
+  proc.getStateInformation(session);
+  proc.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+  program->setValueNotifyingHost(0.5f);
+  cc->setValueNotifyingHost(1.0f);
+  gate->setValueNotifyingHost(1.0f);
+  proc.midiMapper.processMidi({});
+  pumpMessages();
+  EXPECT_EQ(recalls, 1);
+  EXPECT_EQ(paramValue(proc, "gateEnabled"), gateAfter);
   EXPECT_EQ(unused->getValue(), unused->getDefaultValue());
 }
 
