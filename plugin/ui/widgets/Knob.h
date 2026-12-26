@@ -89,6 +89,8 @@ public:
   juce::Rectangle<int> faceBounds() const;
 
   float value() const { return value_; }
+  // True during the gesture and value callbacks for an arrow-key step.
+  bool isArrowNudge() const { return arrowNudge_; }
   // External update (parameter echo); ignored mid-drag.
   void setValue(float normalised);
   // Show the readout for a linked edit, without emitting a gesture.
@@ -155,6 +157,7 @@ private:
   float live_ = 0.0f;     // un-snapped drag accumulator
   float emitted_ = 0.0f;  // last value emitted (detent-snapped)
   bool dragging_ = false;
+  bool arrowNudge_ = false;
   // A wheel burst is a gesture too: echoes are ignored until it ends, and the
   // owner brackets one host gesture around the whole run of events.
   bool wheelActive_ = false;

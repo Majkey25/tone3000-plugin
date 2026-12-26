@@ -4612,6 +4612,16 @@ struct BlockSizeToggleTests : juce::UnitTest {
 struct BlockGainLinkTests : juce::UnitTest {
   BlockGainLinkTests() : juce::UnitTest("Block gain link", "ui") {}
 
+  struct GainBackend : MockBackend {
+    using MockBackend::MockBackend;
+    juce::String lastGesture;
+    bool setBlockParam(const std::string& blockId, const juce::String& param, double value,
+                       const juce::String& gestureId) override {
+      if (param == "inputGain" || param == "outputGain") lastGesture = gestureId;
+      return MockBackend::setBlockParam(blockId, param, value, gestureId);
+    }
+  };
+
   void runTest() override {
     beginTest("the link starts off beside In and exposes its name and checked state");
     const auto fixtures = Fixtures::load(fixturesDir().getChildFile("scenarios.json"));
@@ -4619,7 +4629,7 @@ struct BlockGainLinkTests : juce::UnitTest {
     const auto* edit = driveFor("main-gain-link");
     expect(scene != nullptr && edit != nullptr);
     if (!scene || !edit) return;
-    MockBackend backend(scene->data);
+    GainBackend backend(scene->data);
     ScaledHost host(backend, *scene, fixtures.root);
     auto& root = host.pluginRoot();
     drive::wait(400);
@@ -4644,6 +4654,20 @@ struct BlockGainLinkTests : juce::UnitTest {
     root.services().chain.refresh(true);
     expect(handler->getCurrentState().isChecked());
     check(0.625f, 0.375f);
+    const auto typed = backend.lastGesture;
+    expect(typed.isNotEmpty());
+
+    beginTest("linked arrow repeats use timed undo grouping on each trim");
+    for (auto* knob : {in, out}) {
+      const auto start = knob->value();
+      for (int i = 0; i < 2; ++i) {
+        knob->keyPressed(juce::KeyPress(juce::KeyPress::rightKey));
+        expect(backend.lastGesture.isEmpty());
+      }
+      expectWithinAbsoluteError(knob->value(), start + 0.02f, 1.0e-5f);
+      for (int i = 0; i < 2; ++i) knob->keyPressed(juce::KeyPress(juce::KeyPress::leftKey));
+    }
+    check(0.625f, 0.375f);
 
     beginTest("Out stays independent and the next In nudge preserves the manual offset");
     out->keyPressed(juce::KeyPress(juce::KeyPress::rightKey));
@@ -4666,8 +4690,11 @@ struct BlockGainLinkTests : juce::UnitTest {
     in->mouseDrag(down.withNewPosition(at.translated(0, -10)));
     in->mouseUp(mouse(0));
     check(0.56f, 0.45f);
+    const auto drag = backend.lastGesture;
+    expect(drag.isNotEmpty() && drag != typed);
     KnobWheelTests::wheelTo(*in, at, KnobWheelTests::kNotch);
     check(0.57f, 0.44f);
+    expect(backend.lastGesture.isNotEmpty() && backend.lastGesture != drag && backend.lastGesture != typed);
     drive::wait(350);
 
     beginTest("the EQ panel hides the link and the accessible toggle releases it");

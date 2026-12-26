@@ -238,10 +238,11 @@ void BlockCard::buildBody() {
   // Drags and wheel bursts share an ID until release. Typed values and
   // pointer resets arrive without a grab, so each gets its own undo step.
   auto bindGain = [this](Knob& knob, juce::String& gesture, bool input) {
-    knob.onDragStateChange = [this, &gesture](bool down) {
+    knob.onDragStateChange = [this, &knob, &gesture](bool down) {
+      if (knob.isArrowNudge()) return;
       gesture = down && gainLink_.isOn() ? juce::Uuid().toString() : juce::String();
     };
-    knob.onChange = [this, &gesture, input](float v) {
+    knob.onChange = [this, &knob, &gesture, input](float v) {
       auto& params = block_.params;
       if (input && params.gainLinked) {
         // The processor makes one atomic edit. Mirror it here while the
@@ -253,7 +254,10 @@ void BlockCard::buildBody() {
         out_.showValueBriefly();
       }
       (input ? params.inputGain : params.outputGain) = v;
-      const auto id = params.gainLinked && gesture.isEmpty() ? juce::Uuid().toString() : gesture;
+      // Repeated arrows use the processor's sliding undo window, even during a wheel burst.
+      juce::String id;
+      if (params.gainLinked && !knob.isArrowNudge())
+        id = gesture.isEmpty() ? juce::Uuid().toString() : gesture;
       services_.chain.setBlockParam(block_.blockId, input ? "inputGain" : "outputGain", static_cast<double>(v), id);
     };
   };

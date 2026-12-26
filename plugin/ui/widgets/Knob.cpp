@@ -395,10 +395,10 @@ bool Knob::keyPressed(const juce::KeyPress& key) {
   const float step = options_.steps ? (options_.max - options_.min) / static_cast<float>(*options_.steps - 1)
                      : key.getModifiers().isShiftDown() ? kKeyStep / kFineFactor
                                                         : kKeyStep;
-  if (key.isKeyCode(KP::upKey) || key.isKeyCode(KP::rightKey)) {
-    nudgeTo(live_ + step);
-  } else if (key.isKeyCode(KP::downKey) || key.isKeyCode(KP::leftKey)) {
-    nudgeTo(live_ - step);
+  const bool increase = key.isKeyCode(KP::upKey) || key.isKeyCode(KP::rightKey);
+  if (increase || key.isKeyCode(KP::downKey) || key.isKeyCode(KP::leftKey)) {
+    const juce::ScopedValueSetter<bool> nudge(arrowNudge_, true);
+    nudgeTo(live_ + (increase ? step : -step));
   } else if (key.isKeyCode(KP::homeKey)) {
     nudgeTo(options_.min);
   } else if (key.isKeyCode(KP::endKey)) {
