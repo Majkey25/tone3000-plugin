@@ -20,6 +20,7 @@ priv fn lanczos(x: f64) -> f32 {
 
 // Cache only phases the rational converter can visit. Preserve the reference
 // 8192-step linear interpolation with single-precision table entries.
+@budget(max_heap_allocs: 0)
 @export("t3k_resample_plan")
 pub fn plan(mut taps: [f32], denominator: u64) -> i32 {
     if denominator == 0 || denominator > 1024 || taps.len() != 24 * denominator {
@@ -46,9 +47,41 @@ priv fn filter(samples: [f32], at: u64, a: simd<f32, 8>, b: simd<f32, 8>, c: sim
     (x + y + z).reduce_add()
 }
 
+@derive(Copy)
+priv enum ScheduleError { Capacity }
+
+@derive(Copy)
+priv struct Batch {
+    count: u64
+    lag: u64
+}
+
+// Shape and rate bounds are checked by convert. Compute the schedule
+// before touching samples so a short destination cannot partially advance it.
+@budget(max_heap_allocs: 0)
+priv fn advance(initial: u64, frames: u64, step: u64, den: u64, capacity: u64, chunk: u64)
+        -> Batch fails { ScheduleError } {
+    let lag = initial + frames * den
+    let count = 0u64
+    if chunk > 0 {
+        while lag > 13 * den + step {
+            let n = std.num.min(chunk, (lag - 13 * den + step - 1) / step)
+            count += n
+            lag -= n * step
+        }
+    } else {
+        count = capacity
+        if count > 8192 || lag + step <= 13 * den + count * step { fail .Capacity }
+        lag -= count * step
+    }
+    if count > capacity || lag > 20 * den { fail .Capacity }
+    Batch { count, lag }
+}
+
 // The incoming converter starts a chunk only if it can pop MORE than one
 // sample. The outgoing converter always owes the caller a full block.
 // Return one plus the produced count. Zero indicates an error or ABI trap.
+@budget(max_heap_allocs: 0)
 @export("t3k_resample")
 pub fn convert(mut state: ResampleState, taps: [f32], step: u64, den: u64,
                left: [f32], right: [f32], mut out_l: [f32], mut out_r: [f32],
@@ -60,20 +93,11 @@ pub fn convert(mut state: ResampleState, taps: [f32], step: u64, den: u64,
         return 0
     }
 
-    let lag = state.lag + frames * den
-    let count = 0u64
-    if chunk > 0 {
-        while lag > 13 * den + step {
-            let n = std.num.min(chunk, (lag - 13 * den + step - 1) / step)
-            count += n
-            lag -= n * step
-        }
-    } else {
-        count = out_l.len()
-        if count > 8192 || lag + step <= 13 * den + count * step { return 0 }
-        lag -= count * step
+    let batch = advance(state.lag, frames, step, den, out_l.len(), chunk) catch {
+        ScheduleError.Capacity => return 0,
     }
-    if count > out_l.len() || lag > 20 * den { return 0 }
+    let count = batch.count
+    let lag = batch.lag
 
     for i in 0..frames {
         state.left[32 + i] = left[i]

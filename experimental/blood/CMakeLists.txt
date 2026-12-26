@@ -21,7 +21,8 @@ add_custom_command(
   COMMAND "${BLOOD_COMPILER}" lint
   COMMAND "${BLOOD_COMPILER}" build resampling --emit cdylib --emit-header "${header}"
           --release --opt 3 -o "${lib}"
-  DEPENDS resampling/package.blood resampling/resampling.blood
+  DEPENDS resampling/package.blood resampling/package.lock
+          resampling/resampling.blood resampling/resampling_tests.blood
   VERBATIM)
 add_executable(resampling_bench resampling/bench.cpp "${header}")
 target_compile_features(resampling_bench PRIVATE cxx_std_20)

@@ -63,3 +63,29 @@ executes no converter.
 The test does not measure a DAW session. Audit first-use thread registration,
 runtime traps and library lifetime before considering real-time integration.
 See [NOTICE](resampling/NOTICE) for the source licenses.
+
+## Blood verification
+
+The exports declare a zero heap-allocation budget in Blood.
+The package grants no host capabilities. The C boundary permits only
+the named exports. Inside the boundary typed failures carry input errors.
+The wrapper maps failures to zero for C++. The version-matched `verify`
+library is pinned in `package.lock` as a test-only dependency.
+
+```sh
+cd experimental/blood/resampling
+blood pkg fetch
+blood check
+blood lint
+BLOOD_NO_VERDICT_CACHE=1 blood test --release --guard
+git diff --exit-code -- package.blood package.lock
+```
+
+The model uses the same scheduling function as the converter. At each
+of the five active rate ratios, it explores reachable phases from
+prefill under ten representative block sizes. It then checks closure
+by applying every size from 1 through 8192 to every discovered state.
+Each transition must return the requested frame count, fit the prepared
+capacity and conserve total lag. This verifies the integer schedule.
+The C++ comparison separately tests samples and the actual callback. These checks do not prove host ABI safety, runtime
+allocation behavior or real-time scheduling guarantees.
