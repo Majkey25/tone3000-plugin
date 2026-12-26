@@ -20,6 +20,7 @@ Use a native Linux x86-64 or arm64 machine, Blood 0.0.23 on PATH, CMake,
 Ninja and a JUCE 9.0.7 checkout. From the repository root, run
 
 ```sh
+(cd experimental/blood/reverb && blood pkg fetch)
 export CC=clang-18 CXX=clang++-18 BLOOD_CC=clang-18
 cmake -G Ninja -S experimental/blood/reverb -B build-reverb \
   -DJUCE_SOURCE_DIR=/path/to/JUCE -DCMAKE_BUILD_TYPE=Release \
