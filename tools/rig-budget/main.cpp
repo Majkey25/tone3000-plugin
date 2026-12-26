@@ -34,6 +34,13 @@ void check(bool ok, const String& why) {
     throw std::runtime_error(why.toStdString());
 }
 
+// Reject unusable paths before measuring. Still claim the folder exclusively
+// when writing, since the destination can change during the renders.
+void checkOutputFolder(const File& dir) {
+  check(!dir.exists(), "Use a new folder. Existing files are never replaced.");
+  check(dir.getParentDirectory().isDirectory(), "Choose a new folder under an existing directory.");
+}
+
 // An exclusive directory claim. In particular, never accept an existing
 // directory (including an empty one) as an output destination.
 void claim(const File& dir) {
@@ -703,7 +710,7 @@ int main(int argc, char** argv) {
     check(block == "32" || block == "64" || block == "128" || block == "256" || block == "512",
           "Unsupported block size.");
     auto out = cwd.getChildFile(arg(first + 2));
-    check(!out.exists(), "Use a new folder. Existing files are never replaced.");
+    checkOutputFolder(out);
     const auto rig = inspect(cwd.getChildFile(arg(first)), teacher);
     const auto di = readDI(cwd.getChildFile(arg(first + 1)), teacher);
     if (teacher)

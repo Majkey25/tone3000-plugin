@@ -105,6 +105,11 @@ void selfTest(const File& fixtures) {
     try { action(); } catch (const std::runtime_error&) { return true; }
     return false;
   };
+  const auto pending = test.dir.getChildFile("Pending");
+  checkOutputFolder(pending);
+  check(!pending.exists() && refused([&] { checkOutputFolder(pending.getChildFile("Results")); }) &&
+            refused([&] { checkOutputFolder(source.getChildFile("Results")); }),
+        "Output needs an existing parent directory before rendering.");
   {
     const auto limits = parseLimits("10", "0.5");
     check(limits.percent == 10 && limits.db == 0.5 &&

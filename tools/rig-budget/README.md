@@ -15,7 +15,7 @@ build/tools/rig-budget/RigBudget --example Example
 build/tools/rig-budget/RigBudget "Example/Amp and cab.t3kpreset" Example/riff.wav Listen 128
 ```
 
-On Windows use `RigBudget.exe`. The example combines a synthetic plucked riff with the repository's A2 amp and cab IR test fixtures. Choose a **new folder** for each command that creates files. Existing destinations are refused.
+On Windows use `RigBudget.exe`. The example combines a synthetic plucked riff with the repository's A2 amp and cab IR test fixtures. Choose a **new folder** under an existing directory for each command that creates files. Existing destinations are refused.
 
 1. Open `Listen/listen.html` in a browser while the command waits.
 2. Switch between **Play A** and **Play B**. The first play starts a loop of up to three seconds. Switching keeps your position. The labels are randomized.
