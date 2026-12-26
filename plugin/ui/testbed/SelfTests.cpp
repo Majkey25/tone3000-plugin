@@ -805,6 +805,20 @@ struct UiPrefsTests : juce::UnitTest {
     a.prefs.set(UiPrefs::kTokens, "B");
     expect(a.heard.isEmpty());
 
+    beginTest("an ordinary edit recovers truncated preferences without reusing stale data");
+    const auto backup = file.getSiblingFile(file.getFileName() + ".invalid");
+    const juce::String broken("<PROPERTIES><VALUE name=");
+    expect(file.replaceWithText(broken));
+    expect(!a.prefs.replaceIfCurrent(UiPrefs::kTokens, "B", "C"));
+    expectEquals(file.loadFileAsString(), broken);
+    expect(!backup.exists());
+    expect(a.prefs.set(UiPrefs::kShowHints, "false"), "Could not recover truncated preferences");
+    expectEquals(backup.loadFileAsString(), broken);
+    Host fresh(file, lock);
+    expect(fresh.prefs.get(UiPrefs::kTokens).isEmpty());
+    expect(!fresh.prefs.getBool(UiPrefs::kShowHints, true));
+    expect(backup.deleteFile());
+
     file.deleteFile();
   }
 };

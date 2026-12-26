@@ -9,6 +9,25 @@ namespace t3k::ui {
 // read-modify-write transactions without blocking ordinary UI reads.
 namespace {
 juce::CriticalSection transactions;
+
+// Only recover a readable, broken XML preferences file. A lock or I/O
+// failure must leave the live file alone. Keep the original for recovery.
+bool preserveBrokenPreferences(const juce::File& file) {
+  if (!file.existsAsFile() || file.isSymbolicLink() || !file.hasWriteAccess()) return false;
+  juce::MemoryBlock bytes;
+  {
+    juce::FileInputStream input(file);
+    if (!input.openedOk()) return false;
+    const auto size = input.getTotalLength();
+    input.readIntoMemoryBlock(bytes);
+    if (input.getStatus().failed() || size != static_cast<juce::int64>(bytes.getSize())) return false;
+  }
+  if (bytes.getSize() != 0) {
+    const auto text = bytes.toString().trimStart();
+    if (!text.startsWithChar('<') || juce::parseXML(text)) return false;
+  }
+  return file.moveFileTo(file.getSiblingFile(file.getFileName() + ".invalid").getNonexistentSibling());
+}
 }
 
 // Keep JUCE's lock for compatibility with older hosts. On Unix, also
@@ -106,12 +125,13 @@ bool UiPrefs::write(const juce::String& key, const juce::String* value, const ju
     // A user reset the file while the editor was open. An ordinary edit can
     // start a fresh file, but must not resurrect stale sign-ins or setlists.
     // A transfer still needs the exact snapshot it started with.
-    if (!expected && !file_->getFile().exists()) {
+    if (file_->getFile().exists() || expected) changed = pullLocked(&failed);
+    if (!expected && (!file_->getFile().exists() ||
+                      (failed && value && preserveBrokenPreferences(file_->getFile())))) {
+      failed = false;
       changed = file_->getAllProperties().getAllKeys();
       file_->clear();
       file_->setNeedsToBeSaved(false);
-    } else {
-      changed = pullLocked(&failed);
     }
     const bool existed = file_->containsKey(key);
     const auto previous = get(key);
