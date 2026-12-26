@@ -112,7 +112,7 @@ int TunerDetector::findPeriod(int tauMin, int tauMax) {
   // 1 means no pitch. A zero (invalid range or foreign runtime failure)
   // asks the original implementation to recompute the entire window.
   const auto lag = t3k_yin(window.data(), window.size(), yin.data(), yin.size(),
-                           tauMin, tauMax, kYinThreshold);
+                           static_cast<size_t>(tauMin), static_cast<size_t>(tauMax), kYinThreshold);
   if (lag == 1)
     return -1;
   if (lag >= static_cast<size_t>(tauMin) && lag <= static_cast<size_t>(tauMax))

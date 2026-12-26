@@ -18,13 +18,20 @@ priv fn differences(samples: [f64], first: u64, length: u64, mut out: [f64]) {
     }
 }
 
+@derive(Copy)
+priv enum WindowError { Size, Range }
+
 // Return the chosen lag (>= 2), 1 for no pitch, or 0 on invalid input/trap.
 // The caller uses the normalized values on either side for interpolation.
 @export("t3k_yin")
 pub fn detect(window: [f32], mut yin: [f32], lo: u64, hi: u64, threshold: f64) -> u64 {
-    if window.len() != 2048 || lo < 2 || lo > hi || hi >= 1024 || yin.len() <= hi {
-        return 0
-    }
+    period(window, mut yin, lo, hi, threshold) ?? 0
+}
+
+priv fn period(window: [f32], mut yin: [f32], lo: u64, hi: u64, threshold: f64)
+        -> u64 fails { WindowError } {
+    if window.len() != 2048 || yin.len() <= hi { fail .Size }
+    if lo < 2 || lo > hi || hi >= 1024 { fail .Range }
 
     let samples: [f64; 2080] = [0.0; 2080]
     for i in 0..window.len() {

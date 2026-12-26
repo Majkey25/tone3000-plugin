@@ -50,3 +50,22 @@ JUCE result object. Warm-up, display drawing and idle ticks are excluded.
 Measure on the same machine and repeat the executable at least three times.
 Do not infer a change to the audio buffer deadline or the overall plugin CPU
 percentage from the detector speedup.
+
+## Blood verification
+
+The package grants no host capabilities. The C boundary permits only
+the named exports. Inside the boundary typed failures carry input errors.
+The wrapper maps failures to zero for C++. The version-matched `verify`
+library is pinned in `package.lock` as a test-only dependency.
+
+```sh
+cd experimental/blood/tuner
+blood pkg fetch --frozen
+blood check --frozen
+blood lint --frozen
+BLOOD_NO_VERDICT_CACHE=1 blood test --release --guard --frozen
+```
+
+The tests check invalid ranges, an all-zero window and 64 generated
+periodic signals, including a minimum at the last allowed lag. These checks do not prove host ABI safety, runtime
+allocation behavior or real-time scheduling guarantees.

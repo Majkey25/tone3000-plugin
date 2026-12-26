@@ -20,7 +20,7 @@ add_custom_command(
     COMMAND "${BLOOD_COMPILER}" lint
     COMMAND "${BLOOD_COMPILER}" build tuner --emit staticlib --emit-header "${header}"
             --rt-prefix t3k_tuner --release --opt 3 -o "${archive}"
-    DEPENDS package.blood tuner.blood
+    DEPENDS package.blood package.lock tuner.blood tuner_tests.blood
     VERBATIM)
 add_custom_target(blood_yin DEPENDS "${archive}" "${header}")
 add_library(blood_tuner INTERFACE)

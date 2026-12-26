@@ -1,0 +1,27 @@
+namespace tuner
+
+test "invalid search limits leave interpolation scratch intact" {
+    let signal: [f32; 2048] = [0.0; 2048]
+    let yin: [f32; 1024] = [-1.0; 1024]
+    assert detect(signal, mut yin, 1, 200, 0.15) == 0
+    assert detect(signal, mut yin, 200, 199, 0.15) == 0
+    assert detect(signal, mut yin, 2, 1024, 0.15) == 0
+    for i in 0u64..1024 { assert yin[i] == -1.0 }
+    assert detect(signal, mut yin, 2, 1023, 0.15) == 1
+    assert yin[1023] == 1.0
+}
+
+test "periodic impulses recover the exact lag across SIMD boundaries" {
+    verify.property(seed: 230, trials: 64) { mut t =>
+        let stride = 3u64 + t.pick(125)
+        let hi = stride + t.pick(16)
+        let signal: [f32; 2048] = [0.0; 2048]
+        let yin: [f32; 160] = [-1.0; 160]
+        for i in 0u64..2048 {
+            if i % stride == 0 { signal[i] = 0.25 }
+        }
+        let lag = period(signal, mut yin, 2, hi, 0.15) ?? 0
+        lag == stride && yin[stride] == 0.0 && yin[stride - 1] > 0.0
+            && (stride == hi || yin[stride + 1] > 0.0)
+    }
+}
