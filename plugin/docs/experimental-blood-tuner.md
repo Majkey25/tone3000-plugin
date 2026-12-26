@@ -53,6 +53,7 @@ percentage from the detector speedup.
 
 ## Blood verification
 
+The exported kernels declare a zero heap-allocation budget in Blood.
 The package grants no host capabilities. The C boundary permits only
 the named exports. Inside the boundary typed failures carry input errors.
 The wrapper maps failures to zero for C++. The version-matched `verify`
@@ -60,7 +61,8 @@ library is pinned in `package.lock` as a test-only dependency.
 
 ```sh
 cd experimental/blood/tuner
-blood pkg fetch --frozen
+blood pkg fetch
+git diff --exit-code -- package.lock
 blood check --frozen
 blood lint --frozen
 BLOOD_NO_VERDICT_CACHE=1 blood test --release --guard --frozen

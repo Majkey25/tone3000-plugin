@@ -23,6 +23,7 @@ priv enum WindowError { Size, Range }
 
 // Return the chosen lag (>= 2), 1 for no pitch, or 0 on invalid input/trap.
 // The caller uses the normalized values on either side for interpolation.
+@budget(max_heap_allocs: 0)
 @export("t3k_yin")
 pub fn detect(window: [f32], mut yin: [f32], lo: u64, hi: u64, threshold: f64) -> u64 {
     period(window, mut yin, lo, hi, threshold) ?? 0
