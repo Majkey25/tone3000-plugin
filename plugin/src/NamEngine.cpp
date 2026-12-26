@@ -1,15 +1,40 @@
 #include "NamEngine.h"
 #include "NAM/slimmable.h"
+#include "NAM/standard/a2/model.h"
 #include "RtWorkerPool.h"
 #include "StageProfiler.h"
 #include <algorithm>
 #include <atomic>
 #include <limits>
 #include <stdexcept>
+#include <string>
+
+bool NamEngine::isA2(const nlohmann::json& modelJson) {
+  const std::string architecture = modelJson.value("architecture", "");
+  if (architecture == "WaveNet") {
+    int channels = 0;
+    return modelJson.contains("config") &&
+           nam::a2::is_a2_shape(modelJson["config"], &channels);
+  }
+  if (architecture == "SlimmableContainer") {
+    if (!modelJson.contains("config") || !modelJson["config"].contains("submodels"))
+      return false;
+    const auto& submodels = modelJson["config"]["submodels"];
+    if (!submodels.is_array() || submodels.empty())
+      return false;
+    for (const auto& entry : submodels) {
+      if (!entry.contains("model") || !isA2(entry["model"]))
+        return false;
+    }
+    return true;
+  }
+  return false;
+}
 
 NamEngine::NamEngine(std::vector<std::unique_ptr<nam::DSP>> modelInstances, int factor,
-                     int voiceCount)
-    : instances(std::move(modelInstances)), oversampleFactor(factor), voices(voiceCount) {
+                     int voiceCount, const nlohmann::json& modelConfig)
+    : instances(std::move(modelInstances)), oversampleFactor(factor), voices(voiceCount),
+      knownA2(modelConfig.is_object() && isA2(modelConfig)) {
   if (instances.empty())
     throw std::invalid_argument("NamEngine needs at least one model instance");
   for (const auto& instance : instances) {
@@ -109,7 +134,9 @@ void NamEngine::prepare(int newMaxBlockSize) {
       slimmable->SetSlimmableSize(requestedSlimmableSize);
   }
 
-  memoryFrames = getWarmupFrames();
+  // Prewarm is only a settling estimate for recurrent models. NAM containers
+  // don't forward the constant-output guarantee, so also accept verified A2 tiers.
+  memoryFrames = (knownA2 || primary().ConstantInputGivesConstantOutput()) ? getWarmupFrames() : 0;
   wake();
   isPrepared = true;
 }

@@ -269,7 +269,7 @@ std::unique_ptr<NamEngine> makeNamEngine(const juce::File& modelFile, int oversa
     EXPECT_NE(dsp, nullptr);
     instances.push_back(std::move(dsp));
   }
-  return std::make_unique<NamEngine>(std::move(instances), oversampleFactor, voices);
+  return std::make_unique<NamEngine>(std::move(instances), oversampleFactor, voices, config);
 }
 
 struct NamModelParam {
@@ -411,6 +411,33 @@ TEST_P(NamEngineTest, PhaseForkMatchesSerialBitExact) {
     const auto forked = run(&pool);
     for (int i = 0; i < total; ++i)
       ASSERT_EQ(serial[static_cast<size_t>(i)], forked[static_cast<size_t>(i)]) << "at " << i;
+  }
+}
+
+TEST(NamEngineRestTest, LstmWithoutSampleRateKeepsDecayingAcrossSingleFrameBlocks) {
+  // One cell with a unit input weight on its candidate and a unit output
+  // weight. After an impulse its state halves on every silent frame.
+  const nlohmann::json config = {
+      {"version", "0.7.0"},
+      {"architecture", "LSTM"},
+      {"config", {{"num_layers", 1}, {"input_size", 1}, {"hidden_size", 1}}},
+      {"weights", {0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0}}};
+  std::vector<std::unique_ptr<nam::DSP>> instances;
+  instances.push_back(nam::get_dsp(config));
+  NamEngine engine(std::move(instances), 1);
+  engine.prepare(1);
+  ASSERT_EQ(engine.getWarmupFrames(), 1);
+
+  juce::AudioBuffer<float> block(1, 1);
+  float previous = 1.0f;
+  for (int i = 0; i < 8; ++i) {
+    block.setSample(0, 0, i == 0 ? 1.0f : 0.0f);
+    engine.process(block);
+    const float sample = block.getSample(0, 0);
+    EXPECT_GT(sample, 0.0f);
+    EXPECT_LT(sample, previous) << "frame " << i;
+    EXPECT_FALSE(engine.isResting()) << "frame " << i;
+    previous = sample;
   }
 }
 

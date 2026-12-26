@@ -4,6 +4,7 @@
 #include <array>
 #include <memory>
 #include <vector>
+#include "json.hpp"
 #include "NAM/dsp.h"
 #include "ChainDomain.h"
 
@@ -33,9 +34,8 @@
  * Recurrent architectures (LSTM) update state on consecutive samples and
  * can't be phase-split; the loader gives them a single instance that runs
  * time-scaled at the full chain rate (matching NAM-Oversampler's behavior
- * for such models). In practice every loadable model is phase-safe (the
- * catalog and the local-file gate only admit A2 WaveNets), so this is a
- * defensive path.
+ * for such models). The catalog and local-file gate only admit A2 WaveNets,
+ * but a preset can supply other models through its embedded cache.
  *
  * Voices:
  * A NAM model is mono, so by default channel 0 goes through the model and
@@ -91,6 +91,9 @@ public:
       kIrConvolverMaxBlockSize. */
   static constexpr int kMaxInstanceBlockSize = 256;
 
+  /** A bare A2 WaveNet or a container with only A2 tiers. */
+  static bool isA2(const nlohmann::json& modelJson);
+
   /** Takes ownership of the model instances, all built from the same model
       config, laid out voice-major: `voices` groups of `phases` instances,
       where `phases` is 1 or `oversampleFactor`. One phase runs at the full
@@ -98,10 +101,11 @@ public:
       run phase-interleaved, each at 1/Nth of it. The loader picks both
       counts: `oversampleFactor` phases for phase-safe architectures, one
       otherwise; two voices for a two-voice mono chain, one otherwise.
+      The source config identifies A2 containers that can rest.
       Throws std::invalid_argument on empty/null instances, an invalid
       factor or voice count, or a size that isn't voices × {1, factor}. */
   NamEngine(std::vector<std::unique_ptr<nam::DSP>> instances, int oversampleFactor,
-            int voices = 1);
+            int voices = 1, const nlohmann::json& modelConfig = {});
   ~NamEngine() = default;
 
   NamEngine(const NamEngine&) = delete;
@@ -228,7 +232,8 @@ private:
   std::array<HeldInput, kMaxVoices> heldInput;
   std::array<float, kMaxVoices> lastOutput{};
   int flatOutputVoices = 0;  // voices whose last output was one value; 0 = not all of them
-  int memoryFrames = 0;      // getWarmupFrames(), cached for the audio thread
+  bool knownA2 = false;
+  int memoryFrames = 0;      // zero disables resting
   bool resting = false;
 
   bool isPrepared = false;
