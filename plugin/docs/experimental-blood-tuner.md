@@ -9,7 +9,9 @@ thresholds, decimation, interpolation, cache lifetime and state unchanged.
 
 Use the usual plugin build instructions and add
 `-DT3K_EXPERIMENTAL_BLOOD_TUNER=ON` at configure time. Install Blood
-0.0.23 on PATH first. Its runtime symbols have a private prefix. The
+0.0.23 on PATH first. Before the first build, run
+`(cd experimental/blood/tuner && blood pkg fetch)` from the repository root
+to resolve the pinned test package. The runtime has a private prefix. The
 plugin and DspTests link the generated static archive. Omit the option
 with a fresh build directory to build without the compiler or runtime.
 
@@ -18,6 +20,7 @@ with a fresh build directory to build without the compiler or runtime.
 Use a JUCE 9.0.7 checkout. From the repository root, run
 
 ```sh
+(cd experimental/blood/tuner && blood pkg fetch)
 export CC=clang-18 CXX=clang++-18 BLOOD_CC=clang-18
 cmake -G Ninja -S experimental/blood/tuner -B build-tuner \
   -DJUCE_SOURCE_DIR=/path/to/JUCE -DCMAKE_BUILD_TYPE=Release \
