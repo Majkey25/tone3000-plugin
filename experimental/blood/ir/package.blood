@@ -1,0 +1,5 @@
+Package {
+    name: "ir"
+    caps: []
+    ffi: Ffi { symbols: ["ir_plan", "ir_prepare", "ir_process"] }
+}

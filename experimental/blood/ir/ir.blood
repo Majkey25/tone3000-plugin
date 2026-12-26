@@ -1,0 +1,210 @@
+namespace ir
+
+@repr(C)
+pub struct Plan {
+    weight: [f32; 512]
+    twiddle: [f32; 384]
+}
+
+@repr(C)
+pub struct Channel {
+    input: [f32; 512]
+    tail: [f32; 256]
+    product: [f32; 512]
+    position: u64
+    slot: u64
+}
+
+@export("ir_plan")
+pub fn plan(mut p: Plan) -> i32 {
+    for n in 0u64..256 {
+        let angle = std.f64.PI * n.to_f64() / 512.0
+        p.weight[n] = angle.cos().to_f32()
+        p.weight[n + 256] = angle.sin().to_f32()
+    }
+    for n in 0u64..64 {
+        for power in 1u64..=3 {
+            let at = (power - 1) * 128 + n
+            let angle = -2.0 * std.f64.PI * n.to_f64() * power.to_f64() / 256.0
+            p.twiddle[at] = angle.cos().to_f32()
+            p.twiddle[at + 64] = angle.sin().to_f32()
+        }
+    }
+    1
+}
+
+// Four radix-4 Stockham passes. Each pass reads four quarters and
+// interleaves the results in runs of 1, 4, 16, then 64 bins.
+@inline(always)
+priv fn pass(p: Plan, re: [f32; 256], im: [f32; 256],
+             mut to_re: [f32; 256], mut to_im: [f32; 256], run: u64) {
+    for j in 0u64..64 {
+        let n = j / run * run
+        let k = 3 * n + j
+        let ac = re[j] + re[j + 128]
+        let ai = im[j] + im[j + 128]
+        let bd = re[j + 64] + re[j + 192]
+        let bi = im[j + 64] + im[j + 192]
+        let dr = re[j] - re[j + 128]
+        let di = im[j] - im[j + 128]
+        let er = re[j + 64] - re[j + 192]
+        let ei = im[j + 64] - im[j + 192]
+        to_re[k] = ac + bd
+        to_im[k] = ai + bi
+        to_re[k + run] = (dr + ei) * p.twiddle[n] - (di - er) * p.twiddle[n + 64]
+        to_im[k + run] = (dr + ei) * p.twiddle[n + 64] + (di - er) * p.twiddle[n]
+        to_re[k + 2 * run] = (ac - bd) * p.twiddle[n + 128] - (ai - bi) * p.twiddle[n + 192]
+        to_im[k + 2 * run] = (ac - bd) * p.twiddle[n + 192] + (ai - bi) * p.twiddle[n + 128]
+        to_re[k + 3 * run] = (dr - ei) * p.twiddle[n + 256] - (di + er) * p.twiddle[n + 320]
+        to_im[k + 3 * run] = (dr - ei) * p.twiddle[n + 320] + (di + er) * p.twiddle[n + 256]
+    }
+}
+
+priv fn fft(p: Plan, mut re: [f32; 256], mut im: [f32; 256]) {
+    let a: [f32; 256] = [0.0; 256]
+    let b: [f32; 256] = [0.0; 256]
+    pass(p, re, im, mut a, mut b, 1)
+    pass(p, a, b, mut re, mut im, 4)
+    pass(p, re, im, mut a, mut b, 16)
+    pass(p, a, b, mut re, mut im, 64)
+}
+
+// Pack two consecutive real blocks as one complex block. The phase ramp
+// makes wraparound change sign. Overlap-save discards the first block.
+priv fn forward(p: Plan, blocks: [f32; 512], mut spectra: [f32], slot: u64) {
+    let re: [f32; 256] = [0.0; 256]
+    let im: [f32; 256] = [0.0; 256]
+    for n in 0u64..256 {
+        re[n] = blocks[n] * p.weight[n] - blocks[n + 256] * p.weight[n + 256]
+        im[n] = blocks[n] * p.weight[n + 256] + blocks[n + 256] * p.weight[n]
+    }
+    fft(p, mut re, mut im)
+    let partitions = spectra.len() / 512
+    for band in 0u64..16 {
+        let at = (band * partitions + slot) * 32
+        for i in 0u64..16 {
+            spectra[at + i] = re[band * 16 + i]
+            spectra[at + 16 + i] = im[band * 16 + i]
+        }
+    }
+}
+
+@export("ir_prepare")
+pub fn prepare(p: Plan, samples: [f32], mut head: [f32], mut kernel: [f32]) -> i32 {
+    let partitions = if samples.len() == 0 { 0u64 } else { (samples.len() - 1) / 256 }
+    if head.len() != 256 || kernel.len() != partitions * 512 { return 0 }
+    for i in 0u64..256 {
+        head[255 - i] = if i < samples.len() { samples[i] } else { 0.0 }
+    }
+    // Fold inverse scaling into the kernel. Oldest input multiplies the last taps.
+    for j in 0u64..partitions {
+        let blocks: [f32; 512] = [0.0; 512]
+        let start = (j + 1) * 256
+        for i in 0u64..std.num.min(256, samples.len() - start) {
+            blocks[i] = samples[start + i] / 256.0
+        }
+        forward(p, blocks, mut kernel, partitions - 1 - j)
+    }
+    1
+}
+
+// A band holds 16 real bins followed by their imaginary parts. Accumulate
+// each contiguous range of the history ring without a modulus in the loop.
+@inline
+priv fn accumulate(x: [f32], h: [f32], first_x: u64, first_h: u64, count: u64,
+                   mut product: [f32; 512], dest: u64) {
+    for half in 0u64..2 {
+        let offset = half * 8
+        let re = std.simd.f32x8.load_slice(product, dest + offset)
+        let im = std.simd.f32x8.load_slice(product, dest + offset + 16)
+        for i in 0u64..count {
+            let a = (first_x + i) * 32 + offset
+            let b = (first_h + i) * 32 + offset
+            let xr = std.simd.f32x8.load_slice(x, a)
+            let xi = std.simd.f32x8.load_slice(x, a + 16)
+            let hr = std.simd.f32x8.load_slice(h, b)
+            let hi = std.simd.f32x8.load_slice(h, b + 16)
+            re = re + xr * hr - xi * hi
+            im = im + xr * hi + xi * hr
+        }
+        std.simd.f32x8.store_slice(re, mut product, dest + offset)
+        std.simd.f32x8.store_slice(im, mut product, dest + offset + 16)
+    }
+}
+
+priv fn finish(p: Plan, kernel: [f32], mut history: [f32], mut c: Channel) {
+    let partitions = kernel.len() / 512
+    forward(p, c.input, mut history, c.slot)
+    let re: [f32; 256] = [0.0; 256]
+    let im: [f32; 256] = [0.0; 256]
+    for band in 0u64..16 {
+        let first = band * partitions
+        accumulate(history, kernel, first + c.slot, first + partitions - 1, 1, mut c.product, band * 32)
+        for i in 0u64..16 {
+            re[band * 16 + i] = c.product[band * 32 + i]
+            im[band * 16 + i] = c.product[band * 32 + 16 + i]
+        }
+    }
+    // Exchanging real and imaginary parts inverts the transform.
+    fft(p, mut im, mut re)
+    for n in 0u64..256 {
+        c.tail[n] = im[n] * p.weight[n] - re[n] * p.weight[n + 256]
+    }
+    c.slot = (c.slot + 1) % partitions
+}
+
+@inline
+priv fn filter(x: [f32; 512], start: u64, head: [f32]) -> f32 {
+    let a = std.simd.f32x8.splat(0.0)
+    let b = a
+    let c = a
+    let d = a
+    for i in 0u64..8 {
+        let n = 32 * i
+        let at = start + n
+        a = a + std.simd.f32x8.load_slice(x, at) * std.simd.f32x8.load_slice(head, n)
+        b = b + std.simd.f32x8.load_slice(x, at + 8) * std.simd.f32x8.load_slice(head, n + 8)
+        c = c + std.simd.f32x8.load_slice(x, at + 16) * std.simd.f32x8.load_slice(head, n + 16)
+        d = d + std.simd.f32x8.load_slice(x, at + 24) * std.simd.f32x8.load_slice(head, n + 24)
+    }
+    std.simd.f32x8.reduce_add((a + b) + (c + d))
+}
+
+@export("ir_process")
+pub fn process(p: Plan, head: [f32], kernel: [f32], mut c: Channel,
+               mut history: [f32], mut samples: [f32]) -> i32 {
+    let partitions = kernel.len() / 512
+    if head.len() != 256 || kernel.len() != partitions * 512 || history.len() != kernel.len()
+        || c.position >= 256 || (partitions > 0 && c.slot >= partitions) { return 0 }
+    let offset: u64 = 0
+    while offset < samples.len() {
+        let start = c.position
+        let frames = std.num.min(samples.len() - offset, 256 - start)
+        for i in 0u64..frames {
+            c.input[256 + start + i] = samples[offset + i]
+        }
+        for i in 0u64..frames {
+            samples[offset + i] = filter(c.input, start + i + 1, head) + c.tail[start + i]
+        }
+        c.position += frames
+        // Every 16 samples, work ahead on one band of the next output.
+        // Leave the newest spectrum for the end of the input block.
+        if partitions > 0 {
+            let older = partitions - 1 - c.slot
+            for band in (start / 16)..(c.position / 16) {
+                let first = band * partitions
+                let dest = band * 32
+                for i in 0u64..32 { c.product[dest + i] = 0.0 }
+                accumulate(history, kernel, first + c.slot + 1, first, older, mut c.product, dest)
+                accumulate(history, kernel, first, first + older, c.slot, mut c.product, dest)
+            }
+        }
+        if c.position == 256 {
+            if partitions > 0 { finish(p, kernel, mut history, mut c) }
+            for i in 0u64..256 { c.input[i] = c.input[i + 256] }
+            c.position = 0
+        }
+        offset += frames
+    }
+    1
+}
