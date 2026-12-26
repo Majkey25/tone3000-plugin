@@ -18,7 +18,7 @@ class BloodBoundary {
 public:
     using BlockProcessFunc = std::function<void(float**, float**, int)>;
 
-    static bool supports(int rate) {
+    static bool supports(double rate) {
         // Only advertise configurations checked against the pinned boundary.
         // Leave arbitrary host rates to the existing converter.
         return rate == 44100 || rate == 48000 || rate == 88200 ||
@@ -27,9 +27,10 @@ public:
 
     // As in the original, re-preparing the same stream clears audio but
     // preserves fractional timing. A new configuration starts with silence.
-    void Reset(int rate, int maxBlockSize) {
-        if (!supports(rate) || maxBlockSize < 1 || maxBlockSize > 8192)
+    void Reset(double sampleRate, int maxBlockSize) {
+        if (!supports(sampleRate) || maxBlockSize < 1 || maxBlockSize > 8192)
             throw std::invalid_argument("Unsupported sample rate or maximum block size");
+        const int rate = static_cast<int>(sampleRate);
         if (rate == hostRate && maxBlockSize == maxFrames) {
             input.clearHistory();
             output.clearHistory();

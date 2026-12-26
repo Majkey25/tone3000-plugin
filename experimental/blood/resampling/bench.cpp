@@ -231,7 +231,8 @@ void measure(int rate, int frames, bool inPlace) {
 } // namespace
 
 int main() {
-    if (resampling::BloodBoundary::supports(48001) || resampling::BloodBoundary::supports(45024))
+    if (resampling::BloodBoundary::supports(48001) || resampling::BloodBoundary::supports(45024) ||
+        resampling::BloodBoundary::supports(44100.75))
         return 1;
     for (int rate : rates)
         if (!check(rate)) {
