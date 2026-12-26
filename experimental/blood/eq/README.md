@@ -61,10 +61,10 @@ library is pinned in `package.lock` as a test-only dependency.
 ```sh
 cd experimental/blood/eq
 blood pkg fetch
-git diff --exit-code -- package.lock
-blood check --frozen
-blood lint --frozen
-BLOOD_NO_VERDICT_CACHE=1 blood test --release --guard --frozen
+blood check
+blood lint
+BLOOD_NO_VERDICT_CACHE=1 blood test --release --guard
+git diff --exit-code -- package.blood package.lock
 ```
 
 Tests cover unity gain, invalid indices without partial mutation and
