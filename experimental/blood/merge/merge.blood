@@ -1,0 +1,90 @@
+namespace merge
+
+// One independent 20 ms linear smoother per matrix entry.
+@repr(C)
+@derive(Copy)
+pub struct Ramp {
+    current: f32
+    target: f32
+    step: f32
+    remaining: i32
+}
+
+@inline(always)
+priv fn Ramp.retarget(mut g: Ramp, value: f32, steps: i32) {
+    // Match juce::approximatelyEqual for finite float targets. A parameter
+    // repeated at the next block boundary must not restart its ramp.
+    let diff = (value - g.target).abs()
+    let scale = std.f32.max(value.abs(), g.target.abs())
+    if diff <= 1.1754943508222875e-38 || diff <= 1.1920928955078125e-7 * scale {
+        return
+    }
+    g.target = value
+    g.remaining = steps
+    if steps > 0 {
+        g.step = (value - g.current) / steps.to_f32()
+    } else {
+        g.current = value
+    }
+}
+
+@inline(always)
+priv fn Ramp.next(mut g: Ramp) -> f32 {
+    if g.remaining > 0 {
+        g.remaining -= 1
+        g.current = if g.remaining == 0 { g.target } else { g.current + g.step }
+    }
+    g.current
+}
+
+@export("t3k_merge")
+pub fn process(mut left: [f32], mut right: [f32], mut gains: [Ramp],
+               targets: [f32], steps: i32) -> i32 {
+    if left.len() != right.len() || gains.len() != 4 || targets.len() != 4 || steps < 0 {
+        return 0
+    }
+    let ll = gains[0]
+    let lr = gains[1]
+    let rl = gains[2]
+    let rr = gains[3]
+    ll.retarget(targets[0], steps)
+    lr.retarget(targets[1], steps)
+    rl.retarget(targets[2], steps)
+    rr.retarget(targets[3], steps)
+
+    // Once all four gains have settled, the rest of the block has a fixed
+    // matrix. Repeated addition during the ramp preserves JUCE's rounding.
+    let remaining = std.num.max(std.num.max(ll.remaining, lr.remaining),
+                                std.num.max(rl.remaining, rr.remaining))
+    let stop = std.num.min(left.len(), remaining.to_u64())
+    for i in 0..stop {
+        let l = left[i]
+        let r = right[i]
+        let a = ll.next()
+        let b = lr.next()
+        let c = rl.next()
+        let d = rr.next()
+        let sum = l * a + r * c
+        left[i] = sum
+        right[i] = if a == b && c == d { sum } else { l * b + r * d }
+    }
+    if ll.current == lr.current && rl.current == rr.current {
+        for i in stop..left.len() {
+            let sum = left[i] * ll.current + right[i] * rl.current
+            left[i] = sum
+            right[i] = sum
+        }
+    } else {
+        for i in stop..left.len() {
+            let l = left[i]
+            let r = right[i]
+            left[i] = l * ll.current + r * rl.current
+            right[i] = l * lr.current + r * rr.current
+        }
+    }
+    gains[0] = ll
+    gains[1] = lr
+    gains[2] = rl
+    gains[3] = rr
+    1
+}

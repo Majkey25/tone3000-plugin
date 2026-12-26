@@ -1,0 +1,5 @@
+Package {
+    name: "offset"
+    caps: []
+    ffi: Ffi { symbols: ["offset_process"] }
+}

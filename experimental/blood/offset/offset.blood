@@ -1,0 +1,134 @@
+namespace offset
+
+@repr(C)
+@derive(Copy)
+pub struct Ramp {
+    value: f32
+    target: f32
+    step: f32
+    left: u32
+}
+
+@repr(C)
+pub struct State {
+    delay: Ramp
+    depth: Ramp
+    diffuse: Ramp
+    split: Ramp
+    filter: [f32; 8]
+    coeff: [f32; 6]
+    memory: [f32; 6]
+    g: f32
+    h: f32
+    scale: f32
+    wobble_k: f32
+    wobble_norm: f32
+    walk1: f32
+    walk2: f32
+    seed: u64
+    position: u64
+    fresh: u64
+    cross: f32
+    delayed: f32
+    other: f32
+}
+
+@inline
+priv fn next(mut r: Ramp) -> f32 {
+    if r.left == 0 { return r.target }
+    r.left -= 1
+    r.value = if r.left == 0 { r.target } else { r.value + r.step }
+    r.value
+}
+
+// JUCE's 48-bit LCG, followed by ImageDeck's two cascaded 0.3 Hz one-poles.
+@inline
+@overflow(wrap)
+priv fn wobble(mut s: State) -> f32 {
+    s.seed = (s.seed * 0x5deece66d + 11) & 0xffffffffffff
+    let x = std.num.min((s.seed >> 16).to_f32() / 4294967296.0, 0.99999988)
+    s.walk1 += s.wobble_k * (x * 2.0 - 1.0 - s.walk1)
+    s.walk2 += s.wobble_k * (s.walk1 - s.walk2)
+    std.num.clamp(s.walk2 * s.wobble_norm, -1.0, 1.0)
+}
+
+// Both channels keep running through the same fourth-order crossover,
+// even in bypass. A side swap must preserve each channel's filter history.
+@inline
+priv fn crossover(x: f32, mix: f32, g: f32, h: f32, mut z: [f32; 8], i: u64) -> (f32, f32) {
+    let r: f32 = 1.41421356
+    let high = (x - (r + g) * z[i] - z[i + 1]) * h
+    let band = g * high + z[i]
+    z[i] = g * high + band
+    let low = g * band + z[i + 1]
+    z[i + 1] = g * band + low
+    let high2 = (low - (r + g) * z[i + 2] - z[i + 3]) * h
+    let band2 = g * high2 + z[i + 2]
+    z[i + 2] = g * high2 + band2
+    let low2 = g * band2 + z[i + 3]
+    z[i + 3] = g * band2 + low2
+    (low2 * mix, x + (low - r * band + high - low2 - x) * mix)
+}
+
+@inline
+priv fn read(line: [f32], at: u64) -> f32 {
+    line[if at >= line.len() { at - line.len() } else { at }]
+}
+
+// Four-point Lagrange interpolation. For delays below one sample the
+// interpolation window starts at the latest sample so it remains causal.
+@inline
+priv fn lagrange(line: [f32], position: u64, delay: f32) -> f32 {
+    let integer = delay.to_u64()
+    let adjust = if integer > 0 { 1u64 } else { 0u64 }
+    let at = position + integer - adjust
+    let t = delay - integer.to_f32() + adjust.to_f32()
+    let a = t - 1.0
+    let b = t - 2.0
+    let c = t - 3.0
+    let x0 = read(line, at) * (-a * b * c / 6.0)
+    let x1 = read(line, at + 1) * (b * c * 0.5)
+    let x2 = read(line, at + 2) * (-a * c * 0.5)
+    let x3 = read(line, at + 3) * (a * b / 6.0)
+    x0 + t * (x1 + x2 + x3)
+}
+
+@export("offset_process")
+pub fn process(mut s: State, mut line: [f32], mut delayed: [f32], mut other: [f32], side: u32) -> i32 {
+    if side > 1 || delayed.len() != other.len() || line.len() < 4 || s.position >= line.len() { return 0 }
+    let d = side.to_u64() * 4
+    let cross: f32 = 0.0
+    let energy_d: f32 = 0.0
+    let energy_o: f32 = 0.0
+    for i in 0u64..delayed.len() {
+        let mix = next(mut s.split)
+        let (lo_d, hi_d) = crossover(delayed[i], mix, s.g, s.h, mut s.filter, d)
+        let (lo_o, hi_o) = crossover(other[i], mix, s.g, s.h, mut s.filter, 4 - d)
+        // Keep the outer taps within the audio written since the last clear.
+        let limit = if s.fresh > 2 { s.fresh - 2 } else { 0 }
+        s.fresh = std.num.min(s.fresh + 1, line.len())
+        let depth = next(mut s.depth)
+        let drift = 1.2 * depth * wobble(mut s)
+        let delay = std.num.clamp(next(mut s.delay) + drift * s.scale, 0.0, limit.to_f32())
+        line[s.position] = hi_d
+        let wet = lagrange(line, s.position, delay)
+        s.position = if s.position == 0 { line.len() - 1 } else { s.position - 1 }
+        let diffuse = wet
+        for j in 0u64..6 {
+            let v = diffuse - s.coeff[j] * s.memory[j]
+            diffuse = s.coeff[j] * v + s.memory[j]
+            s.memory[j] = v
+        }
+        let y = lo_d + (wet + (diffuse - wet) * next(mut s.diffuse))
+        let z = lo_o + hi_o
+        delayed[i] = y
+        other[i] = z
+        cross += y * z
+        energy_d += y * y
+        energy_o += z * z
+    }
+    s.cross = cross
+    s.delayed = energy_d
+    s.other = energy_o
+    1
+}
