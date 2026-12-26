@@ -42,6 +42,7 @@
 #include "services/Tone3000Session.h"
 #include "services/Toast.h"
 #include "services/ToneAudition.h"
+#include "services/PresetStore.h"
 #include "services/ToneLoadFlow.h"
 #include "services/UiClock.h"
 #include "services/UiPrefs.h"
@@ -3118,6 +3119,28 @@ struct SwapBrowserViewTests : juce::UnitTest {
     Toast toast;
     ToneAudition audition(chain, session, toast);
     BrowserState browser;
+
+    beginTest("closing the editor while opening an effect cancels the browser callback");
+    {
+      struct ClosingBackend : MockBackend {
+        using MockBackend::MockBackend;
+        std::unique_ptr<ToneLoadFlow> flow;
+        std::string addPlugin(const juce::File&, const std::string&, juce::String&) override {
+          flow.reset();
+          return "added";
+        }
+      };
+      ClosingBackend closing(scenario->data);
+      ChainStore otherChain(closing, clock);
+      ToneAudition otherAudition(otherChain, session, toast);
+      closing.flow = std::make_unique<ToneLoadFlow>(otherChain, connection, session, otherAudition, browser);
+      closing.flow->select(ChainSide::head, "ins-1", true);
+      expect(closing.flow->hasInsertTarget());
+      juce::String error;
+      expect(closing.flow->pickPlugin(juce::File{}, error).empty());
+      expect(closing.flow == nullptr);
+    }
+
     ToneLoadFlow flow(chain, connection, session, audition, browser);
 
     beginTest("an audition pins the Auditioning toast until it stops");
@@ -3367,6 +3390,61 @@ BrowseInfoTests browseInfoTests;
 struct PresetAccessibilityTests : juce::UnitTest {
   PresetAccessibilityTests() : juce::UnitTest("Preset accessibility", "ui") {}
   void runTest() override {
+    beginTest("closing the editor during undo skips the chain refresh");
+    {
+      struct ClosingBackend : MockBackend {
+        using MockBackend::MockBackend;
+        std::unique_ptr<ChainStore> store;
+        bool undoChain() override {
+          store.reset();
+          return true;
+        }
+      };
+      UiClock clock;
+      ClosingBackend backend(juce::var{});
+      backend.store = std::make_unique<ChainStore>(backend, clock);
+      expect(backend.store->undo());
+      expect(backend.store == nullptr);
+    }
+
+    beginTest("closing the editor while saving skips the preset list refresh");
+    {
+      struct ClosingBackend : MockBackend {
+        using MockBackend::MockBackend;
+        std::unique_ptr<PresetStore> store;
+        juce::var savePreset(const juce::String&) override {
+          store.reset();
+          return {};
+        }
+      };
+      UiClock clock;
+      ClosingBackend backend(juce::var{});
+      ChainStore chain(backend, clock);
+      backend.store = std::make_unique<PresetStore>(backend, chain);
+      expect(!backend.store->save("Stadium Lead").has_value());
+      expect(backend.store == nullptr);
+    }
+
+    beginTest("a failed preset save keeps the name available for a retry");
+    {
+      LiveScenario save(*this, "chrome-preset-save");
+      if (save.host != nullptr) {
+        save.drive();
+        auto& root = save.root();
+        save.backend->rejectPresetSave = true;
+        if (auto* button = drive::buttonNamed(root, "Save")) drive::click(root, *button);
+        save.pump(100);
+        const auto* name = drive::inputWithPlaceholder(root, "Name");
+        expect(name != nullptr && name->getText() == "Stadium Lead");
+        expect(root.services().toast.message().startsWith("Could not save"));
+        save.backend->rejectPresetSave = false;
+        if (auto* button = drive::buttonNamed(root, "Save")) drive::click(root, *button);
+        save.pump(300);
+        expect(drive::inputWithPlaceholder(root, "Name") == nullptr);
+        expectEquals(root.services().toast.message(), juce::String("Preset Saved"));
+      }
+    }
+
     LiveScenario live(*this, "chrome-preset-browse");
     if (!live.ok) return;
     auto& root = live.root();

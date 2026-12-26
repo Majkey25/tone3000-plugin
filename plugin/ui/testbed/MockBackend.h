@@ -96,6 +96,7 @@ public:
 
   juce::var getPresetList() override;
   juce::var savePreset(const juce::String& name) override;
+  bool rejectPresetSave = false;
   bool loadPreset(const juce::String& presetId) override;
   bool renamePreset(const juce::String&, const juce::String&) override { return true; }
   bool deletePreset(const juce::String&) override { return true; }

@@ -97,6 +97,7 @@ private:
   UiClock& clock_;
   ChainState state_;
   juce::ListenerList<Listener> listeners;
+  JUCE_DECLARE_WEAK_REFERENCEABLE(ChainStore)
 };
 
 }  // namespace t3k::ui

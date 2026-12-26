@@ -70,6 +70,7 @@ private:
   BrowserState& browser_;
   std::string pendingSwapId_;
   std::string pendingInsertId_;
+  JUCE_DECLARE_WEAK_REFERENCEABLE(ToneLoadFlow)
 };
 
 }  // namespace t3k::ui

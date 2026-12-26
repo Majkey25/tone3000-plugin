@@ -158,13 +158,15 @@ void ToneBrowser::syncPlugins() {
       plugins_->onPick = [this](const juce::File& file) {
         if (pickingId_) return;
         auto& services = services_;
+        const juce::WeakReference<ToneLoadFlow> flow(&services.loadFlow);
         juce::String error;
         const auto id = services.loadFlow.pickPlugin(file, error);
+        if (flow == nullptr) return;
         if (id.empty())
           services.toast.show(error.isEmpty() ? "Choose an empty slot and try again." : error);
         else if (services.loadFlow.onPluginAdded)
           services.loadFlow.onPluginAdded(id);
-        else if (!services.backend.showPlugin(id))
+        else if (!services.backend.showPlugin(id) && flow != nullptr)
           services.toast.show("Plug-in added. Its editor could not open.");
       };
       addChildComponent(*plugins_);

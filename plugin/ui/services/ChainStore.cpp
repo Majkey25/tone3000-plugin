@@ -68,8 +68,10 @@ void ChainStore::tick() {
 
 template <typename Fn>
 auto ChainStore::run(Fn&& fn) -> decltype(fn()) {
+  // Capturing hosted effect state can close the editor in a nested event loop.
+  const juce::WeakReference<ChainStore> alive(this);
   auto result = fn();
-  refresh();
+  if (alive != nullptr) refresh();
   return result;
 }
 

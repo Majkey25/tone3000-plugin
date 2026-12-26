@@ -66,8 +66,10 @@ juce::Array<juce::File> ProcessorBackend::installedPlugins() const {
 
 std::string ProcessorBackend::addPlugin(const juce::File& file, const std::string& slot, juce::String& error) {
   if (!supportsHostedPlugins()) return {};
+  // Vendor code can pump messages and close this editor during load.
+  const juce::WeakReference<ProcessorBackend> alive(this);
   auto plugin = HostedPlugin::open(file, nullptr, error);
-  if (!plugin) return {};
+  if (!plugin || alive == nullptr) return {};
   return processor_.addPlugin(std::move(plugin), slot);
 }
 

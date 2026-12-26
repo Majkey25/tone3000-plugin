@@ -61,9 +61,12 @@ void ToneLoadFlow::addModel(ChainSide side, const std::string& insertBlockId, bo
 
 std::string ToneLoadFlow::pickPlugin(const juce::File& file, juce::String& error) {
   if (!hasInsertTarget()) return {};
+  const juce::WeakReference<ToneLoadFlow> alive(this);
   audition_.stop();
+  if (alive == nullptr) return {};
   const auto slot = pendingInsertId_;
   auto id = chain_.addPlugin(file, slot, error);
+  if (alive == nullptr) return {};
   if (!id.empty()) {
     pendingInsertId_.clear();
     if (onShowBrowser) onShowBrowser(false);
