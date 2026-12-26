@@ -4,7 +4,8 @@ This standalone target compares the plugin's actual `BlockEq.cpp` with
 a Blood implementation. It does not change the plugin or load a library
 in a host. Blood computes RBJ coefficients when settings change. The hot
 loop processes stereo channels in parallel and groups up to three
-consecutive active stages. Delay state stays attached to the original
+consecutive active stages. A remaining mono stage uses scalar arithmetic.
+Delay state stays attached to the original
 band index, including when a mono block leaves the right channel idle.
 
 ## Reproduce
@@ -13,6 +14,7 @@ Use a native Linux x86-64 or arm64 machine, Blood 0.0.23 on PATH, CMake,
 Ninja and a JUCE 9.0.7 checkout. From the repository root, run
 
 ```sh
+(cd experimental/blood/eq && blood pkg fetch)
 export CC=clang-18 CXX=clang++-18 BLOOD_CC=clang-18
 cmake -G Ninja -S experimental/blood/eq -B build-eq \
   -DJUCE_SOURCE_DIR=/path/to/JUCE -DCMAKE_BUILD_TYPE=Release \

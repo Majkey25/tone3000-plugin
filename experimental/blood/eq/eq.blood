@@ -147,15 +147,36 @@ pub fn process(mut left: [f32], mut right: [f32], coeff: [f32],
         next += 3
     }
     for j in next..active.len() {
+        // A single unpaired mono stage has no independent work for a second lane.
+        if !stereo {
+            let at = active[j].to_u64() * 5
+            let offset = active[j].to_u64() * 4
+            let b0 = coeff[at]
+            let b1 = coeff[at + 1]
+            let b2 = coeff[at + 2]
+            let a1 = coeff[at + 3]
+            let a2 = coeff[at + 4]
+            let z1 = state[offset]
+            let z2 = state[offset + 2]
+            for sample in mut left {
+                let x = sample
+                let y = b0 * x + z1
+                z1 = b1 * x - a1 * y + z2
+                z2 = b2 * x - a2 * y
+                sample = y
+            }
+            state[offset] = z1
+            state[offset + 2] = z2
+            continue
+        }
         let b = Biquad.load(coeff, state, active[j])
         for i in 0..left.len() {
-            let r = if stereo { right[i] } else { 0.0 }
-            let x = std.simd.f32x2.from_array([left[i], r])
+            let x = std.simd.f32x2.from_array([left[i], right[i]])
             let y = b.tick(x)
             left[i] = y.lane(0)
-            if stereo { right[i] = y.lane(1) }
+            right[i] = y.lane(1)
         }
-        b.store(mut state, stereo)
+        b.store(mut state, true)
     }
     1
 }
