@@ -33,6 +33,52 @@ cmake --build build-tuner --target TunerBloodBench
 build-tuner/TunerBloodBench
 ```
 
+### Windows x64 comparison
+
+The Windows benchmark runs the same detector, input and fallback checks
+through a DLL. Blood 0.0.23 cannot emit a Windows static library. The
+Windows plug-in keeps using the original detector and needs no DLL.
+
+Use PowerShell 7.4 or newer with the x64 Visual Studio developer environment,
+MSVC, Clang, LLD, CMake, Ninja, Blood 0.0.23 and JUCE 9.0.7. Set
+`JUCE_SOURCE_DIR` in the environment to the JUCE checkout. Save the whole
+block as one `.ps1` file outside the checkout. From the repository root,
+run `pwsh -NoProfile -File <path-to-script>`. This stops the benchmark
+if a command fails, even when an older executable still exists.
+
+```powershell
+#Requires -Version 7.4
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+Push-Location experimental/blood/tuner
+try {
+  blood pkg fetch
+  blood check
+  blood lint
+  $env:BLOOD_NO_VERDICT_CACHE = '1'
+  blood test --release --guard
+} finally {
+  Pop-Location
+}
+cmake -G Ninja -S experimental/blood/tuner -B build-tuner `
+  "-DCMAKE_C_COMPILER=cl.exe" "-DCMAKE_CXX_COMPILER=cl.exe" `
+  "-DJUCE_SOURCE_DIR=$env:JUCE_SOURCE_DIR" -DCMAKE_BUILD_TYPE=Release `
+  "-DCMAKE_CXX_FLAGS_RELEASE=/O2 /DNDEBUG /fp:precise"
+cmake --build build-tuner --target TunerBloodBench
+1..3 | ForEach-Object {
+  .\build-tuner\TunerBloodBench.exe
+  if ($LASTEXITCODE -ne 0) { throw "Tuner check failed" }
+}
+```
+
+Keep the generated `t3k_yin.dll` next to the executable. Compare timings
+on the same machine. The Windows comparison uses baseline x64 MSVC
+settings and a generic Blood build. The Linux example uses a native C++
+build and generic Blood. With Ninja Multi-Config, pass `--config Release`
+to the build and run `TunerBloodBench-Release.exe`.
+
+### What the comparison covers
+
 The test builds the detector twice and forces an uncached analysis per
 simulated 30 Hz UI tick. It compares frequency, confidence and level on
 tones, a sweep, harmonics, noise, DC, a quiet tone and silence at six
