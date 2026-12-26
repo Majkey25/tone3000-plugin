@@ -848,3 +848,8 @@ if (NOT T3K_IOS)
     add_subdirectory(test)   # DSP test suite (DspTests, see script/test-dsp.sh)
     add_subdirectory(tools)  # maintainer utilities (PresetTool), EXCLUDE_FROM_ALL
 endif()
+
+option(T3K_EXPERIMENTAL_BLOOD_TUNER "Use Blood for the message-thread YIN period search (native Linux only)" OFF)
+if(T3K_EXPERIMENTAL_BLOOD_TUNER)
+    add_subdirectory(experimental/blood/tuner)
+endif()

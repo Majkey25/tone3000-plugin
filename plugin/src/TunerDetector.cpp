@@ -1,5 +1,8 @@
 #include "TunerDetector.h"
 #include <cmath>
+#if defined(T3K_BLOOD_TUNER)
+#include "tuner_ffi.h"
+#endif
 
 TunerDetector::TunerDetector() {
   ring.resize(kRingSize, 0.0f);
@@ -82,6 +85,40 @@ void TunerDetector::analyze() {
       juce::jmin(static_cast<int>(decimatedRate / kMinFrequency), kWindowSize / 2 - 1);
   const int tauMin = juce::jmax(2, static_cast<int>(decimatedRate / kMaxFrequency));
 
+  const int bestTau = findPeriod(tauMin, tauMax);
+  if (bestTau < 0) {
+    lastFrequency = 0.0;
+    lastConfidence = 0.0;
+    return;
+  }
+
+  // Parabolic interpolation around the minimum for sub-sample precision.
+  double refinedTau = bestTau;
+  if (bestTau > tauMin && bestTau < tauMax) {
+    const double y0 = yin[static_cast<size_t>(bestTau - 1)];
+    const double y1 = yin[static_cast<size_t>(bestTau)];
+    const double y2 = yin[static_cast<size_t>(bestTau + 1)];
+    const double denom = y0 - 2.0 * y1 + y2;
+    if (std::abs(denom) > 1.0e-12)
+      refinedTau = bestTau + 0.5 * (y0 - y2) / denom;
+  }
+
+  lastFrequency = decimatedRate / refinedTau;
+  lastConfidence = juce::jlimit(0.0, 1.0, 1.0 - static_cast<double>(yin[static_cast<size_t>(bestTau)]));
+}
+
+int TunerDetector::findPeriod(int tauMin, int tauMax) {
+#if defined(T3K_BLOOD_TUNER)
+  // 1 means no pitch. A zero (invalid range or foreign runtime failure)
+  // asks the original implementation to recompute the entire window.
+  const auto lag = t3k_yin(window.data(), window.size(), yin.data(), yin.size(),
+                           tauMin, tauMax, kYinThreshold);
+  if (lag == 1)
+    return -1;
+  if (lag >= static_cast<size_t>(tauMin) && lag <= static_cast<size_t>(tauMax))
+    return static_cast<int>(lag);
+#endif
+
   // YIN difference function + cumulative mean normalized difference.
   const int integrationLength = kWindowSize - tauMax;
   yin[0] = 1.0f;
@@ -118,24 +155,8 @@ void TunerDetector::analyze() {
         bestTau = tau;
       }
     }
-    if (minValue > 0.3f) {
-      lastFrequency = 0.0;
-      lastConfidence = 0.0;
-      return;
-    }
+    if (minValue > 0.3f)
+      return -1;
   }
-
-  // Parabolic interpolation around the minimum for sub-sample precision.
-  double refinedTau = bestTau;
-  if (bestTau > tauMin && bestTau < tauMax) {
-    const double y0 = yin[static_cast<size_t>(bestTau - 1)];
-    const double y1 = yin[static_cast<size_t>(bestTau)];
-    const double y2 = yin[static_cast<size_t>(bestTau + 1)];
-    const double denom = y0 - 2.0 * y1 + y2;
-    if (std::abs(denom) > 1.0e-12)
-      refinedTau = bestTau + 0.5 * (y0 - y2) / denom;
-  }
-
-  lastFrequency = decimatedRate / refinedTau;
-  lastConfidence = juce::jlimit(0.0, 1.0, 1.0 - static_cast<double>(yin[static_cast<size_t>(bestTau)]));
+  return bestTau;
 }

@@ -39,6 +39,7 @@ public:
 
 private:
   void analyze();
+  int findPeriod(int tauMin, int tauMax);
 
   static constexpr int kRingSize = 1 << 15;  // 32768 samples (~0.7 s at 48 kHz)
   static constexpr int kMaxDecimation = 16;  // kWindowSize * 16 == kRingSize
