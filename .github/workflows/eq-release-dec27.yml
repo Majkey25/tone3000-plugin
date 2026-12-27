@@ -1,0 +1,86 @@
+name: Verify native BlockEq
+on:
+  push:
+    branches: ['ci/eq-release-dec27']
+permissions:
+  contents: read
+jobs:
+  compare:
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            cpu: x86_64
+            digest: 22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a
+          - os: ubuntu-24.04-arm
+            cpu: arm64
+            digest: d91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Compare release kernels
+        shell: bash
+        env:
+          CC: clang-18
+          CXX: clang++-18
+          BLOOD_CC: clang-18
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 9989baff72fe5cd7558c5462f81eb70335110403
+          echo "Source $(git rev-parse HEAD^)"
+          uname -sm
+          lscpu | grep -E '^Model name|^Architecture|^CPU\(s\)|^Vendor ID'
+          clang-18 --version
+          git clone --quiet --single-branch --branch 9.0.7 --depth=1 https://github.com/juce-framework/JUCE.git "$RUNNER_TEMP/JUCE"
+          test "$(git -C "$RUNNER_TEMP/JUCE" rev-parse HEAD)" = ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a
+          git diff --exit-code HEAD^ -- plugin test CMakeLists.txt
+          git clone -q --depth=1 --branch v1.15.2 https://github.com/google/googletest.git "googletest"
+          cmake -G Ninja -S perf27 -B compare "-DGTEST_SOURCE_DIR=$PWD/googletest" -DJUCE_SOURCE_DIR="$RUNNER_TEMP/JUCE" -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -march=native -DNDEBUG"
+          cmake --build compare --parallel 3
+          ./compare/check_stages
+          for trial in 1 2 3; do echo "TRIAL,$trial"; ./compare/native_eq; done
+  windows:
+    name: Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 38
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: eq
+            sha: '9989baff72fe5cd7558c5462f81eb70335110403'
+            bench: native_eq
+            runs: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate release, ABI and timing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          if((git rev-parse HEAD^) -ne '${{ matrix.sha }}'){ throw 'Wrong source' }
+          git rev-parse HEAD^
+          (Get-CimInstance Win32_Processor).Name
+          $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          $env:BLOOD_CC=(Get-Command clang.exe).Source
+          & $env:BLOOD_CC --version
+          (Get-Item (Get-Command cl.exe).Source).VersionInfo.FileVersion
+          Get-Command lld-link.exe
+          git clone -q --branch 9.0.7 --depth=1 https://github.com/juce-framework/JUCE.git "$env:RUNNER_TEMP/JUCE"
+          if((git -C "$env:RUNNER_TEMP/JUCE" rev-parse HEAD) -ne 'ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a'){throw 'JUCE'}
+          git diff --exit-code HEAD^ -- plugin test CMakeLists.txt
+          git clone -q --depth=1 --branch v1.15.2 https://github.com/google/googletest.git "googletest"
+          cmake -G Ninja -S perf27 -B compare "-DGTEST_SOURCE_DIR=$PWD/googletest" -Dgtest_force_shared_crt=ON "-DJUCE_SOURCE_DIR=$env:RUNNER_TEMP/JUCE" "-DCMAKE_C_COMPILER=cl.exe" "-DCMAKE_CXX_COMPILER=cl.exe" -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS_RELEASE=/O2 /DNDEBUG /fp:precise"
+          cmake --build compare --parallel 3
+          ./compare/check_stages.exe
+          foreach ($trial in 1..3){ "TRIAL,$trial"; ./compare/native_eq.exe }
