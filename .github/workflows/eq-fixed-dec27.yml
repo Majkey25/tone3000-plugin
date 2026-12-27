@@ -1,0 +1,38 @@
+name: BlockEq additional toolchains
+on:
+  push:
+    branches: ['ci/eq-fixed-dec27']
+permissions:
+  contents: read
+jobs:
+  compare:
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 9989baff72fe5cd7558c5462f81eb70335110403
+          git diff --exit-code HEAD^ -- plugin test CMakeLists.txt
+          uname -sm
+          c++ --version
+          lscpu | grep '^Model name'
+          git clone -q --depth=1 --branch 9.0.7 https://github.com/juce-framework/JUCE.git "$RUNNER_TEMP/JUCE"
+          test "$(git -C "$RUNNER_TEMP/JUCE" rev-parse HEAD)" = ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a
+          git clone -q --depth=1 --branch v1.15.2 https://github.com/google/googletest.git "$RUNNER_TEMP/gtest"
+          cmake -S perf27 -B compare -DJUCE_SOURCE_DIR="$RUNNER_TEMP/JUCE" -DGTEST_SOURCE_DIR="$RUNNER_TEMP/gtest" -DCMAKE_BUILD_TYPE=Release
+          cmake --build compare -j 3
+          ./compare/check_stages
+          for trial in 1 2 3; do echo "TRIAL,$trial"; ./compare/native_eq; done
+          cmake -S perf27 -B compare "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -march=native -DNDEBUG"
+          cmake --build compare -j 3
+          ./compare/check_stages
+          echo "Native flags"
+          ./compare/native_eq
