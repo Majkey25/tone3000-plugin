@@ -1,0 +1,53 @@
+name: Compare native YIN group sizes
+on:
+  push:
+    branches: ['ci/tuner-cases-27b']
+permissions:
+  contents: read
+jobs:
+  compare:
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, cc: clang-18, cxx: clang++-18}
+          - {os: ubuntu-24.04-arm, cc: clang-18, cxx: clang++-18}
+          - {os: ubuntu-24.04-arm, cc: gcc, cxx: g++}
+          - {os: ubuntu-24.04, cc: gcc, cxx: g++}
+          - {os: windows-2025, cc: cl, cxx: cl}
+          - {os: macos-15, cc: clang, cxx: clang++}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 2935a040dadf01d8369056336711771ddc71d554
+          test "$(git rev-parse HEAD^^)" = 39e00606870ef0532c8020a029fde9e1d922106f
+          git clone --quiet --single-branch --branch 9.0.7 --depth=1 https://github.com/juce-framework/JUCE.git JUCE
+          test "$(git -C JUCE rev-parse HEAD)" = ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a
+          python3 timing/generate.py
+      - if: runner.os != 'Windows'
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          set -eu
+          uname -sm
+          if [ "$(uname)" = Linux ]; then lscpu | grep 'Model name'; else sysctl -n machdep.cpu.brand_string; fi
+          cmake -S timing -B b -DJUCE_SOURCE_DIR="$PWD/JUCE" -DCMAKE_BUILD_TYPE=Release
+          cmake --build b --parallel 3
+          ./b/Timing
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          (Get-CimInstance Win32_Processor).Name
+          cmake -S timing -B b "-DJUCE_SOURCE_DIR=$PWD/JUCE" -A x64
+          cmake --build b --config Release --parallel 3
+          ./b/Release/Timing.exe
