@@ -1,0 +1,33 @@
+name: Verify the native tuner with MSVC
+on:
+  push:
+    branches: ['ci/yin-msvc-27b']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b1a433e8ec3868a955ace24545d7a108655a3581
+          persist-credentials: false
+          submodules: recursive
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Build VST3 and run the test suites
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          if ((git rev-parse HEAD) -ne 'b1a433e8ec3868a955ace24545d7a108655a3581') { throw 'Unexpected revision' }
+          "Source $(git rev-parse HEAD)"
+          cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_AAX=OFF
+          cmake --build build --parallel 3 --target TONE3000_VST3 DspTests EqPinchTests
+          ./build/test/DspTests_artefacts/Release/DspTests.exe
+          ./build/test/EqPinchTests.exe
+          $file=Get-ChildItem -LiteralPath 'build/plugin/TONE3000_artefacts/Release/VST3' -Recurse -File -Filter '*.vst3'
+          if (!$file -or $file.Length -eq 0) { throw 'VST3 binary missing' }
+          $file | Select-Object Name,Length
