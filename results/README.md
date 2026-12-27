@@ -1,0 +1,29 @@
+# Native YIN tuner measurements
+
+[All 345 timing rows](tuner.csv) · [Baseline source](https://github.com/tone-3000/tone3000-plugin/tree/39e00606870ef0532c8020a029fde9e1d922106f) · [Candidate](https://github.com/Majkey25/tone3000-plugin/tree/b1a433e8ec3868a955ace24545d7a108655a3581)
+
+## Test sources
+
+The table links to the source under test, the workflow that runs it and its logs. Each workflow commit is a child of the source commit. The first parent of the source is the control at `39e00606870ef0532c8020a029fde9e1d922106f`. The benchmark files stay on the fork. The PR contains only the product or CI change and its own tests or documentation.
+
+| Test | Source | Recipe | Logs |
+|---|---|---|---|
+| yin-finalists | [b1a433e](https://github.com/Majkey25/tone3000-plugin/tree/b1a433e8ec3868a955ace24545d7a108655a3581) | [029c9f8](https://github.com/Majkey25/tone3000-plugin/blob/029c9f88a92b58a7536d991f1ca6bbd0a1d91ddc/.github/workflows/yin-finalists-27b.yml) | [Run 52104149737](https://github.com/Majkey25/tone3000-plugin/actions/runs/52104149737) |
+| yin-edge | [b1a433e](https://github.com/Majkey25/tone3000-plugin/tree/b1a433e8ec3868a955ace24545d7a108655a3581) | [f46691f](https://github.com/Majkey25/tone3000-plugin/blob/f46691f4fb0183fa2c53f14e234c29c9027e7f4f/.github/workflows/yin-edge-27b.yml) | [Run 52104475609](https://github.com/Majkey25/tone3000-plugin/actions/runs/52104475609) |
+| yin-versus | [b1a433e](https://github.com/Majkey25/tone3000-plugin/tree/b1a433e8ec3868a955ace24545d7a108655a3581) | [4d8846f](https://github.com/Majkey25/tone3000-plugin/blob/4d8846f262384f5d24311ab04650137cb3f0f479/.github/workflows/yin-versus-27b.yml) | [Run 52104750176](https://github.com/Majkey25/tone3000-plugin/actions/runs/52104750176) |
+| yin-release | [b1a433e](https://github.com/Majkey25/tone3000-plugin/tree/b1a433e8ec3868a955ace24545d7a108655a3581) | [2ef52e3](https://github.com/Majkey25/tone3000-plugin/blob/2ef52e362146d96d98236f4f93f4a210926dabad/.github/workflows/yin-release-27b.yml) | [Run 52104105692](https://github.com/Majkey25/tone3000-plugin/actions/runs/52104105692) |
+| yin-gcc | [b1a433e](https://github.com/Majkey25/tone3000-plugin/tree/b1a433e8ec3868a955ace24545d7a108655a3581) | [c36f20b](https://github.com/Majkey25/tone3000-plugin/blob/c36f20b1f0aaca7eb0480d560759a06f709a4956/.github/workflows/yin-gcc-27b.yml) | [Run 52104626213](https://github.com/Majkey25/tone3000-plugin/actions/runs/52104626213) |
+| yin-msvc | [b1a433e](https://github.com/Majkey25/tone3000-plugin/tree/b1a433e8ec3868a955ace24545d7a108655a3581) | [31f0610](https://github.com/Majkey25/tone3000-plugin/blob/31f06109f78f2bf4fb0c7d60b39d34fdae017e07/.github/workflows/yin-msvc-27b.yml) | [Run 52105778818](https://github.com/Majkey25/tone3000-plugin/actions/runs/52105778818) |
+
+To repeat a test, fetch the fork branch `benchmarks/tuner-tools-27` with its history and check out the recipe commit by SHA. Follow its checkout and build steps on the indicated operating system. Some jobs check out the parent revision for the build. Only run the commands for the job of interest. The temporary trigger branches have been retired. Timing on shared machines varies.
+
+## Reading the CSV
+
+All times are nanoseconds per fresh tuner reading. The median of batch times measures throughput. Individual timestamps give p50 and p99. Each row represents one process at one sample rate for one case. There are three processes per case. Speed ratios use paired batch times, control divided by variant. A ratio above one favors the variant. A process median of ratios can differ from a ratio of two process medians. These are measurements on shared runners.
+
+- [Mixed test](https://github.com/Majkey25/tone3000-plugin/tree/029c9f88a92b58a7536d991f1ca6bbd0a1d91ddc/timing) compares original C++ to the native change on six toolchain and platform combinations. Each process checks 864 mixed outputs and another 1,000 deterministic comparisons at ten sample rates from 8 to 384 kHz. Frequency, confidence and input level must match exactly. Each rate has 20 timed pairs with alternating order. At least 32 warmup ticks precede 288 batched calls and 288 individually timed calls per side. Each 288-tick interval contains two complete signal cycles.
+- [Edge cases](https://github.com/Majkey25/tone3000-plugin/tree/f46691f4fb0183fa2c53f14e234c29c9027e7f4f/timing) use nine pairs for each of five individual inputs at 48 kHz. The label `minimum` denotes 28 Hz, and `low-B` denotes 30.868 Hz. Noise, a constant input and A4 cover the fallback, zero denominator and short search paths.
+- [Language comparison](https://github.com/Majkey25/tone3000-plugin/tree/4d8846f262384f5d24311ab04650137cb3f0f479/match.py) uses the **new** C++ as its control. The three variants are from [the earlier experiment](https://github.com/Majkey25/tone3000-plugin/tree/6747e56fe1bfe23224756edd396ff2c104d7d346/experimental/blood). The CSV label `cpp` denotes that experiment's control implementation. Each of the three variants runs first, second and third once per machine. The Windows Blood comparison is a standalone DLL test. The Linux jobs use Clang. Use rows from the same job for comparisons. The host and compiler can differ across jobs.
+- The [earlier GCC x64 trial](https://github.com/Majkey25/tone3000-plugin/actions/runs/52103451806/job/161109540359) showed higher p99 in all 18 rows for a float window with 16 lags per group. It is not included in the CSV. The candidate uses a double window with 32 lags per group.
+
+The harness adds an expiration hook only to the benchmark copies. It includes feeding the ring, the snapshot, gate, detector and returned properties. Calls are sequential and do not simulate contention. These results do not measure cached reads, audio callback latency, a DAW session or total plugin CPU. Release build jobs use the unmodified candidate checkout.
