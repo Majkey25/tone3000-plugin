@@ -1,0 +1,161 @@
+https://github.com/Majkey25/tone3000-plugin/actions/runs/52094271062
+Source 9989baff72fe5cd7558c5462f81eb70335110403
+[ RUN      ] BlockEqTest.GroupedBandsMatchSingleMonoBands
+[       OK ] BlockEqTest.GroupedBandsMatchSingleMonoBands (3 ms)
+[==========] 377 tests from 51 test suites ran. (84216 ms total)
+[  PASSED  ] 377 tests.
+EQ pinch gesture tests passed
+  File: build/plugin/TONE3000_artefacts/Release/VST3/TONE3000.vst3/Contents/x86_64-linux/TONE3000.so
+
+https://github.com/Majkey25/tone3000-plugin/actions/runs/52094272363
+Windows x64 (eq, 9989baff72fe5cd7558c5462f81eb70335110403, native_eq, 3) 161080031856 success
+Rows: 144
+CHECK,eq,44100,max_error=0,relative_rms=0
+CHECK,eq,48000,max_error=0,relative_rms=0
+CHECK,eq,96000,max_error=0,relative_rms=0
+CHECK,eq,192000,max_error=0,relative_rms=0
+CHECK,eq,384000,max_error=0,relative_rms=0
+compare (ubuntu-24.04, x86_64, 22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a) 161080032197 success
+Rows: 144
+CHECK,eq,44100,max_error=0,relative_rms=0
+CHECK,eq,48000,max_error=0,relative_rms=0
+CHECK,eq,96000,max_error=0,relative_rms=0
+CHECK,eq,192000,max_error=0,relative_rms=0
+CHECK,eq,384000,max_error=0,relative_rms=0
+compare (ubuntu-24.04-arm, arm64, d91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e) 161080032214 success
+Rows: 144
+CHECK,eq,44100,max_error=0,relative_rms=0
+CHECK,eq,48000,max_error=0,relative_rms=0
+CHECK,eq,96000,max_error=0,relative_rms=0
+CHECK,eq,192000,max_error=0,relative_rms=0
+CHECK,eq,384000,max_error=0,relative_rms=0
+
+https://github.com/Majkey25/tone3000-plugin/actions/runs/52094227689
+compare (ubuntu-24.04-arm) 161079894509 success
+Rows: 192
+CHECK,eq,44100,max_error=0,relative_rms=0
+CHECK,eq,48000,max_error=0,relative_rms=0
+CHECK,eq,96000,max_error=0,relative_rms=0
+CHECK,eq,192000,max_error=0,relative_rms=0
+CHECK,eq,384000,max_error=0,relative_rms=0
+compare (ubuntu-24.04) 161079894854 success
+Rows: 192
+CHECK,eq,44100,max_error=0,relative_rms=0
+CHECK,eq,48000,max_error=0,relative_rms=0
+CHECK,eq,96000,max_error=0,relative_rms=0
+CHECK,eq,192000,max_error=0,relative_rms=0
+CHECK,eq,384000,max_error=0,relative_rms=0
+
+https://github.com/Majkey25/tone3000-plugin/actions/runs/52094317987
+Windows x64 (eq, 9989baff72fe5cd7558c5462f81eb70335110403, eq_bench, 3) 161080180855 success
+Rows: 144
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=3 executed=3 passed=3 failed=0 skipped=0 refused=0
+CHECK,eq,44100,max_error=0,relative_rms=0
+CHECK,eq,48000,max_error=0,relative_rms=0
+CHECK,eq,96000,max_error=0,relative_rms=0
+CHECK,eq,192000,max_error=0,relative_rms=0
+CHECK,eq,384000,max_error=0,relative_rms=0
+compare (ubuntu-24.04, x86_64, 22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a) 161080181157 success
+Rows: 144
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=3 executed=3 passed=3 failed=0 skipped=0 refused=0
+CHECK,eq,44100,max_error=0,relative_rms=0
+CHECK,eq,48000,max_error=0,relative_rms=0
+CHECK,eq,96000,max_error=0,relative_rms=0
+CHECK,eq,192000,max_error=0,relative_rms=0
+CHECK,eq,384000,max_error=0,relative_rms=0
+compare (ubuntu-24.04-arm, arm64, d91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e) 161080181255 success
+Rows: 144
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=3 executed=3 passed=3 failed=0 skipped=0 refused=0
+CHECK,eq,44100,max_error=0,relative_rms=0
+CHECK,eq,48000,max_error=0,relative_rms=0
+CHECK,eq,96000,max_error=0,relative_rms=0
+CHECK,eq,192000,max_error=0,relative_rms=0
+CHECK,eq,384000,max_error=0,relative_rms=0
+
+https://github.com/Majkey25/tone3000-plugin/actions/runs/52092530409
+compare (ubuntu-24.04-arm, arm64, d91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e) 161074440387 success
+Rows: 360
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=3 executed=3 passed=3 failed=0 skipped=0 refused=0
+CHECK,compact_cpp/resampling/stereo,44100,frames=555432,prefill=27,peak=29,mid_abs=4.7683716e-07,max_abs=7.1525574e-07
+CHECK,compact_cpp/resampling/stereo,48000,frames=555432,prefill=0,peak=0,mid_abs=0,max_abs=0
+CHECK,compact_cpp/resampling/stereo,88200,frames=555432,prefill=39,peak=42,mid_abs=4.7683716e-07,max_abs=7.1525574e-07
+CHECK,compact_cpp/resampling/stereo,96000,frames=555432,prefill=42,peak=44,mid_abs=6.6174449e-24,max_abs=2.3841858e-07
+CHECK,compact_cpp/resampling/stereo,176400,frames=555432,prefill=65,peak=70,mid_abs=3.5762787e-07,max_abs=7.1525574e-07
+CHECK,compact_cpp/resampling/stereo,192000,frames=555432,prefill=70,peak=75,mid_abs=3.3087225e-24,max_abs=2.9802322e-07
+CHECK,resampling/stereo,44100,frames=555432,prefill=27,peak=29,mid_abs=4.7683716e-07,max_abs=7.1525574e-07
+CHECK,resampling/stereo,48000,frames=555432,prefill=0,peak=0,mid_abs=0,max_abs=0
+compare (ubuntu-24.04, x86_64, 22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a) 161074440697 success
+Rows: 360
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=3 executed=3 passed=3 failed=0 skipped=0 refused=0
+CHECK,compact_cpp/resampling/stereo,44100,frames=555432,prefill=27,peak=29,mid_abs=4.7683716e-07,max_abs=7.1525574e-07
+CHECK,compact_cpp/resampling/stereo,48000,frames=555432,prefill=0,peak=0,mid_abs=0,max_abs=0
+CHECK,compact_cpp/resampling/stereo,88200,frames=555432,prefill=39,peak=42,mid_abs=4.1723251e-07,max_abs=7.1525574e-07
+CHECK,compact_cpp/resampling/stereo,96000,frames=555432,prefill=42,peak=44,mid_abs=6.6174449e-24,max_abs=2.3841858e-07
+CHECK,compact_cpp/resampling/stereo,176400,frames=555432,prefill=65,peak=70,mid_abs=3.5762787e-07,max_abs=5.9604645e-07
+CHECK,compact_cpp/resampling/stereo,192000,frames=555432,prefill=70,peak=75,mid_abs=4.9630837e-24,max_abs=2.9802322e-07
+CHECK,resampling/stereo,44100,frames=555432,prefill=27,peak=29,mid_abs=4.7683716e-07,max_abs=7.1525574e-07
+CHECK,resampling/stereo,48000,frames=555432,prefill=0,peak=0,mid_abs=0,max_abs=0
+Windows x64 (resampling, f298dbbef67234ecee151e9c57ebb13a9c4db097, resampling_bench, 3) 161074441097 success
+Rows: 360
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=3 executed=3 passed=3 failed=0 skipped=0 refused=0
+CHECK,compact_cpp/resampling/stereo,44100,frames=555432,prefill=27,peak=29,mid_abs=4.7683716e-07,max_abs=7.1525574e-07
+CHECK,compact_cpp/resampling/stereo,48000,frames=555432,prefill=0,peak=0,mid_abs=0,max_abs=0
+CHECK,compact_cpp/resampling/stereo,88200,frames=555432,prefill=39,peak=42,mid_abs=4.1723251e-07,max_abs=7.1525574e-07
+CHECK,compact_cpp/resampling/stereo,96000,frames=555432,prefill=42,peak=44,mid_abs=6.6174449e-24,max_abs=2.3841858e-07
+CHECK,compact_cpp/resampling/stereo,176400,frames=555432,prefill=65,peak=70,mid_abs=3.5762787e-07,max_abs=5.9604645e-07
+CHECK,compact_cpp/resampling/stereo,192000,frames=555432,prefill=70,peak=75,mid_abs=4.9630837e-24,max_abs=2.9802322e-07
+CHECK,resampling/stereo,44100,frames=555432,prefill=27,peak=29,mid_abs=4.7683716e-07,max_abs=5.9604645e-07
+CHECK,resampling/stereo,48000,frames=555432,prefill=0,peak=0,mid_abs=0,max_abs=0
+
+https://github.com/Majkey25/tone3000-plugin/actions/runs/52092530265
+compare (ubuntu-24.04, x86_64, 22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a) 161074440299 success
+Rows: 54
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=2 executed=2 passed=2 failed=0 skipped=0 refused=0
+CHECK,tuner/fallback,44100,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,48000,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,88200,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,96000,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,176400,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,192000,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/reading,44100,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/reading,48000,ticks=144,max_hz=0,max_confidence=0,max_db=0
+compare (ubuntu-24.04-arm, arm64, d91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e) 161074440442 success
+Rows: 54
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=2 executed=2 passed=2 failed=0 skipped=0 refused=0
+CHECK,tuner/fallback,44100,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,48000,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,88200,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,96000,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,176400,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,192000,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/reading,44100,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/reading,48000,ticks=144,max_hz=0,max_confidence=0,max_db=0
+Windows x64 (tuner, 6747e56fe1bfe23224756edd396ff2c104d7d346, TunerBloodBench, 3) 161074440594 success
+Rows: 54
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=2 executed=2 passed=2 failed=0 skipped=0 refused=0
+CHECK,tuner/fallback,44100,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,48000,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,88200,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,96000,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,176400,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/fallback,192000,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/reading,44100,ticks=144,max_hz=0,max_confidence=0,max_db=0
+CHECK,tuner/reading,48000,ticks=144,max_hz=0,max_confidence=0,max_db=0
