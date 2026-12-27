@@ -1,0 +1,131 @@
+name: Verify compact converter and Blood
+on:
+  push:
+    branches: ['ci/rate-final-dec27']
+permissions:
+  contents: read
+jobs:
+  compare:
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            cpu: x86_64
+            digest: 22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a
+          - os: ubuntu-24.04-arm
+            cpu: arm64
+            digest: d91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: f298dbbef67234ecee151e9c57ebb13a9c4db097
+          persist-credentials: false
+      - name: Compare release kernels
+        shell: bash
+        env:
+          CC: clang-18
+          CXX: clang++-18
+          BLOOD_CC: clang-18
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = f298dbbef67234ecee151e9c57ebb13a9c4db097
+          echo "Source $(git rev-parse HEAD)"
+          uname -sm
+          lscpu | grep -E '^Model name|^Architecture|^CPU\(s\)|^Vendor ID'
+          clang-18 --version
+          mkdir -p "$RUNNER_TEMP/tool"
+          cd "$RUNNER_TEMP/tool"
+          curl -fsSL --retry 3 'https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-linux-${{ matrix.cpu }}.tar.gz' -o blood.tar.gz
+          echo '${{ matrix.digest }}  blood.tar.gz' | sha256sum --check
+          tar -xzf blood.tar.gz
+          compiler=$(find "$PWD" -name blood -type f -executable -print -quit)
+          test -x "$compiler"
+          export PATH="$(dirname "$compiler"):$PATH"
+          cd "$GITHUB_WORKSPACE"
+          blood version
+          (
+            cd experimental/blood/resampling
+            export BLOOD_NO_VERDICT_CACHE=1
+            blood pkg fetch
+            blood check
+            blood lint
+            blood test --release --guard
+            git diff --exit-code -- package.blood package.lock
+          )
+          git submodule update --init --depth 1 plugin/AudioDSPTools
+          test "$(git -C plugin/AudioDSPTools rev-parse HEAD)" = 0827c6c2fc0deced568536142ea86f189e0b98a1
+          cmake -G Ninja -S experimental/blood -B compare -DWITH_BLOOD=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -march=native -DNDEBUG"
+          cmake --build compare --parallel 3
+          for trial in 1 2 3 4 5; do
+            echo "TRIAL,$trial"
+            if ((trial % 2)); then compare/resampling_cpp_bench; compare/resampling_bench; else compare/resampling_bench; compare/resampling_cpp_bench; fi
+          done
+          cmake -G Ninja -S experimental/blood -B portable -DWITH_BLOOD=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build portable --parallel 3
+          ctest --test-dir portable --output-on-failure
+          cmake -G Ninja -S experimental/blood -B sanitize -DWITH_BLOOD=OFF -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all"
+          cmake --build sanitize --parallel 3
+          ctest --test-dir sanitize --output-on-failure
+  windows:
+    name: Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 38
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: resampling
+            sha: 'f298dbbef67234ecee151e9c57ebb13a9c4db097'
+            bench: resampling_bench
+            runs: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - name: Validate release, ABI and timing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          if((git rev-parse HEAD) -ne '${{ matrix.sha }}'){ throw 'Wrong source' }
+          git rev-parse HEAD
+          (Get-CimInstance Win32_Processor).Name
+          $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          $env:BLOOD_CC=(Get-Command clang.exe).Source
+          & $env:BLOOD_CC --version
+          (Get-Item (Get-Command cl.exe).Source).VersionInfo.FileVersion
+          Get-Command lld-link.exe
+          $zip=Join-Path $env:RUNNER_TEMP 'blood.zip'
+          curl.exe -fsSL --retry 3 'https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-windows-x86_64.zip' -o $zip
+          if ((Get-FileHash $zip).Hash -ne '5DB3EB5C56217271F373B0000E5E6F8943A2EB22BF043AF9D9DA8AA95A2869DC'){throw 'Blood digest'}
+          $tool=Join-Path $env:RUNNER_TEMP tool
+          Expand-Archive -LiteralPath $zip -DestinationPath $tool
+          $env:Path=(Get-ChildItem $tool -Recurse -File -Filter blood.exe |Select-Object -First 1).DirectoryName + ';' + $env:Path
+          blood version
+          $env:BLOOD_NO_VERDICT_CACHE='1'
+          $case='${{ matrix.case }}'
+          $src="experimental/blood/$case"
+          Push-Location $src
+          blood pkg fetch
+          blood check
+          blood lint
+          blood test --release --guard
+          git diff --exit-code -- package.blood package.lock
+          Pop-Location
+          git submodule update --init --depth 1 plugin/AudioDSPTools
+          if((git -C plugin/AudioDSPTools rev-parse HEAD) -ne '0827c6c2fc0deced568536142ea86f189e0b98a1'){throw 'AudioDSPTools'}
+          cmake -G Ninja -S experimental/blood -B compare -DWITH_BLOOD=ON "-DCMAKE_CXX_COMPILER=cl.exe" -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS_RELEASE=/O2 /DNDEBUG /fp:precise /arch:AVX2"
+          cmake --build compare --parallel 3
+          foreach ($trial in 1..5){
+           "TRIAL,$trial"
+           if($trial%2){ ./compare/resampling_cpp_bench.exe; ./compare/resampling_bench.exe } else { ./compare/resampling_bench.exe; ./compare/resampling_cpp_bench.exe }
+          }
+          cmake -G Ninja -S experimental/blood -B portable -DWITH_BLOOD=OFF "-DCMAKE_CXX_COMPILER=cl.exe" -DCMAKE_BUILD_TYPE=Release
+          cmake --build portable --parallel 3
+          ctest --test-dir portable --output-on-failure
