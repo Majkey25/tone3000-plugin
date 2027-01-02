@@ -112,6 +112,73 @@ juce::ValueTree monoSnapshot(const juce::ValueTree& block) {
   return snapshot;
 }
 
+TEST(StateCacheTest, MissingModelCannotOverwriteAnOfflinePreset) {
+  juce::TemporaryFile store;
+  ASSERT_TRUE(store.getFile().createDirectory().wasOk());
+  ChainTestProcessor proc;
+  proc.setPresetStoreForTesting(store.getFile());
+  seedStereoChains(proc, {}, {"cab"});
+  ASSERT_TRUE(waitForChainLoaded(proc));
+  const auto id = proc.savePreset("Live")["id"].toString();
+  ASSERT_TRUE(id.isNotEmpty());
+
+  // The old engine can still be playing while the new model has no bytes.
+  const juce::TemporaryFile source(".wav");
+  const auto model = makeModelVar(101, "new cab", juce::URL(source.getFile()).toString(false));
+  ASSERT_TRUE(proc.switchModel("cab", 101, model));
+  EXPECT_TRUE(proc.savePreset("Live").isVoid());
+  ASSERT_TRUE(waitForBlock(proc, "cab", [](const juce::var& b) {
+    return static_cast<bool>(b["loadFailed"]);
+  }));
+  EXPECT_TRUE(proc.savePreset("Live").isVoid());
+  // Mono hides the right chain but presets still carry it.
+  proc.setStereoMode(false);
+  EXPECT_TRUE(proc.savePreset("New").isVoid());
+  proc.setStereoMode(true);
+
+  // A fresh instance has neither the previous engine nor its in-memory cache.
+  const auto checkOffline = [&](int expectedId) {
+    const auto preset = PresetManager(store.getFile()).load(id);
+    EXPECT_EQ(cachedModelIds(preset, "cab"), std::vector<int>{expectedId});
+    ChainTestProcessor reopened;
+    reopened.setPresetStoreForTesting(store.getFile());
+    ASSERT_TRUE(reopened.loadPreset(id));
+    ASSERT_EQ(static_cast<int>(chainStateBlock(reopened, "cab")["activeModelId"]), expectedId);
+    EXPECT_TRUE(waitForChainLoaded(reopened));
+  };
+  checkOffline(100);
+
+  ASSERT_TRUE(testFile("cab-ir-test-2.wav").copyFileTo(source.getFile()));
+  ASSERT_TRUE(proc.retryModelLoad("cab"));
+  ASSERT_TRUE(waitForChainLoaded(proc));
+  ASSERT_EQ(proc.savePreset("Live")["id"].toString(), id);
+  // Leave an empty file so the loader cannot re-root it into the user's stash.
+  ASSERT_TRUE(source.getFile().deleteFile());
+  ASSERT_TRUE(source.getFile().create().wasOk());
+  checkOffline(101);
+}
+
+TEST(StateCacheTest, UnavailableAuditionDoesNotBlockSavingTheCommittedModel) {
+  juce::TemporaryFile store;
+  ChainTestProcessor proc;
+  proc.setPresetStoreForTesting(store.getFile());
+  proc.restoreFromTree(monoSnapshot(makeNamBlockTree("amp", 7, 100)));
+  ASSERT_TRUE(waitForChainLoaded(proc));
+  auto tone = juce::JSON::parse(makeNamBlockTree("amp", 8, 101).getProperty("toneJson").toString());
+  tone["models"][0].getDynamicObject()->setProperty("model_url", deadLocalUrl(".nam"));
+  ASSERT_TRUE(proc.beginAudition(juce::JSON::toString(tone), "amp"));
+  ASSERT_TRUE(waitForBlock(proc, "amp", [](const juce::var& b) {
+    return static_cast<bool>(b["loadFailed"]);
+  }));
+  const auto id = proc.savePreset("Live")["id"].toString();
+  ASSERT_TRUE(id.isNotEmpty());
+  ChainTestProcessor reopened;
+  reopened.setPresetStoreForTesting(store.getFile());
+  ASSERT_TRUE(reopened.loadPreset(id));
+  EXPECT_EQ(static_cast<int>(chainStateBlock(reopened, "amp")["activeModelId"]), 100);
+  EXPECT_TRUE(waitForChainLoaded(reopened));
+}
+
 TEST(StateCacheTest, SaveEmbedsOnlyModelsTheToneStillReferences) {
   ChainTestProcessor proc;
 

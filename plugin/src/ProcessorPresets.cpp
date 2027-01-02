@@ -91,6 +91,19 @@ juce::var TONE3000Processor::savePreset(const juce::String& rawName) {
 
   {
     juce::ScopedLock lock(chainMutex);
+    // A switch can leave the old engine playing while the selected model
+    // downloads. Check the same committed blocks the snapshot will embed.
+    for (const auto& chain : lanes) {
+      for (const auto& live : chain) {
+        const auto* block = committedBlock(*live);
+        if (block == nullptr || (block->type != ChainBlockType::NAM && block->type != ChainBlockType::IR))
+          continue;
+        const auto model = block->modelCache.find(block->activeModelId);
+        if (block->modelLoading || block->loadFailed ||
+            model == block->modelCache.end() || model->second.empty())
+          return {};
+      }
+    }
     preset.appendChild(captureChainSnapshot(true), nullptr);
   }
 

@@ -138,9 +138,11 @@ bool write(const juce::File& file, const juce::ValueTree& preset) {
       return false;
     }
   }
-  if (temp.moveFileTo(file))
+  if (temp.replaceFileIn(file))
     return true;
-  temp.deleteFile();
+  // A failed replacement can leave the temporary file as the only copy.
+  if (file.existsAsFile())
+    temp.deleteFile();
   return false;
 }
 

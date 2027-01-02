@@ -183,8 +183,10 @@ inline bool waitForChainLoaded(TONE3000Processor& proc, int timeoutMs = 20000) {
     for (const auto* lane : {state["chain"].getArray(), state["chainRight"].getArray()}) {
       if (lane == nullptr)
         continue;
+      // During a switch the outgoing engine still reports loaded.
       for (const auto& item : *lane)
-        if (item["kind"].toString() == "tone" && !static_cast<bool>(item["loaded"]))
+        if (item["kind"].toString() == "tone" &&
+            (!static_cast<bool>(item["loaded"]) || static_cast<bool>(item["modelLoading"])))
           allLoaded = false;
     }
     if (allLoaded && !proc.isChainEditFadeHeld())

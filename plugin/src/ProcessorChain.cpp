@@ -561,6 +561,9 @@ std::unique_ptr<ChainBlock> TONE3000Processor::detachCommittedTone(ChainBlock& b
   applyBlockSettings(*committed, serializeBlockSettings(block));  // params and EQ
   setToneOnBlock(*committed, block.toneId, block.toneJson, block.toneVar);
   committed->activeModelId = block.activeModelId;
+  // A download can have cached its bytes before preparation has validated them.
+  committed->modelLoading = block.modelLoading;
+  committed->loadFailed = block.loadFailed;
   // The bytes go along: they are what a save embeds meanwhile, and what the
   // tone reloads from if the audition is cancelled.
   committed->modelCache = std::move(block.modelCache);

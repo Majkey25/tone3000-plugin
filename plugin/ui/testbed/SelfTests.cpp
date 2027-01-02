@@ -3511,6 +3511,31 @@ struct DialogAccessibilityTests : juce::UnitTest {
     expect(drive::find(secure, [](juce::Component& c) {
       return dynamic_cast<juce::Button*>(&c) != nullptr && c.getName() == "Date & time settings";
     }) != nullptr);
+    beginTest("a failed preset save keeps the name available for a retry");
+    {
+      LiveScenario save(*this, "chrome-preset-save");
+      if (save.host != nullptr) {
+        save.drive();
+        auto& root = save.root();
+        save.backend->rejectPresetSave = true;
+        if (save.ok)
+          save.key(juce::KeyPress::returnKey);
+        else if (auto* button = drive::buttonNamed(root, "Save"))
+          drive::click(root, *button);
+        save.pump(100);
+        const auto* nameField = drive::inputWithPlaceholder(root, "Name");
+        expect(nameField != nullptr && nameField->getText() == "Stadium Lead");
+        expect(root.services().toast.message().startsWith("Could not save"));
+        save.backend->rejectPresetSave = false;
+        auto* retry = drive::buttonNamed(root, "Save");
+        if (save.ok) expect(retry != nullptr && retry->hasKeyboardFocus(false));
+        if (retry != nullptr) drive::click(root, *retry);
+        save.pump(300);
+        expect(drive::inputWithPlaceholder(root, "Name") == nullptr);
+        expectEquals(root.services().toast.message(), juce::String("Preset Saved"));
+      }
+    }
+
     beginTest("Escape from preset popup text fields closes and restores the opening button");
     {
       LiveScenario live(*this, "chrome-preset-browse");

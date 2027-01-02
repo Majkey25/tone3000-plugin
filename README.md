@@ -418,6 +418,11 @@ app-data root: `~/Library/Application Support/TONE3000` on macOS,
   stack, gate, pitch shift, spread, align, pan, polarity. Deliberately not in
   a preset: calibration (your interface, not the capture), oversampling,
   solo, input mode, MIDI map, window size.
+  Presets include the active models for offline use. If a model is still
+  loading or failed to load, Save leaves the previous preset intact. Check
+  both chains, even if you switched back to mono. End any audition, wait
+  for the models to load or retry failed downloads, then save again.
+  To update an older preset that needs a download, do this once while online.
 - **Machine-wide processor settings** (`preferences.settings`). Read by every
   new instance in every format and the standalone: multi-core processing,
   the default NAM A2 size for new blocks, and the machine defaults for
